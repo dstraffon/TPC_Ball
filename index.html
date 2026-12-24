@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>TPC Ball</title>
+<meta name="claude:search" content="A 3D party racing game played with a keyboard. Roll a ball along thin candy-coloured roads in the sky against three computer rivals, then draft an upgrade between races. First to five wins. Bold, whimsical look with a giant ball pit below; similar to kart racers and marble rolling games.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body data-screen="title">
+<canvas id="view" aria-label="Race view"></canvas>
+
+<section id="title" class="screen">
+  <div>
+    <h1><span>TPC</span><span>Ball</span></h1>
+    <p class="lead">Race, draft an upgrade, knock your rivals into the ball pit. First to five wins.</p>
+    <p class="lead touch">You need a keyboard to play this version.</p>
+  </div>
+  <form id="play-form">
+    <button class="go" id="play">Play</button>
+    <fieldset>
+      <legend>Bots</legend>
+      <label><input type="radio" name="difficulty" id="d-chill" value="chill"><span>Chill</span></label>
+      <label><input type="radio" name="difficulty" id="d-normal" value="normal" checked><span>Normal</span></label>
+      <label><input type="radio" name="difficulty" id="d-wild" value="wild"><span>Wild</span></label>
+    </fieldset>
+    <ul class="keys">
+      <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</li>
+      <li><kbd>Space</kbd> Jump</li>
+      <li><kbd>1</kbd>to<kbd>5</kbd> Abilities</li>
+      <li><kbd>Esc</kbd> Pause</li>
+    </ul>
+  </form>
+</section>
+
+<section id="hud" class="screen">
+  <div id="progress"><div id="round"></div><div id="course"><b></b><i class="ball p0"></i><i class="ball p1"></i><i class="ball p2"></i><i class="ball p3"></i></div></div>
+  <ol id="board"></ol>
+  <ul id="feed"></ul>
+  <div id="place"></div>
+  <div id="big" role="status"></div>
+  <div id="alert"></div>
+  <div id="dash">
+    <ul id="slots"></ul>
+    <div id="health"><div id="health-fill"></div><span id="health-num"></span></div>
+  </div>
+</section>
+
+<section id="results" class="screen">
+  <div class="panel"><h2 id="results-title"></h2><ol id="results-list"></ol><button class="go" id="results-next">Go to the draft</button></div>
+</section>
+
+<section id="draft" class="screen">
+  <header><div><h2 id="draft-title"></h2><p id="draft-sub"></p></div><ol id="draft-order"></ol></header>
+  <div id="cards"></div>
+  <div class="bottom"><div id="build"></div><button class="go" id="draft-next" hidden>Next race</button></div>
+</section>
+
+<section id="champion" class="screen">
+  <div class="panel"><h2 id="champ-title"></h2><p id="champ-sub"></p><ol id="champ-list"></ol><button class="go" id="champ-next">Play again</button></div>
+</section>
+
+<div id="pause" hidden>
+  <h2>Paused</h2>
+  <ul class="keys">
+    <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</li><li><kbd>Space</kbd> Jump</li><li><kbd>1</kbd>to<kbd>5</kbd> Abilities</li>
+  </ul>
+  <button class="go" id="resume">Keep racing</button>
+  <button class="plain" id="mute">Sound is on</button>
+  <button class="plain" id="quit">Quit to title</button>
+</div>
+
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

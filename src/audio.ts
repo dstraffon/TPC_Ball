@@ -1,0 +1,73 @@
+/** Tiny synth: every sound is generated, so there are no audio files to load. */
+export class Sound {
+  muted = false;
+  private ctx: AudioContext | null = null;
+  private out!: GainNode;
+  private noise!: AudioBuffer;
+
+  /** Browsers only allow sound after a click or key press. */
+  unlock() {
+    if (!this.ctx) {
+      try {
+        this.ctx = new AudioContext();
+      } catch {
+        return;
+      }
+      this.out = this.ctx.createGain();
+      this.out.gain.value = 0.35;
+      this.out.connect(this.ctx.destination);
+      this.noise = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
+      const d = this.noise.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    this.ctx.resume().catch(() => {});
+  }
+
+  private tone(type: OscillatorType, from: number, to: number, dur: number, vol: number, delay = 0) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime + delay;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(from, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(this.out);
+    o.start(t);
+    o.stop(t + dur);
+  }
+
+  private hiss(freq: number, dur: number, vol: number) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    const s = this.ctx.createBufferSource();
+    s.buffer = this.noise;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(freq, t);
+    f.frequency.exponentialRampToValueAtTime(80, t + dur);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    s.connect(f).connect(g).connect(this.out);
+    s.start(t);
+    s.stop(t + dur);
+  }
+
+  count() { this.tone('square', 392, 392, 0.16, 0.3); }
+  go() { this.tone('square', 784, 784, 0.45, 0.35); }
+  jump() { this.tone('sine', 260, 620, 0.16, 0.5); }
+  land() { this.tone('sine', 150, 60, 0.12, 0.5); }
+  bounce() { this.tone('triangle', 180, 900, 0.4, 0.6); }
+  boost() { this.hiss(3500, 0.6, 0.5); this.tone('sawtooth', 160, 520, 0.4, 0.2); }
+  bump(power: number) { this.tone('triangle', 240, 70, 0.14, Math.min(0.9, 0.3 + power * 0.05)); this.hiss(1400, 0.08, 0.3); }
+  boom() { this.hiss(1800, 0.7, 1); this.tone('sine', 120, 30, 0.5, 0.9); }
+  missile() { this.hiss(5000, 0.5, 0.4); this.tone('sawtooth', 700, 240, 0.4, 0.2); }
+  pulse() { this.tone('sine', 90, 500, 0.3, 0.8); this.hiss(900, 0.3, 0.5); }
+  pull() { this.tone('sine', 420, 70, 0.9, 0.6); }
+  reverse() { this.tone('square', 600, 200, 0.18, 0.25); this.tone('square', 200, 600, 0.18, 0.25, 0.18); }
+  fall() { this.tone('sine', 700, 90, 0.8, 0.45); }
+  pick() { this.tone('triangle', 520, 780, 0.12, 0.5); }
+  fanfare() { [523, 659, 784, 1047].forEach((f, i) => this.tone('square', f, f, i === 3 ? 0.6 : 0.16, 0.3, i * 0.13)); }
+}

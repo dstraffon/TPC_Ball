@@ -1,0 +1,318 @@
+import * as THREE from 'three';
+import { RACERS } from '../racers';
+import { PULL_RADIUS, Race, RaceEvent } from '../sim/race';
+import { roadBelow } from '../sim/track';
+import { lerp, wrapAngle } from '../sim/vec';
+import { BallMesh } from './ballMesh';
+import { Course, sky } from './course';
+import { THEMES, Theme } from './theme';
+
+const CONFETTI = ['#ff3b2f', '#ffe14d', '#2bb8ff', '#ff7ac8', '#5ee0b0', '#ffffff'];
+const MAX_BITS = 500;
+
+interface Bit {
+  p: THREE.Vector3;
+  v: THREE.Vector3;
+  life: number;
+  max: number;
+  size: number;
+}
+interface Ring {
+  mesh: THREE.Mesh;
+  t: number;
+  dur: number;
+  from: number;
+  to: number;
+  follow: number;
+}
+
+export class View {
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(62, 1, 0.1, 900);
+  private course: Course | null = null;
+  private dome: THREE.Mesh | null = null;
+  private balls: BallMesh[] = [];
+  private missiles = new Map<number, THREE.Group>();
+  private bits: Bit[] = [];
+  private bitMesh: THREE.InstancedMesh;
+  private bitNext = 0;
+  private rings: Ring[] = [];
+  private camYaw = 0;
+  private camPos = new THREE.Vector3();
+  private camLook = new THREE.Vector3();
+  private snap = true;
+  private shake = 0;
+  private time = 0;
+  private calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  theme: Theme = THEMES[0];
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    const sun = new THREE.DirectionalLight('#fff4dd', 2.3);
+    sun.position.set(0.5, 1, -0.35);
+    this.scene.add(sun, new THREE.HemisphereLight('#ffffff', '#b58ad6', 1.7));
+    this.bitMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 0.3), new THREE.MeshBasicMaterial(), MAX_BITS);
+    this.bitMesh.frustumCulled = false;
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (let i = 0; i < MAX_BITS; i++) {
+      this.bits.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), life: 0, max: 1, size: 0 });
+      this.bitMesh.setMatrixAt(i, zero);
+      this.bitMesh.setColorAt(i, new THREE.Color('#fff'));
+    }
+    this.scene.add(this.bitMesh);
+    const fit = () => {
+      this.renderer.setSize(innerWidth, innerHeight, false);
+      this.camera.aspect = innerWidth / innerHeight;
+      this.camera.updateProjectionMatrix();
+    };
+    addEventListener('resize', fit);
+    fit();
+  }
+
+  load(race: Race, themeIndex: number, focus: number) {
+    this.theme = THEMES[themeIndex % THEMES.length];
+    if (this.course) {
+      this.scene.remove(this.course.group);
+      this.course.dispose();
+    }
+    if (this.dome) this.scene.remove(this.dome);
+    for (const b of this.balls) {
+      this.scene.remove(b.group, b.shadow);
+      if (b.tag) this.scene.remove(b.tag.sprite);
+    }
+    for (const m of this.missiles.values()) this.scene.remove(m);
+    this.missiles.clear();
+    for (const r of this.rings) this.scene.remove(r.mesh);
+    this.rings = [];
+
+    this.course = new Course(race.track, this.theme);
+    this.dome = sky(this.theme);
+    this.scene.fog = new THREE.Fog(this.theme.skyLow, 90, 420);
+    this.scene.add(this.course.group, this.dome);
+    this.balls = race.balls.map((b) => {
+      const m = new BallMesh(RACERS[b.id], b.id !== focus);
+      m.scale = b.stats.radius;
+      this.scene.add(m.group, m.shadow);
+      if (m.tag) this.scene.add(m.tag.sprite);
+      return m;
+    });
+    this.snap = true;
+  }
+
+  burst(p: { x: number; y: number; z: number }, n: number, speed: number, colors = CONFETTI, size = 0.28) {
+    for (let i = 0; i < n; i++) {
+      const k = this.bitNext++ % MAX_BITS;
+      const b = this.bits[k];
+      b.p.set(p.x, p.y, p.z);
+      b.v.set(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).normalize().multiplyScalar(speed * (0.4 + Math.random()));
+      b.max = b.life = 0.5 + Math.random() * 0.6;
+      b.size = size * (0.6 + Math.random() * 0.8);
+      this.bitMesh.setColorAt(k, new THREE.Color(colors[i % colors.length]));
+    }
+    this.bitMesh.instanceColor!.needsUpdate = true;
+  }
+
+  private ring(follow: number, color: string, from: number, to: number, dur: number) {
+    const mesh = new THREE.Mesh(
+      new THREE.TorusGeometry(1, 0.022, 8, 64).rotateX(Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }),
+    );
+    this.scene.add(mesh);
+    this.rings.push({ mesh, t: 0, dur, from, to, follow });
+  }
+
+  onEvent(e: RaceEvent, race: Race, focus: number) {
+    switch (e.type) {
+      case 'bump':
+        this.burst(e.p, Math.min(18, 4 + e.power * 1.5), 7, ['#ffffff', '#ffe14d'], 0.22);
+        if (e.a === focus || e.b === focus) this.shake = Math.min(0.5, e.power * 0.04);
+        break;
+      case 'boom':
+        this.burst(e.p, 40, 15, ['#ff3b2f', '#ff9a1f', '#ffe14d', '#ffffff'], 0.4);
+        if (e.target === focus) this.shake = 0.7;
+        break;
+      case 'pop':
+        this.burst(race.balls[e.ball].p, 70, 14, [RACERS[e.ball].color, RACERS[e.ball].accent, '#ffffff'], 0.42);
+        break;
+      case 'respawn':
+        this.burst(race.balls[e.ball].p, 14, 6);
+        if (e.ball === focus) this.snap = true;
+        break;
+      case 'finish':
+        this.burst(race.balls[e.ball].p, 90, 17);
+        break;
+      case 'land':
+        this.burst(race.balls[e.ball].p, 6, 5, ['#ffffff'], 0.2);
+        break;
+      case 'pad':
+        this.burst(race.balls[e.ball].p, 14, 8, e.kind === 'boost' ? ['#12d8ff', '#ffffff'] : ['#ff2f7d', '#ffe94a']);
+        break;
+      case 'use':
+        if (e.ability === 'pulse') for (let i = 0; i < 3; i++) this.ring(e.ball, i % 2 ? '#ffe14d' : '#ffffff', 1, 13 - i * 3, 0.45);
+        if (e.ability === 'pull') for (let i = 0; i < 4; i++) this.ring(e.ball, i % 2 ? '#ffffff' : '#7b2ff2', PULL_RADIUS * (0.35 + i * 0.2), 1, 0.6 + i * 0.5);
+        if (e.ability === 'superjump') this.burst(race.balls[e.ball].p, 24, 9, ['#5ee0b0', '#ffffff']);
+        if (e.ability === 'reverse' && e.target >= 0) this.burst(race.balls[e.target].p, 24, 8, ['#ff4fd0', '#ffe94a']);
+        break;
+    }
+  }
+
+  /** `alpha` is how far we are between the last two simulation ticks. */
+  frame(race: Race, alpha: number, dt: number, focus: number, orbit: boolean) {
+    this.time += dt;
+    this.course?.update(this.time);
+    const up = new THREE.Vector3(0, 1, 0);
+
+    race.balls.forEach((b, i) => {
+      const m = this.balls[i];
+      const x = lerp(b.prev.x, b.p.x, alpha);
+      const y = lerp(b.prev.y, b.p.y, alpha);
+      const z = lerp(b.prev.z, b.p.z, alpha);
+      const dx = x - m.group.position.x;
+      const dz = z - m.group.position.z;
+      m.group.position.set(x, y, z);
+      m.group.visible = b.state !== 'popped';
+      m.scale += (b.stats.radius - m.scale) * Math.min(1, dt * 6);
+      m.group.scale.setScalar(m.scale);
+      const dist = Math.hypot(dx, dz);
+      if (dist > 0.0001 && dist < 4) {
+        const axis = new THREE.Vector3(dz, 0, -dx).normalize();
+        m.shell.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, dist / b.stats.radius));
+      }
+      m.hat.rotation.y = lerp(b.prevYaw, b.yaw, alpha);
+      const spin = m.hat.getObjectByName('spin');
+      if (spin) spin.rotation.y += dt * (3 + Math.hypot(b.v.x, b.v.z));
+      m.shield.visible = b.shieldT > 0 && (b.shieldT > 0.6 || Math.sin(b.shieldT * 40) > 0);
+      m.dizzy.visible = b.reversedT > 0;
+      m.dizzy.rotation.y -= dt * 6;
+      if (b.boostT > 0 && b.state === 'racing') this.trail(x, y, z, b.v);
+
+      const road = m.group.visible ? roadBelow(race.track, { x, y, z }) : null;
+      m.shadow.visible = !!road;
+      if (road) {
+        const h = Math.max(0, road.d - b.stats.radius);
+        m.shadow.position.set(x - road.n.x * road.d, y - road.n.y * road.d, z - road.n.z * road.d).addScaledVector(road.n as THREE.Vector3, 0.07);
+        m.shadow.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(road.n.x, road.n.y, road.n.z).normalize());
+        m.shadow.scale.setScalar(b.stats.radius * (0.95 + Math.min(h, 12) * 0.03));
+      }
+      if (m.tag) {
+        m.tag.sprite.visible = m.group.visible;
+        m.tag.sprite.position.set(x, y + m.scale * 2.2 + 1.1, z);
+        m.tag.draw(b.health / b.stats.maxHealth);
+      }
+    });
+
+    this.drawMissiles(race, alpha);
+    this.drawBits(dt);
+    this.rings = this.rings.filter((r) => {
+      r.t += dt / r.dur;
+      const c = race.balls[r.follow];
+      r.mesh.position.copy(this.balls[c.id].group.position);
+      r.mesh.scale.setScalar(Math.max(0.01, lerp(r.from, r.to, Math.min(1, r.t))));
+      (r.mesh.material as THREE.MeshBasicMaterial).opacity = r.to > r.from ? 1 - r.t * r.t : 0.3 + 0.6 * Math.min(1, r.t);
+      if (r.t < 1) return true;
+      this.scene.remove(r.mesh);
+      r.mesh.geometry.dispose();
+      return false;
+    });
+
+    this.moveCamera(race, alpha, dt, focus, orbit, up);
+    this.dome?.position.copy(this.camera.position);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  private trail(x: number, y: number, z: number, v: { x: number; y: number; z: number }) {
+    this.burst({ x: x - v.x * 0.03, y: y - 0.3, z: z - v.z * 0.03 }, 1, 2, [CONFETTI[Math.floor(Math.random() * CONFETTI.length)]], 0.45);
+  }
+
+  private drawMissiles(race: Race, alpha: number) {
+    const live = new Set(race.missiles.map((m) => m.id));
+    for (const [id, g] of this.missiles)
+      if (!live.has(id)) {
+        this.scene.remove(g);
+        this.missiles.delete(id);
+      }
+    for (const m of race.missiles) {
+      let g = this.missiles.get(m.id);
+      if (!g) {
+        g = new THREE.Group();
+        const mat = new THREE.MeshPhongMaterial({ color: RACERS[m.owner].color, shininess: 80 });
+        const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.38, 1.1, 6, 14).rotateX(Math.PI / 2), mat);
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.7, 14).rotateX(Math.PI / 2), new THREE.MeshPhongMaterial({ color: '#ffffff' }));
+        nose.position.z = 1.05;
+        g.add(body, nose);
+        for (let k = 0; k < 3; k++) {
+          const fin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.6, 0.5), new THREE.MeshPhongMaterial({ color: '#ffe14d' }));
+          fin.position.set(Math.sin((k * 2 * Math.PI) / 3) * 0.45, Math.cos((k * 2 * Math.PI) / 3) * 0.45, -0.7);
+          fin.rotation.z = (-k * 2 * Math.PI) / 3;
+          g.add(fin);
+        }
+        this.missiles.set(m.id, g);
+        this.scene.add(g);
+      }
+      g.position.set(lerp(m.prev.x, m.p.x, alpha), lerp(m.prev.y, m.p.y, alpha), lerp(m.prev.z, m.p.z, alpha));
+      g.lookAt(g.position.x + m.v.x, g.position.y + m.v.y, g.position.z + m.v.z);
+      this.burst({ x: g.position.x - m.v.x * 0.025, y: g.position.y, z: g.position.z - m.v.z * 0.025 }, 1, 1.5, ['#ffffff', '#ffcf6b'], 0.5);
+    }
+  }
+
+  private drawBits(dt: number) {
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    const s = new THREE.Vector3();
+    this.bits.forEach((b, i) => {
+      if (b.life <= 0 && b.size === 0) return;
+      b.life -= dt;
+      b.v.y -= 22 * dt;
+      b.p.addScaledVector(b.v, dt);
+      const k = Math.max(0, b.life / b.max) * b.size;
+      if (b.life <= 0) b.size = 0;
+      q.setFromEuler(e.set(b.life * 9 + i, b.life * 7, i));
+      this.bitMesh.setMatrixAt(i, m.compose(b.p, q, s.set(k, k, k)));
+    });
+    this.bitMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  private moveCamera(race: Race, alpha: number, dt: number, focus: number, orbit: boolean, up: THREE.Vector3) {
+    const b = race.balls[focus];
+    const p = this.balls[focus].group.position;
+    const speed = Math.hypot(b.v.x, b.v.z);
+    const size = Math.max(0, b.stats.radius - 1);
+    const down = b.state === 'falling' || b.state === 'popped';
+    const yaw = orbit ? this.camYaw + dt * 0.35 : lerp(b.prevYaw, b.yaw, alpha);
+    if (this.snap) this.camYaw = yaw;
+    else this.camYaw += wrapAngle(yaw - this.camYaw) * (orbit ? 1 : Math.min(1, dt * 6));
+    const back = 9 + size * 4;
+    const f = new THREE.Vector3(Math.sin(this.camYaw), 0, Math.cos(this.camYaw));
+    const want = p.clone().addScaledVector(f, -back).addScaledVector(up, 4.6 + size * 2);
+    const look = p.clone().addScaledVector(f, 6).addScaledVector(up, 1.2);
+    if (orbit) look.copy(p);
+    if (this.snap) {
+      this.camPos.copy(want);
+      this.camLook.copy(look);
+    } else if (!down) {
+      this.camPos.x += (want.x - this.camPos.x) * Math.min(1, dt * 14);
+      this.camPos.z += (want.z - this.camPos.z) * Math.min(1, dt * 14);
+      this.camPos.y += (want.y - this.camPos.y) * Math.min(1, dt * 7);
+      this.camLook.lerp(look, Math.min(1, dt * 14));
+    } else this.camLook.lerp(p, Math.min(1, dt * 5));
+    this.snap = false;
+
+    this.camera.position.copy(this.camPos);
+    if (this.shake > 0 && !this.calm) {
+      this.camera.position.x += (Math.random() - 0.5) * this.shake;
+      this.camera.position.y += (Math.random() - 0.5) * this.shake;
+    }
+    this.shake = Math.max(0, this.shake - dt * 2);
+    this.camera.lookAt(this.camLook);
+    // Narrow windows need a wider view to keep the road in sight.
+    const base = this.camera.aspect < 1 ? 78 : 62;
+    const fov = base + (this.calm ? 0 : Math.min(20, speed * 0.45 + (b.boostT > 0 ? 7 : 0)));
+    if (Math.abs(fov - this.camera.fov) > 0.05) {
+      this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 5);
+      this.camera.updateProjectionMatrix();
+    }
+  }
+}

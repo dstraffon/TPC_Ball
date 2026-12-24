@@ -1,0 +1,162 @@
+import * as THREE from 'three';
+import { Racer } from '../racers';
+
+function pattern(r: Racer): THREE.Texture {
+  const cv = document.createElement('canvas');
+  cv.width = 512;
+  cv.height = 256;
+  const c = cv.getContext('2d')!;
+  c.fillStyle = r.color;
+  c.fillRect(0, 0, 512, 256);
+  c.fillStyle = r.accent;
+  if (r.pattern === 'stripes') for (let x = 0; x < 512; x += 128) c.fillRect(x, 0, 52, 256);
+  if (r.pattern === 'dots')
+    for (let y = 0; y < 3; y++)
+      for (let x = 0; x < 6; x++) {
+        c.beginPath();
+        c.ellipse(x * 85 + (y % 2 ? 42 : 0) + 20, 64 + y * 64, y === 1 ? 20 : 27, 20, 0, 0, 7);
+        c.fill();
+      }
+  if (r.pattern === 'zigzag') {
+    c.beginPath();
+    for (let x = 0; x <= 512; x += 32) c.lineTo(x, (x / 32) % 2 ? 80 : 128);
+    for (let x = 512; x >= 0; x -= 32) c.lineTo(x, (x / 32) % 2 ? 128 : 176);
+    c.fill();
+  }
+  if (r.pattern === 'star') {
+    c.fillRect(0, 116, 512, 24);
+    for (const x of [128, 384]) {
+      c.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const a = (k * Math.PI) / 5 - Math.PI / 2;
+        const R = k % 2 ? 34 : 78;
+        c.lineTo(x + Math.cos(a) * R, 128 + Math.sin(a) * R);
+      }
+      c.fill();
+    }
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+const phong = (color: string, shininess = 40) => new THREE.MeshPhongMaterial({ color, shininess });
+
+/** Hats sit on a unit ball and stay upright while the ball rolls. */
+function hat(r: Racer): THREE.Group {
+  const g = new THREE.Group();
+  const add = (geo: THREE.BufferGeometry, color: string, y: number, x = 0, z = 0) => {
+    const m = new THREE.Mesh(geo, phong(color));
+    m.position.set(x, y, z);
+    g.add(m);
+    return m;
+  };
+  switch (r.hat) {
+    case 'party':
+      add(new THREE.ConeGeometry(0.42, 1, 20), '#ffe14d', 1.42);
+      add(new THREE.TorusGeometry(0.3, 0.06, 8, 20).rotateX(Math.PI / 2), '#2bb8ff', 1.24);
+      add(new THREE.TorusGeometry(0.17, 0.05, 8, 20).rotateX(Math.PI / 2), '#2bb8ff', 1.56);
+      add(new THREE.SphereGeometry(0.16, 12, 8), '#ffffff', 1.95);
+      break;
+    case 'top':
+      add(new THREE.CylinderGeometry(0.75, 0.75, 0.08, 24), '#2a1450', 0.98);
+      add(new THREE.CylinderGeometry(0.5, 0.44, 0.8, 24), '#2a1450', 1.38);
+      add(new THREE.CylinderGeometry(0.47, 0.46, 0.18, 24), '#ff3b7f', 1.12);
+      break;
+    case 'propeller': {
+      add(new THREE.SphereGeometry(0.55, 20, 10, 0, 7, 0, Math.PI / 2), '#ff7ac8', 0.86);
+      add(new THREE.CylinderGeometry(0.05, 0.05, 0.35, 8), '#ffffff', 1.5);
+      const blade = add(new THREE.BoxGeometry(1.5, 0.05, 0.22), '#ffe14d', 1.68);
+      blade.name = 'spin';
+      break;
+    }
+    case 'crown':
+      add(new THREE.CylinderGeometry(0.5, 0.45, 0.34, 20, 1, true), '#ffd21f', 1.1);
+      for (let k = 0; k < 6; k++) {
+        const a = (k * Math.PI) / 3;
+        add(new THREE.ConeGeometry(0.17, 0.38, 8), '#ffd21f', 1.42, Math.cos(a) * 0.46, Math.sin(a) * 0.46);
+        add(new THREE.SphereGeometry(0.08, 8, 6), '#ff3b7f', 1.62, Math.cos(a) * 0.46, Math.sin(a) * 0.46);
+      }
+      break;
+  }
+  return g;
+}
+
+/** Name tag with a health bar, drawn on a canvas and shown above a rival. */
+class Tag {
+  sprite: THREE.Sprite;
+  private cv = document.createElement('canvas');
+  private tex: THREE.CanvasTexture;
+  private shown = -1;
+  constructor(private r: Racer) {
+    this.cv.width = 256;
+    this.cv.height = 88;
+    this.tex = new THREE.CanvasTexture(this.cv);
+    this.tex.colorSpace = THREE.SRGBColorSpace;
+    this.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex, depthTest: false, transparent: true, fog: false }));
+    this.sprite.renderOrder = 5;
+    this.sprite.scale.set(3.4, 1.17, 1);
+  }
+  draw(frac: number) {
+    const v = Math.round(frac * 40);
+    if (v === this.shown) return;
+    this.shown = v;
+    const c = this.cv.getContext('2d')!;
+    c.clearRect(0, 0, 256, 88);
+    c.font = '800 38px "Baloo 2", sans-serif';
+    c.textAlign = 'center';
+    c.lineJoin = 'round';
+    c.lineWidth = 9;
+    c.strokeStyle = '#1a1030';
+    c.strokeText(this.r.name, 128, 40);
+    c.fillStyle = '#ffffff';
+    c.fillText(this.r.name, 128, 40);
+    c.fillStyle = '#1a1030';
+    c.beginPath();
+    c.roundRect(48, 56, 160, 24, 12);
+    c.fill();
+    if (v > 0) {
+      c.fillStyle = frac > 0.35 ? this.r.color : '#ff3b2f';
+      c.beginPath();
+      c.roundRect(53, 61, Math.max(14, 150 * frac), 14, 7);
+      c.fill();
+    }
+    this.tex.needsUpdate = true;
+  }
+}
+
+export class BallMesh {
+  group = new THREE.Group();
+  shell: THREE.Mesh;
+  hat: THREE.Group;
+  shield: THREE.Mesh;
+  dizzy: THREE.Group;
+  shadow: THREE.Mesh;
+  tag: Tag | null;
+  /** Rendered size, eased towards the real radius. */
+  scale = 1;
+
+  constructor(public racer: Racer, showTag: boolean) {
+    this.shell = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 36, 24),
+      new THREE.MeshPhongMaterial({ map: pattern(racer), shininess: 90, specular: 0x888888 }),
+    );
+    this.hat = hat(racer);
+    this.shield = new THREE.Mesh(
+      new THREE.SphereGeometry(1.25, 24, 16),
+      new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35, depthWrite: false }),
+    );
+    this.dizzy = new THREE.Group();
+    for (let k = 0; k < 5; k++) {
+      const s = new THREE.Mesh(new THREE.OctahedronGeometry(0.2), new THREE.MeshBasicMaterial({ color: k % 2 ? '#ffe94a' : '#ff4fd0' }));
+      s.position.set(Math.cos((k * 2 * Math.PI) / 5) * 1.5, 0.8, Math.sin((k * 2 * Math.PI) / 5) * 1.5);
+      this.dizzy.add(s);
+    }
+    this.shadow = new THREE.Mesh(
+      new THREE.CircleGeometry(1, 24),
+      new THREE.MeshBasicMaterial({ color: '#14082e', transparent: true, opacity: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
+    );
+    this.group.add(this.shell, this.hat, this.shield, this.dizzy);
+    this.tag = showTag ? new Tag(racer) : null;
+  }
+}

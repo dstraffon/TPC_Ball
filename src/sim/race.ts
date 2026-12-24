@@ -1,0 +1,536 @@
+import { Rng } from './rng';
+import { GRAVITY, Projection, Track, project, roadBelow } from './track';
+import { ActiveId, Loadout, Stats, UPGRADES, levelCooldown, levelPower, statsFor } from './upgrades';
+import { Vec3, addScaled, clamp, dot, len, v3 } from './vec';
+
+/**
+ * The whole race, with no rendering and no DOM. Feed `step` one input per racer
+ * and it advances by a fixed tick, so the same code can later run on a host.
+ */
+export const TICK = 1 / 120;
+
+export interface Input {
+  /** -1 (brake or reverse) to 1. */
+  throttle: number;
+  /** -1 (left) to 1 (right). */
+  steer: number;
+  jump: boolean;
+  /** Ability slot to fire this tick, or -1. */
+  use: number;
+}
+export const noInput = (): Input => ({ throttle: 0, steer: 0, jump: false, use: -1 });
+
+export type BallState = 'racing' | 'falling' | 'popped' | 'finished';
+
+export interface Ball {
+  id: number;
+  stats: Stats;
+  loadout: Loadout;
+  state: BallState;
+  p: Vec3;
+  /** Position one tick ago, for smooth rendering. */
+  prev: Vec3;
+  v: Vec3;
+  yaw: number;
+  prevYaw: number;
+  grounded: boolean;
+  coyote: number;
+  jumpHeld: boolean;
+  health: number;
+  cooldowns: number[];
+  boostT: number;
+  boostPower: number;
+  pullT: number;
+  pullPower: number;
+  reversedT: number;
+  shieldT: number;
+  respawnT: number;
+  idx: number;
+  s: number;
+  lat: number;
+  safeIdx: number;
+  finishTime: number;
+  /** Last rival to hit this ball, for crediting knock-offs. */
+  lastHitBy: number;
+  lastHitT: number;
+  falls: number;
+}
+
+export interface Missile {
+  id: number;
+  owner: number;
+  target: number;
+  p: Vec3;
+  prev: Vec3;
+  v: Vec3;
+  idx: number;
+  dir: 1 | -1;
+  ttl: number;
+  power: number;
+}
+
+export type RaceEvent =
+  | { type: 'count'; n: number }
+  | { type: 'go' }
+  | { type: 'jump'; ball: number }
+  | { type: 'land'; ball: number; speed: number }
+  | { type: 'pad'; ball: number; kind: 'boost' | 'bounce' }
+  | { type: 'bump'; a: number; b: number; power: number; p: Vec3 }
+  | { type: 'use'; ball: number; ability: ActiveId; target: number }
+  | { type: 'boom'; p: Vec3; target: number; owner: number }
+  | { type: 'pop'; ball: number; by: number }
+  | { type: 'fall'; ball: number; by: number }
+  | { type: 'respawn'; ball: number }
+  | { type: 'finish'; ball: number; place: number }
+  | { type: 'over' };
+
+const COUNTDOWN = 3;
+const FINISH_WINDOW = 25;
+const FALL_DEPTH = 15;
+const PULSE_RADIUS = 13;
+export const PULL_RADIUS = 24;
+
+export class Race {
+  balls: Ball[];
+  missiles: Missile[] = [];
+  events: RaceEvent[] = [];
+  time = -COUNTDOWN;
+  /** Seconds until stragglers are cut off, once someone has finished. */
+  closing = Infinity;
+  over = false;
+  private rng: Rng;
+  private missileId = 0;
+  private contacts = new Map<number, number>();
+
+  constructor(public track: Track, loadouts: Loadout[], seed: number) {
+    this.rng = new Rng(seed ^ 0x5bd1e995);
+    const lanes = this.rng.shuffle(loadouts.map((_, i) => i));
+    this.balls = loadouts.map((loadout, id) => {
+      const stats = statsFor(loadout);
+      const lane = lanes[id];
+      const smp = track.samples[track.startIdx];
+      const lat = (lane - (loadouts.length - 1) / 2) * 2.6;
+      const p = v3(smp.p.x, smp.p.y, smp.p.z);
+      addScaled(p, smp.r, lat);
+      addScaled(p, smp.n, stats.radius);
+      return {
+        id, stats, loadout, state: 'racing', p, prev: { ...p }, v: v3(), yaw: smp.heading, prevYaw: smp.heading,
+        grounded: true, coyote: 0, jumpHeld: false, health: stats.maxHealth,
+        cooldowns: loadout.actives.map(() => 0),
+        boostT: 0, boostPower: 0, pullT: 0, pullPower: 0, reversedT: 0, shieldT: 0, respawnT: 0,
+        idx: track.startIdx, s: track.startIdx, lat, safeIdx: track.startIdx,
+        finishTime: Infinity, lastHitBy: -1, lastHitT: -99, falls: 0,
+      } satisfies Ball;
+    });
+  }
+
+  /** Racer ids from first to last. */
+  order(): number[] {
+    return this.balls
+      .slice()
+      .sort((a, b) => (a.finishTime === b.finishTime ? b.s - a.s : a.finishTime - b.finishTime))
+      .map((b) => b.id);
+  }
+
+  progress(id: number): number {
+    const { startIdx, finishIdx } = this.track;
+    return clamp((this.balls[id].s - startIdx) / (finishIdx - startIdx), 0, 1);
+  }
+
+  /** The closest rival ahead, or the closest behind when leading. */
+  targetFor(id: number, reach: number): number {
+    const me = this.balls[id];
+    let ahead = -1;
+    let behind = -1;
+    for (const b of this.balls) {
+      if (b.id === id || b.state !== 'racing') continue;
+      const gap = b.s - me.s;
+      if (Math.abs(gap) > reach) continue;
+      if (gap >= 0 && (ahead < 0 || gap < this.balls[ahead].s - me.s)) ahead = b.id;
+      if (gap < 0 && (behind < 0 || gap > this.balls[behind].s - me.s)) behind = b.id;
+    }
+    return ahead >= 0 ? ahead : behind;
+  }
+
+  step(inputs: Input[]) {
+    const dt = TICK;
+    const before = this.time;
+    this.time += dt;
+    if (this.time < 0) {
+      const n = Math.ceil(-this.time);
+      if (n !== Math.ceil(-before) || before === -COUNTDOWN) this.events.push({ type: 'count', n });
+      return;
+    }
+    if (before < 0) this.events.push({ type: 'go' });
+
+    for (const b of this.balls) {
+      b.prev = { ...b.p };
+      b.prevYaw = b.yaw;
+      const input = b.state === 'racing' ? inputs[b.id] : noInput();
+      this.stepBall(b, input, dt);
+    }
+    this.collide(dt);
+    for (const m of this.missiles) this.stepMissile(m, dt);
+    this.missiles = this.missiles.filter((m) => m.ttl > 0);
+
+    if (this.closing < Infinity) this.closing -= dt;
+    if (!this.over && (this.closing <= 0 || this.balls.every((b) => b.state === 'finished'))) {
+      this.over = true;
+      this.events.push({ type: 'over' });
+    }
+  }
+
+  private stepBall(b: Ball, input: Input, dt: number) {
+    const { track } = this;
+    for (let i = 0; i < b.cooldowns.length; i++) b.cooldowns[i] = Math.max(0, b.cooldowns[i] - dt);
+    b.boostT = Math.max(0, b.boostT - dt);
+    b.pullT = Math.max(0, b.pullT - dt);
+    b.reversedT = Math.max(0, b.reversedT - dt);
+    b.shieldT = Math.max(0, b.shieldT - dt);
+
+    if (b.state === 'falling' || b.state === 'popped') {
+      b.respawnT -= dt;
+      if (b.state === 'falling') {
+        b.v.y -= GRAVITY * dt;
+        addScaled(b.p, b.v, dt);
+      }
+      if (b.respawnT <= 0) this.respawn(b);
+      return;
+    }
+
+    const flip = b.reversedT > 0 ? -1 : 1;
+    const steer = clamp(input.steer, -1, 1) * flip;
+    let throttle = clamp(input.throttle, -1, 1) * flip;
+    if (b.state === 'finished') throttle = 0;
+
+    if (input.use >= 0) this.useAbility(b, input.use);
+
+    // Heading and drive.
+    b.yaw -= steer * b.stats.turn * (b.grounded ? 1 : 0.75) * dt;
+    let pr = project(track, b.idx, b.p);
+    const n = b.grounded ? pr.n : v3(0, 1, 0);
+    const f = v3(Math.sin(b.yaw), 0, Math.cos(b.yaw));
+    addScaled(f, n, -dot(f, n));
+    const fl = len(f) || 1;
+    f.x /= fl;
+    f.y /= fl;
+    f.z /= fl;
+    const side = v3(f.y * n.z - f.z * n.y, f.z * n.x - f.x * n.z, f.x * n.y - f.y * n.x);
+    let along = dot(b.v, f);
+    const slide = dot(b.v, side);
+    const vn = dot(b.v, n);
+
+    const top = b.stats.topSpeed * (b.boostT > 0 ? 1 + b.boostPower : 1);
+    const accel = b.stats.accel * (b.boostT > 0 ? 3 : 1) * (b.grounded ? 1 : 0.35);
+    if (throttle > 0 && along < top) along += accel * throttle * clamp(((top - along) / top) * 3, 0.05, 1) * dt;
+    else if (throttle < 0) along = along > 0 ? along - 32 * dt * (b.grounded ? 1 : 0.4) : Math.max(along - 12 * dt, Math.min(along, -9));
+    // Coasting drag, stronger once finished; overspeed bleeds off gently.
+    const drag = b.state === 'finished' ? 1.6 : throttle === 0 && b.grounded ? 0.5 : along > top ? 0.7 : 0;
+    along -= along * drag * dt;
+    const keep = Math.exp(-(b.grounded ? b.stats.grip : 1.1) * dt);
+    b.v.x = f.x * along + side.x * slide * keep + n.x * vn;
+    b.v.y = f.y * along + side.y * slide * keep + n.y * vn;
+    b.v.z = f.z * along + side.z * slide * keep + n.z * vn;
+
+    // Jump, with a little grace after rolling off an edge.
+    b.coyote = b.grounded ? 0.12 : Math.max(0, b.coyote - dt);
+    if (input.jump && !b.jumpHeld && b.coyote > 0) {
+      b.v.y = Math.max(b.v.y, 0) + b.stats.jump;
+      b.grounded = false;
+      b.coyote = 0;
+      this.events.push({ type: 'jump', ball: b.id });
+      b.jumpHeld = true;
+    }
+    // Space pressed just before landing still counts, but each press jumps once.
+    if (!input.jump) b.jumpHeld = false;
+
+    b.v.y -= GRAVITY * dt;
+    addScaled(b.p, b.v, dt);
+
+    pr = project(track, b.idx, b.p);
+    this.contact(b, pr);
+  }
+
+  private contact(b: Ball, near: Projection) {
+    let pr = near;
+    const R = b.stats.radius;
+    // In the air, any deck of the course will do, so dropping off a spiral onto
+    // the loop below is a legal shortcut.
+    if (!b.grounded && b.v.y < 0 && !(pr.over && pr.d > -0.9)) {
+      const hit = roadBelow(this.track, b.p, R + 0.05);
+      if (hit) pr = hit;
+    }
+    b.idx = pr.idx;
+    b.s = pr.s;
+    b.lat = pr.lat;
+
+    const vn = dot(b.v, pr.n);
+    const was = b.grounded;
+    const snap = was && vn < 3 ? 0.14 : 0;
+    const touching = pr.over && pr.d < R + snap && pr.d > -0.9 && vn < 3 && !(pr.d < 0 && vn > 0.5);
+    b.grounded = touching;
+    if (touching) {
+      addScaled(b.p, pr.n, R - pr.d);
+      if (vn < 0 || was) {
+        const bounce = vn < -9 ? 0.22 : 0;
+        addScaled(b.v, pr.n, -vn * (1 + bounce));
+        if (bounce) b.grounded = false;
+      }
+      if (!was && vn < -5) this.events.push({ type: 'land', ball: b.id, speed: -vn });
+
+      const smp = this.track.samples[pr.idx];
+      if (Math.abs(pr.lat) < pr.hw - 0.4) b.safeIdx = pr.idx;
+
+      for (const pad of this.track.pads) {
+        if (pr.idx < pad.i0 || pr.idx >= pad.i1 || Math.abs(pr.lat - pad.lat) > pad.halfWidth + 0.4) continue;
+        if (pad.kind === 'bounce') {
+          const h = smp.heading;
+          const slide = dot(b.v, pr.r) * 0.3;
+          b.v = v3(Math.sin(h) * pad.forward, pad.up, Math.cos(h) * pad.forward);
+          addScaled(b.v, pr.r, slide);
+          b.grounded = false;
+          this.events.push({ type: 'pad', ball: b.id, kind: 'bounce' });
+        } else if (b.boostT < 0.7) {
+          b.boostT = 1;
+          b.boostPower = Math.max(b.boostPower, 0.4);
+          addScaled(b.v, pr.t, 5);
+          this.events.push({ type: 'pad', ball: b.id, kind: 'boost' });
+        }
+        break;
+      }
+    }
+    if (b.boostT <= 0) b.boostPower = 0;
+
+    // Rails, low enough to jump.
+    const smp = this.track.samples[pr.idx];
+    if (pr.d > 0 && pr.d < R + 1.2 && Math.abs(pr.lat) < pr.hw + R) {
+      const lim = pr.hw - R * 0.6;
+      const out = pr.lat > lim && smp.railR ? 1 : pr.lat < -lim && smp.railL ? -1 : 0;
+      if (out) {
+        addScaled(b.p, pr.r, out * lim - pr.lat);
+        const vr = dot(b.v, pr.r);
+        if (vr * out > 0) addScaled(b.v, pr.r, -vr * 1.3);
+      }
+    }
+
+    if (b.state === 'racing' && pr.s >= this.track.finishIdx) {
+      b.state = 'finished';
+      b.finishTime = this.time;
+      const place = this.balls.filter((o) => o.state === 'finished').length;
+      if (this.closing === Infinity) this.closing = FINISH_WINDOW;
+      this.events.push({ type: 'finish', ball: b.id, place });
+    }
+    if (b.p.y < this.track.samples[b.idx].p.y - FALL_DEPTH && !roadBelow(this.track, b.p, 30)) {
+      if (b.state === 'finished') {
+        b.v = v3();
+        this.place(b, this.track.finishIdx + 8);
+      } else {
+        b.state = 'falling';
+        b.respawnT = 0.9;
+        b.falls++;
+        const by = this.time - b.lastHitT < 3 ? b.lastHitBy : -1;
+        this.events.push({ type: 'fall', ball: b.id, by });
+      }
+    }
+  }
+
+  /** Where a ball dropped at `idx` should go: on road, with room to run up to any gap. */
+  private respawnIdx(idx: number): number {
+    let i = idx;
+    for (let guard = 0; guard < 4; guard++) {
+      const g = this.track.gaps.find((q) => i > q.i0 - 18 && i < q.i1 + 1);
+      if (!g) break;
+      i = i >= g.i1 - 1 ? g.i1 + 2 : g.i0 - 18;
+    }
+    return Math.max(this.track.startIdx, i);
+  }
+
+  private place(b: Ball, idx: number) {
+    const s = this.track.samples[idx];
+    b.idx = idx;
+    b.s = idx;
+    b.lat = 0;
+    b.p = { ...s.p };
+    addScaled(b.p, s.n, b.stats.radius + 1.5);
+    b.prev = { ...b.p };
+    b.yaw = b.prevYaw = s.heading;
+    b.grounded = false;
+    b.coyote = 0;
+  }
+
+  private respawn(b: Ball) {
+    this.place(b, this.respawnIdx(b.safeIdx));
+    b.v = v3();
+    addScaled(b.v, this.track.samples[b.idx].t, 8);
+    if (b.state === 'popped') b.health = b.stats.maxHealth;
+    b.state = 'racing';
+    b.shieldT = 2;
+    b.boostT = b.pullT = b.reversedT = 0;
+    this.events.push({ type: 'respawn', ball: b.id });
+  }
+
+  damage(b: Ball, amount: number, by: number) {
+    if (b.state !== 'racing' || b.shieldT > 0) return;
+    b.lastHitBy = by;
+    b.lastHitT = this.time;
+    b.health -= amount;
+    if (b.health > 0) return;
+    b.health = 0;
+    b.state = 'popped';
+    b.respawnT = 2;
+    b.v = v3();
+    this.events.push({ type: 'pop', ball: b.id, by });
+  }
+
+  private collide(dt: number) {
+    for (const [k, t] of this.contacts) {
+      if (t <= dt) this.contacts.delete(k);
+      else this.contacts.set(k, t - dt);
+    }
+    for (let i = 0; i < this.balls.length; i++) {
+      for (let j = i + 1; j < this.balls.length; j++) {
+        const a = this.balls[i];
+        const b = this.balls[j];
+        if (a.state !== 'racing' || b.state !== 'racing' || a.shieldT > 0 || b.shieldT > 0) continue;
+        const d = v3(b.p.x - a.p.x, b.p.y - a.p.y, b.p.z - a.p.z);
+        const dist = len(d) || 0.001;
+        const over = a.stats.radius + b.stats.radius - dist;
+        if (over <= 0) continue;
+        d.x /= dist;
+        d.y /= dist;
+        d.z /= dist;
+        const ma = a.stats.mass;
+        const mb = b.stats.mass;
+        const wa = mb / (ma + mb);
+        const wb = 1 - wa;
+        addScaled(a.p, d, -over * wa);
+        addScaled(b.p, d, over * wb);
+        const impact = dot(a.v, d) - dot(b.v, d);
+        if (impact <= 0) continue;
+        // Extra kick on top of the bounce: this is a party game.
+        const key = i * 8 + j;
+        const fresh = !this.contacts.has(key);
+        const j0 = impact * 1.7 + (fresh ? 3 : 0);
+        addScaled(a.v, d, -j0 * wa);
+        addScaled(b.v, d, j0 * wb);
+        this.contacts.set(key, 0.35);
+        if (!fresh || impact < 1.5) continue;
+        const hurt = Math.max(0, impact - 1) * 3;
+        const mid = v3(a.p.x + d.x * a.stats.radius, a.p.y + d.y * a.stats.radius, a.p.z + d.z * a.stats.radius);
+        this.events.push({ type: 'bump', a: i, b: j, power: impact, p: mid });
+        this.damage(a, hurt * wa, j);
+        this.damage(b, hurt * wb, i);
+      }
+    }
+    for (const a of this.balls) {
+      if (a.pullT <= 0 || a.state !== 'racing') continue;
+      for (const b of this.balls) {
+        if (b === a || b.state !== 'racing' || b.shieldT > 0) continue;
+        const d = v3(a.p.x - b.p.x, 0, a.p.z - b.p.z);
+        const dist = Math.hypot(d.x, d.z);
+        if (dist > PULL_RADIUS || dist < 2.5 || Math.abs(a.p.y - b.p.y) > 6) continue;
+        const f = (15 * a.pullPower * dt) / dist;
+        addScaled(b.v, d, f);
+        addScaled(a.v, d, -f * 0.35);
+        b.lastHitBy = a.id;
+        b.lastHitT = this.time;
+      }
+    }
+  }
+
+  private useAbility(b: Ball, slot: number) {
+    const a = b.loadout.actives[slot];
+    if (!a || b.cooldowns[slot] > 0) return;
+    const power = levelPower(a.level);
+    let target = -1;
+    switch (a.id) {
+      case 'boost': {
+        b.boostT = 2 * power;
+        b.boostPower = 0.55;
+        break;
+      }
+      case 'superjump':
+        // Works in the air too, so it can save a fall.
+        b.v.y = Math.max(b.v.y, 0) * 0.3 + 22 * Math.sqrt(power);
+        b.grounded = false;
+        b.coyote = 0;
+        break;
+      case 'missile': {
+        target = this.targetFor(b.id, 140);
+        const dir = target >= 0 && this.balls[target].s < b.s ? -1 : 1;
+        const p = { ...b.p };
+        p.y += 0.6;
+        this.missiles.push({ id: this.missileId++, owner: b.id, target, p, prev: { ...p }, v: v3(), idx: b.idx, dir, ttl: 4.5, power });
+        break;
+      }
+      case 'pull':
+        b.pullT = 2.2;
+        b.pullPower = power;
+        break;
+      case 'pulse':
+        for (const o of this.balls) {
+          if (o === b || o.state !== 'racing' || o.shieldT > 0) continue;
+          const d = v3(o.p.x - b.p.x, o.p.y - b.p.y, o.p.z - b.p.z);
+          const dist = len(d) || 0.001;
+          const R = PULSE_RADIUS * Math.sqrt(power);
+          if (dist > R) continue;
+          const kick = ((9 + 9 * (1 - dist / R)) * power) / Math.sqrt(o.stats.mass);
+          addScaled(o.v, d, kick / dist);
+          o.v.y += 4;
+          o.grounded = false;
+          this.damage(o, 18 * power, b.id);
+        }
+        break;
+      case 'reverse':
+        target = this.targetFor(b.id, 90);
+        // Nobody in range: keep the charge.
+        if (target < 0) return;
+        if (this.balls[target].shieldT <= 0) this.balls[target].reversedT = 3 * power;
+        break;
+    }
+    b.cooldowns[slot] = this.cooldownOf(b, slot);
+    this.events.push({ type: 'use', ball: b.id, ability: a.id, target });
+  }
+
+  cooldownOf(b: Ball, slot: number): number {
+    const a = b.loadout.actives[slot];
+    return UPGRADES[a.id].cooldown * levelCooldown(a.level) * b.stats.cooldown;
+  }
+
+  private stepMissile(m: Missile, dt: number) {
+    m.prev = { ...m.p };
+    m.ttl -= dt;
+    const S = this.track.samples;
+    const pr = project(this.track, m.idx, m.p);
+    m.idx = pr.idx;
+    const target = m.target >= 0 ? this.balls[m.target] : null;
+    let aim: Vec3;
+    if (target && target.state === 'racing' && Math.abs(target.s - pr.s) < 14) aim = target.p;
+    else {
+      const q = S[clamp(m.idx + 7 * m.dir, 0, S.length - 1)];
+      aim = v3(q.p.x, q.p.y + 1.6, q.p.z);
+    }
+    const d = v3(aim.x - m.p.x, aim.y - m.p.y, aim.z - m.p.z);
+    const L = len(d) || 0.001;
+    const speed = 52;
+    m.v = v3((d.x / L) * speed, (d.y / L) * speed, (d.z / L) * speed);
+    addScaled(m.p, m.v, dt);
+    for (const b of this.balls) {
+      if (b.id === m.owner || b.state !== 'racing') continue;
+      const q = v3(b.p.x - m.p.x, b.p.y - m.p.y, b.p.z - m.p.z);
+      if (len(q) > b.stats.radius + 0.7) continue;
+      m.ttl = 0;
+      this.events.push({ type: 'boom', p: { ...m.p }, target: b.id, owner: m.owner });
+      if (b.shieldT <= 0) {
+        b.v.x *= 0.45;
+        b.v.z *= 0.45;
+        b.v.y += 8;
+        b.grounded = false;
+        this.damage(b, 38 * m.power, m.owner);
+      }
+      return;
+    }
+    if (m.idx <= 1 || m.idx >= S.length - 2) m.ttl = 0;
+    if (m.ttl <= 0) this.events.push({ type: 'boom', p: { ...m.p }, target: -1, owner: m.owner });
+  }
+}
