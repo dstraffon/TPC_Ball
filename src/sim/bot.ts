@@ -27,8 +27,8 @@ export class Bot {
   private form: number;
   private careless = false;
 
-  /** `pacer` is the racer (usually the human) the bots try not to run away from. */
-  constructor(private id: number, seed: number, difficulty: Difficulty, private pacer = -1) {
+  /** `pacers` are the racers (the humans) the bots try not to run away from. */
+  constructor(private id: number, seed: number, difficulty: Difficulty, private pacers: readonly number[] = []) {
     this.rng = new Rng(seed * 31 + id * 1009);
     this.skill = SKILL[difficulty];
     this.lane = this.rng.range(-0.7, 0.7);
@@ -103,8 +103,8 @@ export class Bot {
 
   /** Mild rubber-banding, so one mistake does not decide the race. */
   private slack(race: Race, me: Ball): number {
-    if (this.pacer < 0 || this.pacer === this.id) return 1;
-    const lead = me.s - race.balls[this.pacer].s;
+    if (!this.pacers.length) return 1;
+    const lead = me.s - Math.max(...this.pacers.map((i) => race.balls[i].s));
     return 1 - clamp(lead / 100, -0.6, 1) * 0.08;
   }
 

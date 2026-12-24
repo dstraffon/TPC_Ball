@@ -7,17 +7,22 @@ import { Sound } from './audio';
 import { Keys } from './keys';
 import { RACERS } from './racers';
 import { View } from './render/view';
+import { FromGuest, FromHost, Phase, Seat, Sync, VERSION, checkSync, cleanName } from './net/protocol';
+import { Link, Room, cleanCode, hostRoom, joinRoom } from './net/room';
+import { Predictor, RemoteInput, SNAPSHOT_EVERY, snapshot } from './net/sync';
+import { startTicker } from './net/ticker';
 import { Bot, Difficulty, botDraft } from './sim/bot';
 import { Match } from './sim/match';
-import { Race, RaceEvent, TICK } from './sim/race';
+import { Race, RaceEvent, TICK, noInput } from './sim/race';
 import { Rng } from './sim/rng';
 import { generateTrack } from './sim/track';
 import { UpgradeId, emptyLoadout } from './sim/upgrades';
 import { Screen, UI } from './ui/ui';
 
-const ME = 0;
 const PLAYERS = RACERS.length;
 const BOT_PICK_DELAY = 1.1;
+/** Online, a player who takes longer than this gets a pick made for them. */
+const PICK_LIMIT = 30;
 
 const ui = new UI();
 const sound = new Sound();
@@ -29,31 +34,71 @@ let match = new Match(PLAYERS, 1);
 let race: Race;
 let bots: (Bot | null)[] = [];
 let focus = 1;
+/** The menu is open. Alone, that also stops the race. */
 let paused = false;
 let pickT = 0;
 let draftRng = new Rng(1);
+/** Which seat is ours, and which are played by people. */
+let me = 0;
+const humans: number[] = [0];
 const freshSeed = () => Math.floor(Math.random() * 1e9);
+
+interface Guest {
+  link: Link;
+  seat: number;
+  input: RemoteInput;
+}
+/** Set while in a lobby or an online match. The host runs the game and guests follow it. */
+let online:
+  | null
+  | { role: 'host'; room: Room; guests: Guest[]; seats: Seat[]; phase: Phase; raceId: number }
+  | { role: 'guest'; room: Room; link: Link; raceId: number; predictor: Predictor | null } = null;
+let stopTicker = () => {};
+/** Counts attempts to get online, so an abandoned one cannot finish later. */
+let attempt = 0;
 
 function show(s: Screen) {
   screen = s;
   ui.show(s);
 }
 
-function startRace(human: boolean) {
-  const seed = human ? match.trackSeed() : freshSeed();
-  const loadouts = human ? match.loadouts : RACERS.map(emptyLoadout);
-  race = new Race(generateTrack(seed), loadouts, seed);
-  bots = RACERS.map((_, i) => (human && i === ME ? null : new Bot(i, seed, difficulty, human ? ME : -1)));
-  focus = human ? ME : 1 + (seed % (PLAYERS - 1));
-  view.load(race, human ? match.round - 1 + (match.seed % 4) : seed % 4, human ? focus : -1);
+/** Bots race on their own behind the menus. */
+function startDemo() {
+  const seed = freshSeed();
+  race = new Race(generateTrack(seed), RACERS.map(emptyLoadout), seed);
+  race.time = -0.01; // No countdown.
+  bots = RACERS.map((_, i) => new Bot(i, seed, difficulty));
+  focus = 1 + (seed % (PLAYERS - 1));
+  view.load(race, seed % 4, -1, RACERS.map((r, i) => (i ? r.name : 'Jellybean')));
+}
+
+const newBot = (seat: number) => new Bot(seat, match.trackSeed(), difficulty, humans);
+
+function startRace() {
+  const seed = match.trackSeed();
+  race = new Race(generateTrack(seed), match.loadouts, seed);
+  bots = RACERS.map((_, i) => (online?.role === 'guest' || humans.includes(i) ? null : newBot(i)));
+  focus = me;
+  view.load(race, match.round - 1 + (match.seed % 4), focus, ui.names);
   keys.clear();
+  if (online?.role === 'host') {
+    online.raceId++;
+    for (const g of online.guests) g.input = new RemoteInput();
+  }
+  show('hud');
+}
+
+function startMatch() {
+  match = new Match(PLAYERS, freshSeed());
+  draftRng = new Rng(match.seed + 1);
+  startRace();
+  syncAll('race');
 }
 
 function toTitle() {
+  leaveOnline();
   setPaused(false);
-  startRace(false);
-  // Skip the countdown behind the title.
-  race.time = -0.01;
+  startDemo();
   show('title');
 }
 
@@ -63,42 +108,296 @@ function setPaused(on: boolean) {
   ui.paused(on);
 }
 
+const finishTimes = () => race.balls.map((b) => b.finishTime);
+
 function endRace() {
-  const champ = match.finishRace(race.order());
-  ui.results(race, match, champ);
+  match.finishRace(race.order());
+  ui.results(finishTimes(), match, me);
   sound.fanfare();
+  if (online) setPaused(false);
   show('results');
+  syncAll('results');
 }
+
+const pickTime = () => (humans.includes(match.picker()) ? PICK_LIMIT : BOT_PICK_DELAY);
 
 function openDraft() {
   match.startDraft();
-  pickT = BOT_PICK_DELAY;
+  pickT = pickTime();
   show('draft');
-  ui.draft(match, ME);
+  ui.draft(match, me);
+  syncAll('draft');
 }
 
 function pick(id: UpgradeId) {
   if (!match.pick(id)) return;
   sound.pick();
-  pickT = BOT_PICK_DELAY;
-  ui.draft(match, ME);
+  pickT = pickTime();
+  ui.draft(match, me);
+  syncAll('draft');
+}
+
+/** Our own pick. Guests ask the host for it. */
+function pickMine(id: UpgradeId) {
+  if (match.picker() !== me) return;
+  if (online?.role === 'guest') online.link.send({ t: 'pick', id } satisfies FromGuest);
+  else pick(id);
 }
 
 function next() {
+  if (online?.role === 'guest') return;
   if (screen === 'results') {
     const champ = match.champion();
     if (champ < 0) openDraft();
     else {
-      ui.champion(match, champ);
+      ui.champion(match, champ, me);
       sound.fanfare();
       show('champion');
+      syncAll('champion');
     }
   } else if (screen === 'draft' && match.picker() < 0) {
     match.nextRound();
-    startRace(true);
-    show('hud');
-  } else if (screen === 'champion') toTitle();
+    startRace();
+    syncAll('race');
+  } else if (screen === 'champion') {
+    if (online) toLobby();
+    else toTitle();
+  }
 }
+
+/* ---- Online, both sides ---- */
+
+const store = {
+  get name() {
+    try { return localStorage.getItem('tpc-ball-name') ?? ''; } catch { return ''; }
+  },
+  set name(v: string) {
+    try { localStorage.setItem('tpc-ball-name', v); } catch { /* Private windows may refuse. */ }
+  },
+};
+
+function openFriends(message = '', code = '') {
+  ui.status(message);
+  ui.friends(store.name, code);
+  show('friends');
+}
+
+function leaveOnline() {
+  attempt++;
+  ui.status('');
+  stopTicker();
+  stopTicker = () => {};
+  const was = online;
+  online = null;
+  me = 0;
+  humans.splice(0, humans.length, 0);
+  ui.names = RACERS.map((r) => r.name);
+  ui.role = 'solo';
+  if (was?.role === 'host') for (const g of was.guests) g.link.close();
+  if (was?.role === 'guest') was.link.close();
+  was?.room.close();
+}
+
+function goOnline(state: NonNullable<typeof online>) {
+  online = state;
+  ui.role = state.role;
+  ui.status('');
+  stopTicker = startTicker(() => {
+    const now = performance.now();
+    if (online?.role === 'host') for (const g of online.guests.slice()) g.link.poll(now);
+    else online?.link.poll(now);
+    if (document.hidden) tick(now, false);
+  });
+}
+
+function applySeats(seats: Seat[]) {
+  ui.names = seats.map((s) => s.name);
+  humans.splice(0, humans.length, ...seats.flatMap((s, i) => (s.human ? [i] : [])));
+}
+
+/* ---- Hosting ---- */
+
+const botSeat = (i: number): Seat => ({ name: i ? RACERS[i].name : 'Host', human: false });
+
+async function host(name: string) {
+  store.name = name;
+  const mine = ++attempt;
+  ui.status('Opening a lobby…', true);
+  try {
+    const room = await hostRoom(greet);
+    if (mine !== attempt) return room.close();
+    goOnline({ role: 'host', room, guests: [], seats: RACERS.map((_, i) => (i ? botSeat(i) : { name, human: true })), phase: 'lobby', raceId: 0 });
+    toLobby();
+  } catch (e) {
+    if (mine === attempt) ui.status((e as Error).message);
+  }
+}
+
+function toLobby() {
+  if (online?.role !== 'host') return;
+  applySeats(online.seats);
+  startDemo();
+  show('lobby');
+  syncAll('lobby');
+}
+
+function syncAll(phase: Phase) {
+  if (online?.role !== 'host') return;
+  online.phase = phase;
+  if (phase === 'lobby') ui.lobby(online.room.code, online.seats, me, difficulty);
+  for (const g of online.guests) syncTo(g);
+}
+
+function syncTo(g: Guest) {
+  if (online?.role !== 'host') return;
+  g.link.send({
+    t: 'sync', phase: online.phase, you: g.seat, seats: online.seats, difficulty, raceId: online.raceId,
+    match: match.save(), times: finishTimes().map((t) => (t < Infinity ? t : null)), pickLeft: pickT,
+  } satisfies Sync);
+}
+
+const tellAll = (m: FromHost) => online?.role === 'host' && online.guests.forEach((g) => g.link.send(m));
+
+/** Someone connected. They get a seat once they say hello. */
+function greet(link: Link) {
+  let guest: Guest | null = null;
+  link.onMessage = (raw) => {
+    const m = raw as FromGuest;
+    if (online?.role !== 'host' || typeof m !== 'object' || !m) return;
+    if (m.t === 'hello' && !guest) {
+      const refuse = (why: string) => {
+        link.send({ t: 'refused', why } satisfies FromHost);
+        link.closeSoon();
+      };
+      if (m.version !== VERSION) return refuse('You and the host have different versions of the game. Get the same one and try again.');
+      const name = cleanName(m.name);
+      const seat = online.seats.findIndex((s) => !s.human);
+      if (seat < 0) return refuse('That lobby is full.');
+      guest = { link, seat, input: new RemoteInput() };
+      online.guests.push(guest);
+      takeSeat(seat, { name, human: true }, `${name} joined`);
+    } else if (m.t === 'pick' && guest && screen === 'draft' && match.picker() === guest.seat) pick(m.id as UpgradeId);
+  };
+  link.onFast = (b) => {
+    if (guest && online?.role === 'host') guest.input.receive(b, online.raceId, race.tick);
+  };
+  link.onClose = () => {
+    if (!guest || online?.role !== 'host') return;
+    online.guests = online.guests.filter((g) => g !== guest);
+    const { name } = online.seats[guest.seat];
+    takeSeat(guest.seat, botSeat(guest.seat), `${name} left, ${RACERS[guest.seat].name} takes over`);
+  };
+}
+
+/** Swaps a person and a bot, even in the middle of a match. */
+function takeSeat(seat: number, who: Seat, note: string) {
+  if (online?.role !== 'host') return;
+  online.seats[seat] = who;
+  applySeats(online.seats);
+  if (online.phase !== 'lobby') {
+    bots[seat] = who.human ? null : newBot(seat);
+    view.rename(seat, who.name);
+    if (screen === 'draft') {
+      if (match.picker() === seat) pickT = pickTime();
+      ui.draft(match, me);
+    }
+    if (screen === 'results') ui.results(finishTimes(), match, me);
+    if (screen === 'champion') ui.champion(match, match.champion(), me);
+  }
+  syncAll(online.phase);
+  ui.note(note);
+  tellAll({ t: 'note', text: note });
+}
+
+/* ---- Joining ---- */
+
+async function join(name: string, code: string) {
+  store.name = name;
+  const mine = ++attempt;
+  ui.status(`Joining ${code}…`, true);
+  try {
+    const { room, link } = await joinRoom(code);
+    if (mine !== attempt) {
+      link.close();
+      return room.close();
+    }
+    goOnline({ role: 'guest', room, link, raceId: -1, predictor: null });
+    const drop = (why: string) => {
+      if (online?.role !== 'guest' || online.link !== link) return;
+      toTitle();
+      openFriends(why, code);
+    };
+    link.onMessage = (m) => {
+      try {
+        fromHost(m as FromHost, drop);
+      } catch (e) {
+        console.error(e);
+        drop('Something went wrong talking to the host. Try joining again.');
+      }
+    };
+    link.onFast = (b) => {
+      if (online?.role === 'guest' && screen === 'hud') online.predictor?.receive(b);
+    };
+    link.onClose = () => drop('The connection to the host ended.');
+    ui.status('Connected. Taking a seat…', true);
+    link.send({ t: 'hello', version: VERSION, name } satisfies FromGuest);
+  } catch (e) {
+    if (mine === attempt) ui.status((e as Error).message);
+  }
+}
+
+function fromHost(m: FromHost, drop: (why: string) => void) {
+  if (online?.role !== 'guest') return;
+  if (m.t === 'refused') drop(String(m.why));
+  else if (m.t === 'note') ui.note(String(m.text));
+  else if (m.t === 'events') {
+    if (m.raceId === online.raceId && screen === 'hud') m.events.filter((e) => !isLocal(e)).forEach(onEvent);
+  } else if (m.t === 'sync') follow(checkSync(m));
+}
+
+/** Shows whatever the host is showing. */
+function follow(s: Sync) {
+  if (online?.role !== 'guest') return;
+  const picked = match.draft?.picks.length ?? 0;
+  me = s.you;
+  difficulty = s.difficulty;
+  applySeats(s.seats);
+  match = Match.load(s.match);
+  pickT = s.pickLeft;
+  const times = s.times.map((t) => t ?? Infinity);
+  if (s.phase === 'race') {
+    if (s.raceId !== online.raceId) {
+      online.raceId = s.raceId;
+      startRace();
+      online.predictor = new Predictor(race, me, s.raceId);
+      view.offsets = online.predictor.offsets;
+    } else s.seats.forEach((q, i) => view.rename(i, q.name));
+    return;
+  }
+  if (paused) setPaused(false);
+  const fresh = screen !== s.phase;
+  if (s.phase === 'lobby') {
+    if (fresh) startDemo();
+    ui.lobby(online.room.code, s.seats, me, s.difficulty);
+  } else {
+    // Joining between races: there is no race to show behind the results yet.
+    if (s.phase === 'results') ui.results(times, match, me);
+    if (s.phase === 'draft') {
+      ui.draft(match, me);
+      if (!fresh && match.draft!.picks.length > picked) sound.pick();
+    }
+    if (s.phase === 'champion') ui.champion(match, match.champion(), me);
+    if (fresh && s.phase !== 'draft') sound.fanfare();
+  }
+  if (fresh) show(s.phase);
+}
+
+/** Things a guest hears from their own copy at once, rather than from the host a moment later. */
+const isLocal = (e: RaceEvent) =>
+  e.type === 'count' || e.type === 'go' || e.type === 'over' ||
+  ((e.type === 'jump' || e.type === 'land' || e.type === 'pad' || e.type === 'use' || e.type === 'respawn') && e.ball === me);
+
+/* ---- Input ---- */
 
 const keys = new Keys((code) => {
   sound.unlock();
@@ -106,17 +405,18 @@ const keys = new Keys((code) => {
     toggleMute();
     return true;
   }
-  if ((code === 'Escape' || code === 'KeyP') && screen === 'hud') {
+  const inMatch = screen === 'hud' || (online && (screen === 'results' || screen === 'draft' || screen === 'champion'));
+  if ((code === 'Escape' || code === 'KeyP') && inMatch) {
     setPaused(!paused);
     return true;
   }
-  if (code === 'Enter' && screen === 'hud' && !paused && race.balls[ME].state === 'finished') {
+  if (code === 'Enter' && screen === 'hud' && !online && !paused && race.balls[me].state === 'finished') {
     race.closing = 0;
     return true;
   }
   const digit = /^(?:Digit|Numpad)([1-5])$/.exec(code);
-  if (digit && screen === 'draft' && match.picker() === ME) {
-    pick(match.draft!.options[Number(digit[1]) - 1]);
+  if (digit && screen === 'draft' && match.picker() === me) {
+    pickMine(match.draft!.options[Number(digit[1]) - 1]);
     return true;
   }
   return false;
@@ -130,23 +430,42 @@ function toggleMute() {
 ui.onPlay = (d) => {
   sound.unlock();
   difficulty = d;
-  match = new Match(PLAYERS, freshSeed());
-  draftRng = new Rng(match.seed + 1);
-  startRace(true);
-  show('hud');
+  startMatch();
 };
+ui.onFriends = () => openFriends();
+ui.onHost = (name) => {
+  sound.unlock();
+  void host(name);
+};
+ui.onJoin = (name, code) => {
+  sound.unlock();
+  void join(name, code);
+};
+ui.onDifficulty = (d) => {
+  difficulty = d;
+  syncAll('lobby');
+};
+ui.onStart = () => online?.role === 'host' && startMatch();
 ui.onNext = next;
-ui.onPick = (id) => {
-  if (match.picker() === ME) pick(id);
-};
+ui.onPick = pickMine;
 ui.onResume = () => setPaused(false);
 ui.onQuit = toTitle;
 ui.onMute = toggleMute;
 const autoPause = () => {
-  if (screen === 'hud' && !race.over) setPaused(true);
+  if (screen === 'hud' && !race.over && !online) setPaused(true);
 };
 addEventListener('blur', autoPause);
 document.addEventListener('visibilitychange', () => document.hidden && autoPause());
+// Tell the others at once instead of leaving them to work it out.
+addEventListener('pagehide', leaveOnline);
+addEventListener('pageshow', (e) => e.persisted && toTitle());
+addEventListener('hashchange', () => openInvite());
+
+/** Opens the friends screen when the page was reached through an invite link. */
+function openInvite() {
+  const code = /^#join=(\w+)/.exec(location.hash);
+  if (code && !online && (screen === 'title' || screen === 'friends')) openFriends('', cleanCode(code[1]));
+}
 
 function onEvent(e: RaceEvent) {
   view.onEvent(e, race, focus);
@@ -155,42 +474,58 @@ function onEvent(e: RaceEvent) {
   switch (e.type) {
     case 'count': ui.big(String(e.n)); sound.count(); break;
     case 'go': ui.big('Go!', 0.8); sound.go(); break;
-    case 'jump': if (e.ball === ME) sound.jump(); break;
-    case 'land': if (e.ball === ME) sound.land(); break;
-    case 'pad': if (e.ball === ME) e.kind === 'boost' ? sound.boost() : sound.bounce(); break;
-    case 'bump': if (e.a === ME || e.b === ME) sound.bump(e.power); break;
-    case 'boom': if (e.target === ME || e.owner === ME) sound.boom(); break;
+    case 'jump': if (e.ball === me) sound.jump(); break;
+    case 'land': if (e.ball === me) sound.land(); break;
+    case 'pad': if (e.ball === me) e.kind === 'boost' ? sound.boost() : sound.bounce(); break;
+    case 'bump': if (e.a === me || e.b === me) sound.bump(e.power); break;
+    case 'boom': if (e.target === me || e.owner === me) sound.boom(); break;
     case 'pop':
       ui.feed(e.by >= 0 ? `${n(e.by)} popped ${n(e.ball)}` : `${n(e.ball)} popped`);
       sound.boom();
       break;
     case 'fall':
       ui.feed(e.by >= 0 ? `${n(e.by)} knocked off ${n(e.ball)}` : `${n(e.ball)} fell off`);
-      if (e.ball === ME) sound.fall();
+      if (e.ball === me) sound.fall();
       break;
     case 'use': {
-      const near = e.ball === ME || e.target === ME;
+      const near = e.ball === me || e.target === me;
       if (e.target >= 0) ui.feed(`${n(e.ball)} ${e.ability === 'missile' ? 'fired at' : 'reversed'} ${n(e.target)}`);
       if (!near && e.ability !== 'pulse' && e.ability !== 'pull') break;
       ({ boost: () => sound.boost(), superjump: () => sound.bounce(), missile: () => sound.missile(), pull: () => sound.pull(), pulse: () => sound.pulse(), reverse: () => sound.reverse() })[e.ability]();
       break;
     }
     case 'finish':
-      if (e.ball === ME) {
+      if (e.ball === me) {
         ui.big(['1st!', '2nd!', '3rd', '4th'][e.place - 1], 2.5);
         sound.fanfare();
       }
       break;
-    case 'over': endRace(); break;
+    case 'over': if (online?.role !== 'guest') endRace(); break;
   }
 }
 
 function stepRace() {
-  const human = screen === 'hud';
-  const mine = human ? keys.read(TICK) : null;
-  race.step(race.balls.map((_, i) => bots[i]?.think(race, TICK) ?? mine ?? { throttle: 0, steer: 0, jump: false, use: -1 }));
+  if (online?.role === 'guest' && screen === 'hud' && online.predictor) {
+    online.predictor.advance(keys.read(TICK));
+    const events = race.events;
+    race.events = [];
+    events.filter(isLocal).forEach(onEvent);
+    return;
+  }
+  const playing = screen === 'hud';
+  const hosting = playing && online?.role === 'host' ? online : null;
+  const inputs = race.balls.map((_, i) => bots[i]?.think(race, TICK) ?? (playing && i === me ? keys.read(TICK) : noInput()));
+  if (hosting) for (const g of hosting.guests) inputs[g.seat] = g.input.take(race.tick);
+  race.step(inputs);
+  // With every person home, do not make them wait for the bots.
+  if (hosting && humans.every((i) => race.balls[i].state === 'finished')) race.closing = Math.min(race.closing, 3);
   const events = race.events;
   race.events = [];
+  if (hosting) {
+    if (events.length) tellAll({ t: 'events', raceId: hosting.raceId, events });
+    if (race.tick % SNAPSHOT_EVERY === 0)
+      for (const g of hosting.guests) g.link.sendFast(snapshot(race, hosting.raceId, inputs, g.input.margin(race.tick)));
+  }
   events.forEach(onEvent);
 }
 
@@ -198,33 +533,45 @@ let last = performance.now();
 let acc = 0;
 /** Advances everything by `dt` seconds and draws once. */
 function frame(dt: number, draw = true) {
-  if (!paused) {
-    acc += dt;
+  const frozen = paused && !online;
+  if (!frozen) {
+    acc += dt * (online?.role === 'guest' ? online.predictor?.rate ?? 1 : 1);
+    const from = race;
     while (acc >= TICK) {
       acc -= TICK;
       stepRace();
     }
-    if (screen === 'title' && race.over) toTitle();
-    if (screen === 'draft' && match.picker() >= 0 && match.picker() !== ME && (pickT -= dt) <= 0)
-      pick(botDraft(match.available(), match.loadouts[match.picker()], draftRng));
+    if (online?.role === 'guest' && screen === 'hud' && online.predictor && race === from && race.tick > 0) online.link.sendFast(online.predictor.packet());
+    if ((screen === 'title' || screen === 'friends' || screen === 'lobby') && race.over) startDemo();
+    if (screen === 'draft' && match.picker() >= 0) {
+      const bot = !humans.includes(match.picker());
+      if (online || bot) pickT -= dt;
+      if (online) ui.draftClock(bot ? Infinity : pickT);
+      if (pickT <= 0 && online?.role !== 'guest') pick(botDraft(match.available(), match.loadouts[match.picker()], draftRng));
+    } else ui.draftClock(Infinity);
   }
-  if (screen === 'hud') ui.hud(race, match, ME, dt);
+  if (screen === 'hud') ui.hud(race, match, me, dt);
   // The draft covers the whole window, so there is nothing to draw behind it.
   if (draw && screen !== 'draft') {
-    const orbit = screen !== 'title' && race.balls[focus].state === 'finished';
-    view.frame(race, acc / TICK, paused ? 0 : dt, focus, orbit || screen === 'results' || screen === 'champion');
+    const orbit = screen === 'hud' ? race.balls[focus].state === 'finished' : screen === 'results' || screen === 'champion';
+    view.frame(race, acc / TICK, frozen ? 0 : dt, focus, orbit);
   }
 }
-function loop(now: number) {
+function tick(now: number, draw = true) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
-  frame(dt);
+  frame(dt, draw);
+}
+function loop(now: number) {
+  // Background ticks may already have run past this frame's timestamp.
+  tick(Math.max(now, last));
   requestAnimationFrame(loop);
 }
 
 // Name tags and banners are drawn to canvases, so the fonts have to be in first.
 await Promise.all(['400 40px Chango', '800 40px "Baloo 2"'].map((f) => document.fonts.load(f))).catch(() => {});
 toTitle();
+openInvite();
 // `?manual` hands the clock to an automated playtest.
 if (location.search.includes('manual')) Object.assign(window, { game: { frame, get race() { return race; }, get match() { return match; }, get screen() { return screen; } } });
 else requestAnimationFrame(loop);

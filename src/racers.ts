@@ -5,7 +5,7 @@ export interface Racer {
   pattern: 'star' | 'stripes' | 'dots' | 'zigzag';
   hat: 'party' | 'top' | 'propeller' | 'crown';
 }
-/** Racer 0 is the human. */
+/** Looks by seat. A human in a seat brings their own name; the names here are for bots. */
 export const RACERS: Racer[] = [
   { name: 'You', color: '#ff3b2f', accent: '#ffffff', pattern: 'star', hat: 'party' },
   { name: 'Biscuit', color: '#ffb300', accent: '#7a2e00', pattern: 'stripes', hat: 'top' },

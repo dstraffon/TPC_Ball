@@ -9,6 +9,7 @@ export class Keys {
   constructor(onKey: (code: string) => boolean) {
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target instanceof HTMLInputElement && e.target.type === 'text') return;
       if (!e.repeat && onKey(e.code)) {
         e.preventDefault();
         return;

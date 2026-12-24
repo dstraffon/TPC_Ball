@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RACERS } from '../racers';
 import { PULL_RADIUS, Race, RaceEvent } from '../sim/race';
 import { roadBelow } from '../sim/track';
-import { lerp, wrapAngle } from '../sim/vec';
+import { Vec3, lerp, wrapAngle } from '../sim/vec';
 import { BallMesh } from './ballMesh';
 import { Course, sky } from './course';
 import { THEMES, Theme } from './theme';
@@ -46,6 +46,8 @@ export class View {
   private time = 0;
   private calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   theme: Theme = THEMES[0];
+  /** Online, how far to draw each ball from where the race says it is, so corrections glide. */
+  offsets: Vec3[] | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -71,7 +73,8 @@ export class View {
     fit();
   }
 
-  load(race: Race, themeIndex: number, focus: number) {
+  load(race: Race, themeIndex: number, focus: number, names: readonly string[]) {
+    this.offsets = null;
     this.theme = THEMES[themeIndex % THEMES.length];
     if (this.course) {
       this.scene.remove(this.course.group);
@@ -92,13 +95,18 @@ export class View {
     this.scene.fog = new THREE.Fog(this.theme.skyLow, 90, 420);
     this.scene.add(this.course.group, this.dome);
     this.balls = race.balls.map((b) => {
-      const m = new BallMesh(RACERS[b.id], b.id !== focus);
+      const m = new BallMesh({ ...RACERS[b.id], name: names[b.id] }, b.id !== focus);
       m.scale = b.stats.radius;
       this.scene.add(m.group, m.shadow);
       if (m.tag) this.scene.add(m.tag.sprite);
       return m;
     });
     this.snap = true;
+  }
+
+  /** A bot and a person can swap a seat mid-race. */
+  rename(seat: number, name: string) {
+    this.balls[seat]?.tag?.rename(name);
   }
 
   burst(p: { x: number; y: number; z: number }, n: number, speed: number, colors = CONFETTI, size = 0.28) {
@@ -166,9 +174,10 @@ export class View {
 
     race.balls.forEach((b, i) => {
       const m = this.balls[i];
-      const x = lerp(b.prev.x, b.p.x, alpha);
-      const y = lerp(b.prev.y, b.p.y, alpha);
-      const z = lerp(b.prev.z, b.p.z, alpha);
+      const off = this.offsets?.[i];
+      const x = lerp(b.prev.x, b.p.x, alpha) + (off?.x ?? 0);
+      const y = lerp(b.prev.y, b.p.y, alpha) + (off?.y ?? 0);
+      const z = lerp(b.prev.z, b.p.z, alpha) + (off?.z ?? 0);
       const dx = x - m.group.position.x;
       const dz = z - m.group.position.z;
       m.group.position.set(x, y, z);
