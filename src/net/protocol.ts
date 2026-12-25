@@ -1,10 +1,11 @@
 import { Difficulty } from '../sim/bot';
-import { MatchData, ROUNDS, Rounds } from '../sim/match';
+import { DRAFT_BY, DraftBy, MatchData, ROUNDS, Rounds } from '../sim/match';
+import { MINIS } from '../sim/mini';
 import { RaceEvent } from '../sim/race';
 import { UPGRADES } from '../sim/upgrades';
 
 /** Raise this whenever the messages or the race rules change, so mismatched copies refuse to mix. */
-export const VERSION = 9;
+export const VERSION = 11;
 export const NAME_LENGTH = 12;
 
 export type Phase = 'lobby' | 'race' | 'results' | 'draft' | 'champion';
@@ -22,6 +23,7 @@ export interface Sync {
   difficulty: Difficulty;
   /** What the next match will be made of. */
   rounds: Rounds;
+  draftBy: DraftBy;
   raceId: number;
   match: MatchData;
   /** Finishing times, or null for did not finish. */
@@ -40,10 +42,12 @@ export function checkSync(s: Sync): Sync {
   const seat = (i: unknown) => Number.isInteger(i) && (i as number) >= 0 && (i as number) < s.seats.length;
   const num = (x: unknown) => typeof x === 'number' && Number.isFinite(x);
   const upgrade = (id: string) => Object.hasOwn(UPGRADES, id);
+  const everyone = (o: number[]) => o.length === 4 && o.every(seat) && new Set(o).size === 4;
   const m = s.match;
   const ok =
-    s.seats.length === 4 && seat(s.you) && num(s.raceId) && num(s.pickLeft) && ROUNDS.includes(s.rounds) &&
-    num(m.seed) && num(m.round) && ROUNDS.includes(m.rounds) && m.history.length <= 50 && m.history.every((o) => o.length === 4 && o.every(seat) && new Set(o).size === 4) &&
+    s.seats.length === 4 && seat(s.you) && num(s.raceId) && num(s.pickLeft) && ROUNDS.includes(s.rounds) && DRAFT_BY.includes(s.draftBy) &&
+    num(m.seed) && num(m.round) && ROUNDS.includes(m.rounds) && DRAFT_BY.includes(m.draftBy) && m.history.length <= 50 && m.history.every(everyone) &&
+    (!m.mini || (Object.hasOwn(MINIS, m.mini.id) && (!m.mini.order || everyone(m.mini.order)) && m.mini.tally.length <= 4 && m.mini.tally.every(num))) &&
     s.times.every((t) => t === null || num(t)) && m.loadouts.length === 4 &&
     m.loadouts.every((l) => l.actives.length <= 5 && l.actives.every((a) => upgrade(a.id) && num(a.level)) && Object.entries(l.passives).every(([k, n]) => upgrade(k) && num(n))) &&
     (!m.draft || (m.draft.options.every(upgrade) && m.draft.picks.every(upgrade) && m.draft.order.every(seat)));

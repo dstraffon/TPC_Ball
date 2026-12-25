@@ -123,7 +123,7 @@ describe('online races', () => {
 
 describe('messages from other players', () => {
   const sync = (): Sync => ({
-    t: 'sync', phase: 'draft', you: 1, difficulty: 'normal', rounds: 'mix', raceId: 1, times: [1, null, null, 2], pickLeft: 3,
+    t: 'sync', phase: 'draft', you: 1, difficulty: 'normal', rounds: 'mix', draftBy: 'mini', raceId: 1, times: [1, null, null, 2], pickLeft: 3,
     seats: Array.from({ length: 4 }, () => ({ name: 'A', human: true })),
     match: { ...new Match(4, 5).save(), draft: { options: ['boost', 'size'], order: [3, 1, 2, 0], picks: ['boost'] } },
   });

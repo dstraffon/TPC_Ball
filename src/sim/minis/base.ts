@@ -1,0 +1,317 @@
+import { bareTrack } from '../arena';
+import type { Difficulty } from '../bot';
+import { Ball, IN_BATTLE, Input, Race, TICK, noInput } from '../race';
+import { Rng } from '../rng';
+import { GRAVITY } from '../track';
+import { emptyLoadout } from '../upgrades';
+import { Vec3, addScaled, clamp, dot, v3, wrapAngle } from '../vec';
+
+/**
+ * A short game between rounds that decides who drafts first. It is a Race
+ * underneath, so bumping, prediction and drawing work as they do on the road.
+ * What differs: one small floor seen from a camera that never moves, keys that
+ * push the ball up, down, left and right on screen, and no upgrades for anyone.
+ */
+
+/** Time to read the rules before the start, in seconds. Ends with the usual 3, 2, 1. */
+export const INTRO = 7;
+const SPEED = 13;
+const JUMP = 13;
+const FALL_DEPTH = 5;
+/** Seconds between the end of play and the results. */
+const VICTORY = 2.4;
+
+export interface Floor {
+  /** Half the side of a square floor, or the radius of a round one. */
+  half: number;
+  round?: boolean;
+  walls?: boolean;
+  /** Round posts in the way. */
+  posts?: { x: number; z: number; r: number }[];
+}
+
+/** What a bot has in mind. Each game reads and writes this as it likes. */
+export interface Brain {
+  rng: Rng;
+  /** Fraction of full speed, reaction time in seconds, and how often it gets something wrong. */
+  pace: number;
+  react: number;
+  slip: number;
+  /** Counts down to the next decision. */
+  t: number;
+  /** The last thing it decided about, and what it decided. */
+  key: number;
+  goal: Vec3 | null;
+  wrong: boolean;
+}
+export interface Wish {
+  /** Where to roll, or null to stay put. */
+  to: Vec3 | null;
+  jump?: boolean;
+}
+
+export abstract class Mini extends Race {
+  /** 'last': the last one left wins. 'score': the most points when time is up. */
+  abstract readonly kind: 'last' | 'score';
+  /** Seconds of play in a scoring game. */
+  readonly limit: number = Infinity;
+  /** Points, by racer. */
+  tally: number[];
+  /** When each racer's points last changed. Whoever got there first wins a tie. */
+  protected since: number[];
+  /** Settles what is still level after that. */
+  private luck: number[];
+
+  constructor(protected seed: number, readonly area: Floor, readonly tries = 1, start = 7) {
+    super(bareTrack(seed, area.half - 1), Array.from({ length: 4 }, emptyLoadout), seed);
+    this.time = -INTRO;
+    this.tally = this.balls.map(() => 0);
+    this.since = this.balls.map(() => 0);
+    this.luck = new Rng(seed ^ 0x1ce).shuffle(this.balls.map((b) => b.id));
+    for (const b of this.balls) {
+      b.lives = tries;
+      const a = Math.PI * (0.25 + b.id / 2);
+      this.put(b, v3(-Math.cos(a) * start, b.stats.radius, -Math.sin(a) * start));
+    }
+  }
+
+  /* ---- For each game to fill in ---- */
+
+  protected abstract play(dt: number): void;
+  abstract think(b: Ball, brain: Brain): Wish;
+  /** Is there floor under this spot? */
+  solid(x: number, z: number): boolean {
+    const { half, round } = this.area;
+    return round ? Math.hypot(x, z) < half : Math.abs(x) < half && Math.abs(z) < half;
+  }
+  /** Speed of a ball compared with usual. */
+  protected paceOf(_b: Ball): number {
+    return 1;
+  }
+  protected packGame(): number[] {
+    return [];
+  }
+  protected unpackGame(_next: () => number) {}
+
+  /* ---- The rest is the same for all ---- */
+
+  /** Seconds left in a scoring game. */
+  get left(): number {
+    return clamp(this.limit - this.time, 0, this.limit);
+  }
+  get alive(): Ball[] {
+    return this.balls.filter((b) => b.lives > 0);
+  }
+
+  protected extras() {
+    return IN_BATTLE;
+  }
+  protected packMore(): number[] {
+    return [...this.tally, ...this.since, ...this.packGame()];
+  }
+  protected unpackMore(next: () => number) {
+    this.tally = this.tally.map(next);
+    this.since = this.since.map(next);
+    this.unpackGame(next);
+  }
+
+  order(): number[] {
+    const by = this.kind === 'last'
+      ? (a: Ball, b: Ball) => (a.finishTime === b.finishTime ? b.lives - a.lives : b.finishTime - a.finishTime)
+      : (a: Ball, b: Ball) => this.tally[b.id] - this.tally[a.id] || this.since[a.id] - this.since[b.id];
+    return this.balls.slice().sort((a, b) => by(a, b) || this.luck.indexOf(a.id) - this.luck.indexOf(b.id)).map((b) => b.id);
+  }
+
+  step(inputs: Input[]) {
+    const dt = TICK;
+    const before = this.time;
+    this.tick++;
+    this.time += dt;
+    for (const b of this.balls) {
+      b.prev = { ...b.p };
+      b.prevYaw = b.yaw;
+    }
+    if (this.time < 0) {
+      const n = Math.ceil(-this.time);
+      if (n <= 3 && n !== Math.ceil(-before)) this.events.push({ type: 'count', n });
+      return;
+    }
+    if (before < 0) this.events.push({ type: 'go' });
+    const live = this.closing === Infinity;
+    for (const b of this.balls) this.stepBall(b, live && b.state === 'racing' ? inputs[b.id] : noInput(), dt);
+    this.collide(dt);
+    if (live) {
+      this.play(dt);
+      if (this.closing === Infinity && this.time >= this.limit) this.end();
+    } else this.closing -= dt;
+    if (!this.over && this.closing <= 0) {
+      this.over = true;
+      this.events.push({ type: 'over' });
+    }
+  }
+
+  protected end() {
+    this.closing = VICTORY;
+    this.events.push({ type: 'finish', ball: this.order()[0], place: 1 });
+  }
+
+  protected gain(b: Ball, n: number, p: Vec3 = b.p) {
+    const was = this.tally[b.id];
+    this.tally[b.id] = Math.max(0, was + n);
+    const got = this.tally[b.id] - was;
+    if (!got) return;
+    this.since[b.id] = this.time;
+    this.events.push({ type: 'gain', ball: b.id, n: got, p: { ...p } });
+  }
+
+  protected stepBall(b: Ball, input: Input, dt: number) {
+    if (b.state === 'out') return;
+    b.reelT = Math.max(0, b.reelT - dt);
+    b.shieldT = Math.max(0, b.shieldT - dt);
+    if (b.state !== 'racing') {
+      b.respawnT -= dt;
+      if (b.state === 'falling') {
+        b.v.y -= GRAVITY * dt;
+        addScaled(b.p, b.v, dt);
+      }
+      if (b.respawnT <= 0) this.respawn(b);
+      return;
+    }
+    // Keys are directions on screen: right is +x and up is -z.
+    const [x, z] = [clamp(input.steer, -1, 1), -clamp(input.throttle, -1, 1)];
+    const push = Math.hypot(x, z);
+    const speed = (SPEED * this.paceOf(b)) / Math.max(1, push);
+    const grip = 1 - Math.exp(-(b.reelT > 0 ? 0.8 : b.grounded ? 6.5 : 3) * dt);
+    b.v.x += (x * speed - b.v.x) * grip;
+    b.v.z += (z * speed - b.v.z) * grip;
+    if (push > 0.1) b.yaw += wrapAngle(Math.atan2(x, z) - b.yaw) * Math.min(1, dt * 12);
+
+    b.coyote = b.grounded ? 0.1 : Math.max(0, b.coyote - dt);
+    if (input.jump && !b.jumpHeld && b.coyote > 0) {
+      b.v.y = JUMP;
+      b.grounded = false;
+      b.coyote = 0;
+      b.jumpHeld = true;
+      this.events.push({ type: 'jump', ball: b.id });
+    }
+    if (!input.jump) b.jumpHeld = false;
+    b.v.y -= GRAVITY * dt;
+    addScaled(b.p, b.v, dt);
+    this.settle(b);
+  }
+
+  floor(p: Vec3, drop = Infinity): { n: Vec3; d: number } | null {
+    return this.solid(p.x, p.z) && p.y > -0.5 && p.y < drop ? { n: v3(0, 1, 0), d: p.y } : null;
+  }
+
+  protected settle(b: Ball) {
+    const R = b.stats.radius;
+    const was = b.grounded;
+    b.grounded = false;
+    if (this.solid(b.p.x, b.p.z) && b.p.y < R + (was && b.v.y <= 0 ? 0.1 : 0) && b.p.y > R - 0.7 && b.v.y <= 0) {
+      if (!was && b.v.y < -6) this.events.push({ type: 'land', ball: b.id, speed: -b.v.y });
+      b.p.y = R;
+      b.v.y = 0;
+      b.grounded = true;
+    }
+    const { half, walls, posts } = this.area;
+    if (walls)
+      for (const k of ['x', 'z'] as const) {
+        const lim = half - R;
+        if (Math.abs(b.p[k]) <= lim) continue;
+        const side = Math.sign(b.p[k]);
+        b.p[k] = side * lim;
+        if (b.v[k] * side > 0) b.v[k] *= -0.4;
+      }
+    for (const o of posts ?? []) {
+      const [dx, dz] = [b.p.x - o.x, b.p.z - o.z];
+      const d = Math.hypot(dx, dz) || 0.001;
+      const n = v3(dx / d, 0, dz / d);
+      const over = o.r + R - d;
+      if (over <= 0) continue;
+      addScaled(b.p, n, over);
+      const vn = dot(b.v, n);
+      if (vn < 0) addScaled(b.v, n, -vn * 1.3);
+    }
+    if (b.p.y < -FALL_DEPTH) this.fall(b);
+  }
+
+  /** Nobody gets hurt in here. */
+  protected bruises(_a: Ball, _b: Ball, _d: Vec3, _impact: number): [number, number] {
+    return [0, 0];
+  }
+  protected knocked(b: Ball, speed: number) {
+    if (speed > 7) b.reelT = Math.max(b.reelT, 0.28);
+  }
+
+  protected lost(b: Ball) {
+    b.respawnT = 0.9;
+    // Once it is decided, a tumble no longer counts.
+    if (this.closing < Infinity) return;
+    b.lives--;
+    if (b.lives > 0) return;
+    b.finishTime = this.time;
+    const left = this.alive;
+    this.events.push({ type: 'out', ball: b.id, place: left.length + 1 });
+    if (left.length <= 1 && this.closing === Infinity) this.end();
+  }
+
+  /** Where a ball comes back, or null while there is no good spot. */
+  protected comeback(b: Ball): Vec3 | null {
+    const a = Math.PI * (0.25 + b.id / 2);
+    return v3(-Math.cos(a) * 6, 0, -Math.sin(a) * 6);
+  }
+  protected respawn(b: Ball) {
+    if (b.lives <= 0) {
+      b.state = 'out';
+      b.v = v3();
+      return;
+    }
+    const at = this.comeback(b);
+    if (!at) return;
+    this.put(b, v3(at.x, 7, at.z));
+    b.v = v3();
+    b.state = 'racing';
+    b.shieldT = 1.6;
+    b.reelT = 0;
+    this.events.push({ type: 'respawn', ball: b.id });
+  }
+  private put(b: Ball, p: Vec3) {
+    b.p = p;
+    b.prev = { ...p };
+    b.yaw = b.prevYaw = Math.atan2(-p.x, -p.z);
+  }
+}
+
+export const isMini = (r: Race): r is Mini => r instanceof Mini;
+export const flat = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+
+const SKILL: Record<Difficulty, { pace: number; react: number; slip: number }> = {
+  chill: { pace: 0.7, react: 0.62, slip: 0.2 },
+  normal: { pace: 0.85, react: 0.42, slip: 0.1 },
+  wild: { pace: 1, react: 0.24, slip: 0.04 },
+};
+
+/** Turns what a game's `think` wants into key presses. */
+export class MiniBot {
+  private brain: Brain;
+  constructor(private id: number, seed: number, difficulty: Difficulty) {
+    this.brain = { ...SKILL[difficulty], rng: new Rng(seed * 31 + id * 977), t: 0, key: -1, goal: null, wrong: false };
+  }
+  think(race: Race, dt: number): Input {
+    const out = noInput();
+    const b = race.balls[this.id];
+    if (!isMini(race) || race.time < 0 || b.state !== 'racing') return out;
+    this.brain.t -= dt;
+    const { to, jump } = race.think(b, this.brain);
+    out.jump = !!jump && !b.jumpHeld;
+    if (!to) return out;
+    const [dx, dz] = [to.x - b.p.x, to.z - b.p.z];
+    const d = Math.hypot(dx, dz);
+    // Ease off close by, and not before.
+    const k = (this.brain.pace * Math.min(1, d / 1.8)) / (d || 1);
+    out.steer = dx * k;
+    out.throttle = -dz * k;
+    return out;
+  }
+}

@@ -1,3 +1,4 @@
+import { MiniId, miniFor } from './mini';
 import { Rng } from './rng';
 import {
   ACTIVE_IDS, DraftEffect, Loadout, PASSIVE_IDS, UpgradeId, applyUpgrade, emptyLoadout,
@@ -11,6 +12,9 @@ export const DRAFT_SIZE = 5;
 /** What a match is made of. In a mix, every third round is a battle, starting with the second. */
 export const ROUNDS = ['mix', 'races', 'battles'] as const;
 export type Rounds = (typeof ROUNDS)[number];
+/** Who drafts first: whoever came last, or whoever wins a mini game. */
+export const DRAFT_BY = ['place', 'mini'] as const;
+export type DraftBy = (typeof DRAFT_BY)[number];
 export const battleIn = (rounds: Rounds, round: number) => rounds === 'battles' || (rounds === 'mix' && round % 3 === 2);
 
 /** Five different upgrades with at least two of each type. */
@@ -22,9 +26,18 @@ export function rollDraft(rng: Rng): UpgradeId[] {
   ]);
 }
 
+/** The mini game before a draft. */
+export interface MiniRound {
+  id: MiniId;
+  /** Racer ids from first to last, once it has been played. */
+  order: number[] | null;
+  /** Points, or the second in which each went out, with -1 for never. */
+  tally: number[];
+}
+
 export interface Draft {
   options: UpgradeId[];
-  /** Racer ids in picking order, last place first. */
+  /** Racer ids in picking order. */
   order: number[];
   /** picks[i] is what order[i] took. */
   picks: UpgradeId[];
@@ -35,10 +48,12 @@ export interface MatchData {
   seed: number;
   round: number;
   rounds: Rounds;
+  draftBy: DraftBy;
   /** The finishing order of every race so far. Scores follow from it. */
   history: number[][];
   loadouts: Loadout[];
   draft: Draft | null;
+  mini: MiniRound | null;
 }
 
 /** Everything that carries over between races. */
@@ -47,24 +62,27 @@ export class Match {
   loadouts: Loadout[];
   round = 1;
   draft: Draft | null = null;
+  /** Set from the start of a mini game until the next round. */
+  mini: MiniRound | null = null;
   private rng: Rng;
 
-  constructor(public players: number, public seed: number, public rounds: Rounds = 'mix') {
+  constructor(public players: number, public seed: number, public rounds: Rounds = 'mix', public draftBy: DraftBy = 'place') {
     this.rng = new Rng(seed);
     this.loadouts = Array.from({ length: players }, emptyLoadout);
   }
 
   save(): MatchData {
-    const { seed, round, rounds, history, loadouts, draft } = this;
-    return { seed, round, rounds, history, loadouts, draft };
+    const { seed, round, rounds, draftBy, history, loadouts, draft, mini } = this;
+    return { seed, round, rounds, draftBy, history, loadouts, draft, mini };
   }
 
   static load(d: MatchData): Match {
-    const m = new Match(d.loadouts.length, d.seed, d.rounds);
+    const m = new Match(d.loadouts.length, d.seed, d.rounds, d.draftBy);
     m.round = d.round;
     m.history = d.history;
     m.loadouts = d.loadouts;
     m.draft = d.draft;
+    m.mini = d.mini;
     return m;
   }
 
@@ -108,8 +126,19 @@ export class Match {
     return this.scores()[first] >= POINTS_TO_WIN ? first : -1;
   }
 
+  /** A round has just ended: is there a mini game to play before the draft? */
+  get miniDue(): boolean {
+    return this.draftBy === 'mini' && !this.mini && this.champion() < 0;
+  }
+  startMini() {
+    this.mini = { id: miniFor(this.seed, this.round), order: null, tally: [] };
+  }
+  finishMini(order: number[], tally: number[]) {
+    if (this.mini) Object.assign(this.mini, { order, tally });
+  }
+
   startDraft(): Draft {
-    this.draft = { options: rollDraft(this.rng), order: this.lastOrder.slice().reverse(), picks: [] };
+    this.draft = { options: rollDraft(this.rng), order: this.mini?.order?.slice() ?? this.lastOrder.slice().reverse(), picks: [] };
     return this.draft;
   }
 
@@ -131,7 +160,7 @@ export class Match {
   }
 
   nextRound() {
-    this.draft = null;
+    this.draft = this.mini = null;
     this.round++;
   }
 }

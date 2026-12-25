@@ -30,6 +30,8 @@ npm run build    # one self-contained file: dist/index.html
 
 - Every race is on a new random course that goes up a mountain and down it twice, usually well over 100 m from bottom to top. You ride straight up walls, wind up stacks of loops, bounce on giant trampolines and get fired out of cannons, then plunge down cliffs, skydive, slide or jump off a ski ramp.
 - In between, the course is out to get you: geysers, stompers, pinball bumpers, wrecking balls, spinning bars, jelly and beach balls rolling the wrong way.
+- Flat out is not always the way. Every course has three slow stretches out of hairpins, street corners, quick flicks, a corkscrew tower and trapdoors, with red arrow boards outside the sharp bends. Some also have a road full of holes or walls to weave through.
+- A hole with a green rim is the way on: drop through it to the road below. A hole with a red rim is not.
 - Steer on walls, loops and skydives too. Blue hoops give a boost.
 - Mystery pipes block the whole road. One saves you a few seconds, one barely gets you past, and one goes back. They keep swapping.
 - Shortcuts are hidden and nothing points to them. Up to three pipes and cannons hang beside the road: a small gold star on the edge marks where to jump out to one, or roll off and drop to one below. A red hatch keeps shutting them, so time it. Each saves a second or two. There is also a thin bridge above a detour (a tiny purple pad throws you up), a thin road below a bend, and a spiral with a gap in its rail or another tiny pad. Thin roads have a hole to jump and a wrecking ball on guard. Fall off one and you restart from where you left the main road.
@@ -43,11 +45,11 @@ npm run build    # one self-contained file: dist/index.html
 - Picking an upgrade again makes it stronger. A sixth ability replaces your lowest-level one.
 - The dots above each ability are the rivals it would reach now, in their colours. An arrow means they are behind you. On the road, the same rivals have a ring around them, which turns red while your missile is after them.
 - During a race there is one line of text at a time, above the abilities. It tells you who hit you and with what. Falling off or popping also gets you a big "You got Squee'd!".
-- 25 seconds after the first finisher, everyone still racing is ranked by distance.
+- 30 seconds after the first finisher, everyone still racing is ranked by distance.
 
 ## Battles
 
-**Rounds** on the title screen and in the lobby picks a mix, only races or only battles. In a mix, rounds 2, 5 and 8 are battles.
+**Rounds** under **Settings** and in the lobby picks a mix, only races or only battles. In a mix, rounds 2, 5 and 8 are battles.
 
 - Everyone starts on one round platform with three lives. Get knocked off or popped and you lose one. Last one standing wins, and places score the same points as in a race.
 - There are five platforms: Pinball Table, The Blender, King of the Hill, The Doughnut and Geyser Gardens.
@@ -56,9 +58,24 @@ npm run build    # one self-contained file: dist/index.html
 - Yellow boxes drop from the sky. Drive into one for a weapon and fire it with E: three rockets, two punches from a boxing glove, two cherry bombs, or six seconds of being enormous.
 - The outer ring blinks and falls away after 32, 50 and 68 seconds. After 110 seconds, whoever has the most lives wins.
 
+## Mini games for draft order
+
+With **Draft order** set to **Mini games**, in the settings and in the lobby, everyone plays a short game after each round, and the better you do, the sooner you draft. It is off to begin with, so that last place picks first. No upgrades count in here, everyone sees the whole floor, and the keys move you up, down, left and right on screen.
+
+| Game | Idea |
+| --- | --- |
+| Color Panic | A color is called and every other tile drops |
+| Hot Potato | Touch someone to hand over the bomb before it blows |
+| Bar Hop | Jump the sweeping bar, which speeds up and turns back |
+| Paint Party | Paint the most tiles. Buckets make a big splash |
+| Candy Rain | Catch candy and stars, dodge bombs |
+| Egg Heist | Carry eggs to your nest and rob the others |
+
+Each takes between half a minute and a minute, and a match plays all six before one comes back. Level scores go to whoever got there first.
+
 ## Balls or cars
 
-**Race as** on the title screen swaps the balls for four little cars: a hot rod, a bakery van, a wind-up bubble car and a monster truck. Only the look changes. Cars race by the same rules, and in an online match everyone sees whichever they chose. `VITE_LOOK=car npm run build` makes a copy that starts with cars.
+**Race as** under **Settings** swaps the balls for four little cars: a hot rod, a bakery van, a wind-up bubble car and a monster truck. Only the look changes. Cars race by the same rules, and in an online match everyone sees whichever they chose. `VITE_LOOK=car npm run build` makes a copy that starts with cars.
 
 ## Play with friends
 
@@ -81,6 +98,9 @@ VITE_PEER_HOST=localhost:9000 npm run dev
 
 | File | What to change there |
 | --- | --- |
+| `src/sim/mini.ts` | The list of mini games, their names and rules text, and which comes up when |
+| `src/sim/minis` | Rules and bots of each mini game. `base.ts` has what they share |
+| `src/render/minis.ts` | What each mini game looks like |
 | `src/sim/upgrades.ts` | Upgrades, base speed, jump, health and cooldowns |
 | `src/sim/track.ts` | Course pieces and how they are mixed |
 | `src/sim/toys.ts` | Loops, walls, dives, cannons and pipes, and the things that swing, spin, stomp and roll |
@@ -101,5 +121,6 @@ VITE_PEER_HOST=localhost:9000 npm run dev
 | `src/render/arena.ts` | Battle platforms, boxes, bombs and the glove |
 | `src/render/car.ts` | The four cars, their paint, wheels and springs. `src/look.ts` switches between balls and cars |
 | `src/render/gadgets.ts` | The contraption that pops out of a ball for each active ability. For show only, and it should match the icon |
+| `src/render/flames.ts` | The burning tail and tracks of anyone who is boosted, by a pad or by Speed Boost |
 | `src/ui/icons.ts` | The character and colour for each upgrade |
 | `src/ui`, `src/style.css` | Menus, HUD and draft screen |

@@ -102,6 +102,10 @@ export class Bot {
         q = at(Math.max(1, to));
         lat = this.gate.lat;
       }
+    } else if (this.opening(race, me)) {
+      const o = this.opening(race, me)!;
+      if (o.to < look) q = at(o.to);
+      lat = o.lat;
     } else if (me.grounded) lat = this.dodged(race, me, lat, room, speed, dt);
     let aim = { x: q.p.x + q.r.x * lat, z: q.p.z + q.r.z * lat };
     const cut = this.cut;
@@ -125,6 +129,9 @@ export class Bot {
       const k = Math.abs(at(i).k);
       if (k > 0.005) limit = Math.min(limit, (me.stats.turn * 0.72) / k + i * 0.4);
     }
+    // Nothing for it but to creep up on a trapdoor, and to thread a wall.
+    const door = cut ? null : this.opening(race, me);
+    if (door) limit = Math.min(limit, (door.down ? 20 : 27) + Math.max(0, door.to) * 0.8);
     out.throttle = speed < limit ? 1 : speed > limit + 4 ? -0.6 : 0;
     if (Math.abs(err) > 1.2 && speed > 8) out.throttle = -1;
 
@@ -183,6 +190,21 @@ export class Bot {
     if (!next || next === this.judgedGate) return;
     this.judgedGate = next;
     if (this.rng.chance(this.skill.daring)) this.gate = next;
+  }
+
+  /** The next hole to drop through or opening to steer for, and how far off it is. */
+  private opening(race: Race, me: Ball): { to: number; lat: number; down: boolean } | null {
+    const { holes, walls } = race.track;
+    const h = holes.find((o) => o.ride >= 0 && me.idx > o.i0 - 34 && me.idx < o.i1 + 5);
+    if (h) return { to: Math.round((h.i0 + h.i1) / 2) - me.idx, lat: (h.l0 + h.l1) / 2, down: true };
+    const w = walls.find((o) => o.l0 < o.l1 && me.idx > o.i - 24 && me.idx <= o.i + 1);
+    if (w) return { to: w.i + 1 - me.idx, lat: (w.l0 + w.l1) / 2 + this.lane * 0.5, down: false };
+    // Holes to steer clear of: the way past is whichever third of the road has none.
+    const row = holes.filter((o) => o.ride < 0 && me.idx > o.i0 - 20 && me.idx < o.i1);
+    if (!row.length || this.careless) return null;
+    const next = row.filter((o) => o.i0 === row[0].i0);
+    const free = [-4.6, 0, 4.6].find((c) => !next.some((o) => c > o.l0 && c < o.l1)) ?? 0;
+    return { to: Math.max(3, next[0].i0 + 1 - me.idx), lat: free, down: false };
   }
 
   private barNear(race: Race, me: Ball, h: Hazard, speed: number): boolean {
@@ -276,8 +298,8 @@ export class Bot {
           case 'boost': return me.grounded && bend < 0.022 && toGap > 10;
           case 'superjump': return !this.cut && !me.grounded && me.v.y < -6 && me.p.y < S[me.idx].p.y;
           case 'missile': return target >= 0 && Math.abs(gap) < 70;
-          case 'pull': return gap > 3 && gap < 20;
-          case 'pulse': return near < 8;
+          case 'pull': return gap > 3 && gap < 30;
+          case 'pulse': return near < 13;
           case 'reverse':
           case 'freeze': return target >= 0 && Math.abs(gap) < 50;
           case 'shield': return near < 5 || race.missiles.some((m) => m.target === this.id);

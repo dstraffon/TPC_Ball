@@ -502,7 +502,7 @@ export class Battle extends Race {
       if (len(v3(b.p.x - m.p.x, b.p.y - m.p.y, b.p.z - m.p.z)) > b.stats.radius + 0.7) continue;
       m.ttl = 0;
       this.events.push({ type: 'boom', p: { ...m.p }, target: b.id, owner: m.owner });
-      if (this.hit(b, m.owner, box ? 'rockets' : 'missile', box ? 16 : 32 * m.power) && b.state === 'racing') this.shove(b, m.v, box ? 12 : 18 * m.power, 6);
+      if (this.hit(b, m.owner, box ? 'rockets' : 'missile', box ? 16 : 48 * m.power) && b.state === 'racing') this.shove(b, m.v, box ? 12 : 26 * m.power, 8);
       return;
     }
     const wall = this.arena.blocks.some((b) => fits(extent(b), this.radius) && touchBlock(b, m.p).d < 0.3);

@@ -36,6 +36,9 @@ kbd {
 .go.alt { background: var(--violet); box-shadow: 0 6px 0 #34149a; }
 .go.alt:hover { box-shadow: 0 8px 0 #34149a; }
 .go.alt:active { box-shadow: 0 1px 0 #34149a; }
+.go.soft { background: var(--paper); color: var(--ink); box-shadow: 0 6px 0 #d3bd8a; }
+.go.soft:hover { box-shadow: 0 8px 0 #d3bd8a; }
+.go.soft:active { box-shadow: 0 1px 0 #d3bd8a; }
 .go:disabled { background: #cfc4e6; color: var(--ink); box-shadow: none; transform: none; cursor: default; }
 .go:active { transform: translateY(5px); box-shadow: 0 1px 0 #a51608; }
 .plain { background: none; border: 0; min-height: 44px; padding: 0 12px; text-decoration: underline; text-underline-offset: 4px; }
@@ -50,31 +53,46 @@ kbd {
 
 /* Screens */
 .screen { position: fixed; inset: 0; display: none; }
-[data-screen=title] #title, [data-screen=friends] #friends, [data-screen=lobby] #lobby, [data-screen=results] #results, [data-screen=draft] #draft, [data-screen=champion] #champion { display: grid; }
+[data-screen=title] #title, [data-screen=settings] #settings, [data-screen=help] #help, [data-screen=friends] #friends, [data-screen=lobby] #lobby, [data-screen=results] #results, [data-screen=draft] #draft, [data-screen=champion] #champion { display: grid; }
 [data-screen=hud] #hud { display: block; }
 
-#title { align-content: space-between; padding: clamp(20px, 5vh, 56px) clamp(16px, 5vw, 72px) 0; }
-#title h1 { font-size: clamp(56px, 13vw, 168px); color: #fff; line-height: .86; text-shadow: 0 .05em 0 var(--ink); }
+/* Main menu: the logo and four buttons on the left, the race behind on the right. */
+#title { align-content: safe center; justify-items: start; gap: clamp(18px, 5vh, 44px); padding: 24px clamp(16px, 5vw, 72px); overflow: auto; }
+#title h1 { font-size: clamp(56px, min(13vw, 21vh), 168px); color: #fff; line-height: .86; text-shadow: 0 .05em 0 var(--ink); }
 #title h1 span { display: block; }
-#title .lead { font-size: clamp(18px, 2.2vw, 24px); font-weight: 700; color: #fff; max-width: 30ch; margin-top: 22px; background: var(--ink); border-radius: 20px; padding: 14px 22px 11px; width: fit-content; }
-.touch { display: none; }
+#title nav { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 12px; width: min(420px, 100%); }
+#title .go { padding-inline: 12px; }
+#title .go:not(.soft) { grid-column: 1 / -1; }
+#title .soft { font-size: 17px; }
+#title #play { font-size: 32px; min-height: 68px; }
+#title :focus-visible { outline-color: #fff; }
+.touch { display: none; font-weight: 700; color: #fff; background: var(--ink); border-radius: 16px; padding: 10px 18px 8px; }
 @media (hover: none) and (pointer: coarse) { .touch { display: block; } }
-#play-form {
-  margin: 0 calc(clamp(16px, 5vw, 72px) * -1); padding: 20px clamp(16px, 5vw, 72px) 22px; background: var(--yellow);
-  display: flex; flex-wrap: wrap; align-items: center; gap: 16px 36px;
-}
-fieldset { border: 0; margin: 0; padding: 0; display: flex; align-items: center; gap: 4px; }
-legend { float: left; margin-right: 10px; }
-fieldset label { position: relative; }
+
+/* Narrow enough to leave the race in view, so a change of look shows at once. */
+#settings, #help { justify-items: start; align-content: safe center; padding: 24px clamp(16px, 5vw, 72px); overflow: auto; }
+#settings .panel, #help .panel { width: min(500px, 100%); }
+/* One row for each setting. A new one is another fieldset. */
+.settings { display: grid; gap: 14px; width: 100%; }
+#settings .settings { margin: 24px 0 28px; }
+fieldset { border: 0; margin: 0; padding: 0; display: flex; align-items: center; }
+legend { float: left; width: 88px; flex: none; font-weight: 700; }
+fieldset label { position: relative; flex: 1; background: #1a103014; }
+fieldset label:first-of-type { border-radius: 99px 0 0 99px; }
+fieldset label:last-of-type { border-radius: 0 99px 99px 0; }
 fieldset input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
-fieldset span { display: block; padding: 11px 16px 9px; border-radius: 99px; }
+fieldset input:disabled { cursor: default; }
+fieldset span { display: block; white-space: nowrap; padding: 11px 12px 9px; border-radius: 99px; text-align: center; }
 fieldset input:checked + span { background: var(--ink); color: #fff; }
 fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-offset: 2px; }
+#help .keys { display: grid; gap: 8px; margin: 20px 0 24px; }
+#help .keys li { gap: 7px; padding: 0; background: none; font-size: 17px; }
+#help .keys li > span { flex: none; display: flex; align-items: center; gap: 6px; width: 150px; }
 .keys { display: flex; flex-wrap: wrap; gap: 8px 22px; }
 .keys li { display: flex; align-items: center; gap: 7px; }
 
 /* Friends and lobby */
-#friends, #lobby { justify-items: start; align-content: center; padding: 24px clamp(16px, 5vw, 72px); overflow: auto; }
+#friends, #lobby { justify-items: start; align-content: safe center; padding: 24px clamp(16px, 5vw, 72px); overflow: auto; }
 .field { display: grid; gap: 4px; }
 .field input { font: 700 20px/1 'Baloo 2', sans-serif; color: var(--ink); background: #fff; border: 3px solid var(--ink); border-radius: 16px; height: 52px; padding: 4px 16px 0; width: 100%; }
 #friends-form { display: grid; gap: 20px; margin: 20px 0 16px; }
@@ -91,6 +109,14 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 #lobby li small { font-weight: 700; }
 #lobby li.bot { opacity: .72; }
 #lobby-form { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 10px; }
+/* Players on the left, settings on the right. */
+@media (min-width: 900px) {
+  #lobby .panel { width: min(880px, 100%); display: grid; grid-template-columns: 1fr 1fr; column-gap: 36px; justify-items: start; }
+  #lobby .panel > * { grid-column: 1 / -1; }
+  #lobby #seats { grid-column: 1; width: 100%; }
+  #lobby #lobby-form { grid-column: 2; width: 100%; margin: 12px 0 18px; align-content: space-between; }
+  #lobby #start { width: 100%; }
+}
 
 /* HUD: small, still and out of the way, so the road gets the attention. */
 #hud { pointer-events: none; color: #fff; text-shadow: 0 1px 3px #1a1030cc; }
@@ -173,6 +199,26 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 #slots .weapon kbd { background: var(--yellow); color: var(--ink); }
 #slots strong { position: absolute; right: -6px; bottom: -5px; padding: 3px 6px 1px; border-radius: 99px; background: var(--ink); font-size: 13px; line-height: 1; text-shadow: none; }
 #slots strong:empty { display: none; }
+
+/* Mini games: no road, no abilities, and one thing to watch at the top. */
+.mini :is(#course, #speedo, #health, #slots) { display: none; }
+.mini #board b { min-width: 1em; }
+.mini #board li { grid-template-columns: 12px 96px auto; }
+.mini #place small { font-size: .5em; margin-left: .4em; }
+body:not(.mini) :is(#call, #intro) { display: none; }
+#call { top: 14px; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: auto auto; align-items: center; justify-content: center; gap: 6px 16px; padding: 10px 24px 10px; background: #1a1030e6; border-radius: 24px; text-shadow: none; }
+#call:empty { display: none; }
+#call svg { width: 60px; height: 60px; }
+#call b { font: 400 40px/1 Chango, sans-serif; font-variant-numeric: tabular-nums; }
+#call .late { color: var(--yellow); }
+#call u { grid-column: 1 / -1; height: 9px; border-radius: 99px; background: #ffffff40; overflow: hidden; }
+#call i { display: block; height: 100%; background: #fff; }
+#intro { left: 50%; bottom: 24px; transform: translateX(-50%); width: min(560px, 92vw); padding: 20px 28px 18px; border-radius: 28px; background: var(--paper); color: var(--ink); text-shadow: none; text-align: center; }
+#intro h2 { font-size: clamp(30px, 4vw, 44px); }
+#intro p { margin: 8px 0 12px; font-size: 20px; line-height: 1.25; font-weight: 700; text-wrap: balance; }
+#intro .keys { justify-content: center; }
+#intro kbd { box-shadow: 0 0 0 2px var(--ink); }
+#intro small { display: block; margin-top: 10px; font-size: 15px; }
 
 /* Results, champion, pause */
 #results, #champion { justify-items: start; align-content: center; padding: 24px clamp(16px, 5vw, 72px); overflow: auto; }

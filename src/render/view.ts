@@ -1,18 +1,22 @@
 import * as THREE from 'three';
 import { RACERS } from '../racers';
-import { GOO_RADIUS, PULL_RADIUS, Race, RaceEvent, TICK } from '../sim/race';
+import { GOO_RADIUS, PULL_RADIUS, PULSE_RADIUS, Race, RaceEvent, TICK } from '../sim/race';
 import { GLOVE_REACH, isBattle } from '../sim/battle';
+import { Mini, isMini } from '../sim/mini';
 import { Vec3, clamp, lerp, wrapAngle } from '../sim/vec';
 import { ArenaStage, Punch } from './arena';
 import { BallMesh } from './ballMesh';
 import { Course } from './course';
 import { discard } from './discard';
+import { Tracks } from './flames';
+import { MINI_FOV, MiniStage, miniEye } from './minis';
 import { Podium } from './podium';
 import { sky } from './sky';
 import { ENVIRONMENTS, Theme } from './theme';
 
 const Y = new THREE.Vector3(0, 1, 0);
 const CONFETTI = ['#ff3b2f', '#ffe14d', '#2bb8ff', '#ff7ac8', '#5ee0b0', '#ffffff'];
+const FIRE = ['#ff3b1f', '#ff7a1a', '#ffd21f', '#fff6c9'];
 const MAX_BITS = 500;
 
 interface Bit {
@@ -35,7 +39,7 @@ export class View {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(62, 1, 0.1, 900);
-  private course: Course | ArenaStage | null = null;
+  private course: Course | ArenaStage | MiniStage | null = null;
   private punches: { by: BallMesh; o: Punch }[] = [];
   private dome: ReturnType<typeof sky> | null = null;
   private balls: BallMesh[] = [];
@@ -47,6 +51,7 @@ export class View {
   private bitMesh: THREE.InstancedMesh;
   private bitNext = 0;
   private rings: Ring[] = [];
+  private tracks: Tracks;
   private camYaw = 0;
   private camPos = new THREE.Vector3();
   private camLook = new THREE.Vector3();
@@ -75,7 +80,8 @@ export class View {
       this.bitMesh.setMatrixAt(i, zero);
       this.bitMesh.setColorAt(i, new THREE.Color('#fff'));
     }
-    this.scene.add(this.bitMesh);
+    this.tracks = new Tracks(this.calm);
+    this.scene.add(this.bitMesh, this.tracks.mesh);
     const fit = () => {
       this.renderer.setSize(innerWidth, innerHeight, false);
       this.camera.aspect = innerWidth / innerHeight;
@@ -88,9 +94,10 @@ export class View {
   load(race: Race, theme: Theme, focus: number, names: readonly string[]) {
     this.clear();
     this.theme = theme;
-    this.course = isBattle(race) ? new ArenaStage(race, this.theme, this.calm) : new Course(race.track, this.theme);
+    const mini = isMini(race);
+    this.course = isMini(race) ? new MiniStage(race, this.theme, focus, this.calm, (i) => this.balls[i].group.position) : isBattle(race) ? new ArenaStage(race, this.theme, this.calm) : new Course(race.track, this.theme);
     this.dome = sky(this.theme);
-    this.scene.fog = new THREE.Fog(theme.skyLow, ...theme.haze);
+    this.scene.fog = new THREE.Fog(theme.skyLow, ...(mini ? ([110, 520] as const) : theme.haze));
     this.sun.color.set(theme.sun[0]);
     this.sun.intensity = theme.sun[1];
     this.fill.color.set(theme.fill[0]);
@@ -98,6 +105,9 @@ export class View {
     this.fill.intensity = theme.fill[2];
     this.scene.add(this.course.group, this.dome);
     this.addRacers(race, focus, names);
+    this.camera.fov = mini ? MINI_FOV : 62;
+    this.camera.updateProjectionMatrix();
+    this.camera.up.copy(Y);
     this.snap = true;
   }
 
@@ -110,7 +120,7 @@ export class View {
 
   private addRacers(race: Race, focus: number, names: readonly string[]) {
     this.balls = race.balls.map((b) => {
-      const m = new BallMesh({ ...RACERS[b.id], name: names[b.id] }, b.id !== focus, this.calm);
+      const m = new BallMesh({ ...RACERS[b.id], name: names[b.id] }, b.id !== focus || isMini(race), this.calm);
       m.scale = b.stats.radius;
       this.scene.add(m.group, m.shadow);
       if (m.tag) this.scene.add(m.tag.sprite);
@@ -171,6 +181,8 @@ export class View {
     this.goos.clear();
     for (const r of this.rings) this.scene.remove(r.mesh);
     this.rings = [];
+    this.tracks.clear();
+    this.tracks.draw(0, 1);
   }
 
   /** A bot and a person can swap a seat mid-race. */
@@ -203,6 +215,7 @@ export class View {
 
   onEvent(e: RaceEvent, race: Race, focus: number) {
     if (this.stage) return;
+    if (this.course instanceof MiniStage) this.course.onEvent(e);
     switch (e.type) {
       case 'bump':
         this.burst(e.p, Math.min(18, 4 + e.power * 1.5), 7, ['#ffffff', '#ffe14d'], 0.22);
@@ -234,13 +247,18 @@ export class View {
         if (e.ball === focus) this.shake = 0.6;
         break;
       case 'pad':
-        this.burst(race.balls[e.ball].p, 14, 8, e.kind === 'boost' ? ['#12d8ff', '#ffffff'] : ['#ff2f7d', '#ffe94a']);
+        if (e.kind === 'boost') this.burst(race.balls[e.ball].p, 26, 10, FIRE, 0.36);
+        else this.burst(race.balls[e.ball].p, 14, 8, ['#ff2f7d', '#ffe94a']);
         break;
       case 'use':
         // Both ends of a swap get their hoops when it lands.
         if (e.ability !== 'swap') this.balls[e.ball].rig.use(e.ability, RACERS[e.ball].color, e.target);
-        if (e.ability === 'pulse') for (let i = 0; i < 3; i++) this.ring(e.ball, i % 2 ? '#ffe14d' : '#ffffff', 1, 13 - i * 3, 0.45);
+        if (e.ability === 'pulse') for (let i = 0; i < 3; i++) this.ring(e.ball, i % 2 ? '#ffe14d' : '#ffffff', 1, PULSE_RADIUS - i * 4, 0.5);
         if (e.ability === 'pull') for (let i = 0; i < 4; i++) this.ring(e.ball, i % 2 ? '#ffffff' : '#7b2ff2', PULL_RADIUS * (0.35 + i * 0.2), 1, 0.6 + i * 0.5);
+        if (e.ability === 'boost') {
+          this.burst(race.balls[e.ball].p, 44, 14, FIRE, 0.42);
+          if (e.ball === focus) this.shake = 0.35;
+        }
         if (e.ability === 'superjump') this.burst(race.balls[e.ball].p, 24, 9, ['#5ee0b0', '#ffffff']);
         if (e.ability === 'shield') this.ring(e.ball, '#3fd4ff', 3, 1.4, 0.3);
         break;
@@ -269,6 +287,14 @@ export class View {
         break;
       case 'crumble':
         this.shake = 0.7;
+        break;
+      case 'gain':
+        this.burst(e.p, 10, 7, e.n > 0 ? [RACERS[e.ball].color, '#ffffff', '#ffe14d'] : ['#2a2140', '#ff3b2f'], 0.35);
+        break;
+      case 'mini':
+        if (e.what === 'splash') this.burst(e.p, 60, 15, [RACERS[e.ball].color, RACERS[e.ball].color, '#ffffff'], 0.55);
+        else if (e.what === 'pass' || e.what === 'steal') this.burst(e.p, 20, 9, ['#ff3b2f', '#ffe14d', '#ffffff'], 0.4);
+        else if (e.what === 'golden') this.burst(e.p, 60, 14, ['#ffc61a', '#fff3b0'], 0.5);
         break;
       case 'hit':
         if (e.blocked) this.ring(e.target, '#3fd4ff', 1.4, 3.5, 0.3);
@@ -339,7 +365,9 @@ export class View {
       m.ice.visible = b.slowT > 0;
       m.dizzy.visible = b.reversedT > 0;
       m.dizzy.rotation.y -= dt * 6;
-      if (b.boostT > 0 && b.state === 'racing') this.trail(x, y, z, b.v);
+      const lit = b.boostT > 0 && b.state === 'racing';
+      m.tail.update(this.time, dt, lit);
+      this.tracks.lay(b, m.rig.group, lit, dt);
       // Dust from a ball that has been sent flying.
       if (b.reelT > 0.25 && b.state === 'racing') this.burst({ x, y: y - 0.4, z }, 1, 2, ['#ffffff', RACERS[i].color], 0.5);
 
@@ -352,9 +380,10 @@ export class View {
       }
       if (m.tag) {
         // Names far down the road only pile up on each other.
-        m.tag.sprite.visible = m.group.visible && m.group.position.distanceTo(this.camera.position) < 45;
+        m.tag.sprite.visible = m.group.visible && (isMini(race) || m.group.position.distanceTo(this.camera.position) < 45);
         m.tag.sprite.position.set(x, y + m.scale * (2.2 + m.rig.lift) + 1.1, z);
-        m.tag.draw(b.health / b.stats.maxHealth);
+        if (isMini(race)) m.tag.drawName();
+        else m.tag.draw(b.health / b.stats.maxHealth);
       }
     });
 
@@ -367,6 +396,7 @@ export class View {
     this.drawMissiles(race, alpha, dt);
     this.drawGoos(race);
     this.drawBits(dt);
+    this.tracks.draw(this.time, dt);
     this.rings = this.rings.filter((r) => {
       r.t += dt / r.dur;
       const c = race.balls[r.follow];
@@ -479,10 +509,6 @@ export class View {
     return left.lengthSq() ? q.setFromAxisAngle(left.normalize(), -climb * (kind ? 1 : 0.65)) : q;
   }
 
-  private trail(x: number, y: number, z: number, v: { x: number; y: number; z: number }) {
-    this.burst({ x: x - v.x * 0.03, y: y - 0.3, z: z - v.z * 0.03 }, 1, 2, [CONFETTI[Math.floor(Math.random() * CONFETTI.length)]], 0.45);
-  }
-
   private drawMissiles(race: Race, alpha: number, dt: number) {
     const live = new Set(race.missiles.map((m) => m.id));
     for (const [id, g] of this.missiles)
@@ -552,7 +578,25 @@ export class View {
     this.shake = 0;
   }
 
+  /** Mini games: the whole floor, from a spot that never moves. */
+  private overlook(game: Mini, dt: number) {
+    const { eye, look } = miniEye(this.camera.aspect);
+    // Swoops in while the rules are up.
+    const k = this.calm ? 0 : clamp(-(game.time + 4) / 3, 0, 1) ** 2;
+    this.camera.position.copy(eye).multiplyScalar(1 + k * 0.7);
+    if (this.shake > 0 && !this.calm) {
+      this.camera.position.x += (Math.random() - 0.5) * this.shake;
+      this.camera.position.y += (Math.random() - 0.5) * this.shake;
+    }
+    this.shake = Math.max(0, this.shake - dt * 2);
+    // Leaves room for the rules, then settles in the middle.
+    look.z += 7 * clamp(-(game.time + 1) / 1.5, 0, 1);
+    this.camera.lookAt(look);
+    this.snap = false;
+  }
+
   private moveCamera(race: Race, alpha: number, dt: number, focus: number, orbit: boolean, up: THREE.Vector3) {
+    if (isMini(race)) return this.overlook(race, dt);
     const b = race.balls[focus];
     if (b.state === 'out' && isBattle(race)) return this.watch(race.radius, dt);
     const p = this.balls[focus].group.position;
@@ -589,6 +633,10 @@ export class View {
         want.x -= r.side.x * out * 17;
         want.z -= r.side.z * out * 17;
         look.copy(p);
+      } else if (r.kind === 'hole') {
+        // Straight above, so the road it fell from is never in the way.
+        want.copy(p).addScaledVector(f, -2.5).addScaledVector(up, 10 + size * 2);
+        look.copy(p).addScaledVector(f, 1.5);
       } else {
         want.y -= clamp(b.v.y, -60, 40) * 0.13;
         look.y += clamp(b.v.y, -60, 40) * 0.1;

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { look } from '../look';
 import { Racer } from '../racers';
 import { Car } from './car';
+import { Tail } from './flames';
 import { Rig } from './gadgets';
 
 function pattern(r: Racer): THREE.Texture {
@@ -153,6 +154,8 @@ export class BallMesh {
   dizzy: THREE.Group;
   /** Whatever its abilities have popped out of it. */
   rig: Rig;
+  /** Fire out of the back while it is boosted. */
+  tail: Tail;
   shadow: THREE.Mesh;
   tag: Tag | null;
   /** Rendered size, eased towards the real radius. */
@@ -168,6 +171,8 @@ export class BallMesh {
     // Cars stick out further than balls do, so whatever wraps around them is bigger.
     const room = this.car ? 1.3 : 1;
     this.rig = new Rig(calm, room);
+    this.tail = new Tail(!!this.car, calm);
+    this.rig.group.add(this.tail.group);
     this.hat = hat(racer);
     this.shield = new THREE.Mesh(
       new THREE.SphereGeometry(1.25 * room, 24, 16),
