@@ -138,6 +138,9 @@ export type RaceEvent =
   | { type: 'blast'; p: Vec3; owner: number }
   | { type: 'out'; ball: number; place: number }
   | { type: 'crumble'; ring: number }
+  /** Mini games: points won or lost, and whatever else is worth a sound. */
+  | { type: 'gain'; ball: number; n: number; p: Vec3 }
+  | { type: 'mini'; what: 'call' | 'drop' | 'flip' | 'splash' | 'pass' | 'steal' | 'golden'; ball: number; p: Vec3 }
   | { type: 'over' };
 
 const COUNTDOWN = 3;
@@ -405,7 +408,7 @@ export class Race {
     }
   }
 
-  private stepBall(b: Ball, input: Input, dt: number) {
+  protected stepBall(b: Ball, input: Input, dt: number) {
     if (b.state === 'out') return;
     for (let i = 0; i < b.cooldowns.length; i++) b.cooldowns[i] = Math.max(0, b.cooldowns[i] - dt);
     b.boostT = Math.max(0, b.boostT - dt);
@@ -801,7 +804,7 @@ export class Race {
     this.lost(b, by);
   }
 
-  private collide(dt: number) {
+  protected collide(dt: number) {
     for (const [k, t] of this.contacts) {
       if (t <= dt) this.contacts.delete(k);
       else this.contacts.set(k, t - dt);

@@ -196,17 +196,20 @@ const PLANS: { name: string; hole?: number; build: (b: Builder, turn: number) =>
 ];
 export const ARENAS = PLANS.map((p) => p.name);
 
+const trackOf = (seed: number, b: Builder): Track => {
+  const n = b.samples.length;
+  return {
+    seed, samples: b.samples, mainLen: n, strips: [{ i0: 0, i1: n, s0: 0, s1: n }], shortcuts: [], rides: [], gates: [], hazards: b.hazards,
+    gaps: [], pads: [], pieces: [], checkpoints: [], startIdx: 0, finishIdx: n - 1, minY: 0, maxY: 0, grid: new Map(),
+  };
+};
+/** An empty platform, for the scenery of a mini game to stand clear of. */
+export const bareTrack = (seed: number) => trackOf(seed, new Builder(new Rng(seed)));
+
 export function makeArena(seed: number, which = new Rng(seed ^ 0xa7e4a).int(0, PLANS.length - 1)): Arena {
   const rng = new Rng(seed ^ 0x3c6ef);
   const plan = PLANS[which % PLANS.length];
   const b = new Builder(rng);
   plan.build(b, rng.range(0, TAU));
-  const n = b.samples.length;
-  return {
-    name: plan.name, rings: RINGS, hole: plan.hole ?? 0, blocks: b.blocks,
-    track: {
-      seed, samples: b.samples, mainLen: n, strips: [{ i0: 0, i1: n, s0: 0, s1: n }], shortcuts: [], rides: [], gates: [], hazards: b.hazards,
-      gaps: [], pads: [], pieces: [], checkpoints: [], startIdx: 0, finishIdx: n - 1, minY: 0, maxY: 0, grid: new Map(),
-    },
-  };
+  return { name: plan.name, rings: RINGS, hole: plan.hole ?? 0, blocks: b.blocks, track: trackOf(seed, b) };
 }
