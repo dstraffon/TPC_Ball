@@ -205,7 +205,7 @@ export function makeArena(seed: number, which = new Rng(seed ^ 0xa7e4a).int(0, P
   return {
     name: plan.name, rings: RINGS, hole: plan.hole ?? 0, blocks: b.blocks,
     track: {
-      seed, samples: b.samples, mainLen: n, strips: [{ i0: 0, i1: n, s0: 0, s1: n }], shortcuts: [], rides: [], gates: [], hazards: b.hazards,
+      seed, samples: b.samples, mainLen: n, strips: [{ i0: 0, i1: n, s0: 0, s1: n }], shortcuts: [], rides: [], gates: [], hazards: b.hazards, holes: [], walls: [],
       gaps: [], pads: [], pieces: [], checkpoints: [], startIdx: 0, finishIdx: n - 1, minY: 0, maxY: 0, grid: new Map(),
     },
   };

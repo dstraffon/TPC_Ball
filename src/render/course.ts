@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Track } from '../sim/track';
+import { Track, WALL_HEIGHT, holeAt } from '../sim/track';
 import { Vec3 } from '../sim/vec';
 import { discard } from './discard';
 import { canvasTexture } from './scenery/kit';
@@ -57,6 +57,9 @@ export class Course {
     this.road(track, theme);
     this.pads(track);
     this.checkpoints(track, theme);
+    this.holes(track);
+    this.walls(track, theme);
+    this.bends(track);
     this.arches(track, theme);
     this.toys = new Toys(track, theme);
     this.group.add(this.toys.group);
@@ -90,19 +93,25 @@ export class Course {
       if (a.gap || b.gap) continue;
       // Stripes on the last few metres before a jump.
       const gap = track.gaps.find((g) => i >= g.i0 - 9 && i < g.i0 && (g.kind === 'hop' || g.kind === 'ramp'));
+      const holes = i < track.mainLen ? track.holes.filter((h) => i >= h.i0 && i < h.i1) : [];
+      /** What is left of the road between x0 and x1 once the holes are cut out. */
+      const around = (x0: number, x1: number) =>
+        holes.reduce<[number, number][]>((left, h) => left.flatMap(([p, r]): [number, number][] => (h.l1 <= p || h.l0 >= r ? [[p, r]] : ([[p, h.l0], [h.l1, r]] as [number, number][]).filter(([u, v]) => v - u > 0.01))), [[x0, x1]]);
       const cell = (w: number, k: number) => -w + EDGE + ((w - EDGE) * 2 * k) / COLS;
       q.quad(at(a, -a.hw, 0), at(b, -b.hw, 0), at(b, -b.hw + EDGE, 0), at(a, -a.hw + EDGE, 0), edge);
       q.quad(at(a, a.hw - EDGE, 0), at(b, b.hw - EDGE, 0), at(b, b.hw, 0), at(a, a.hw, 0), edge);
       for (let k = 0; k < COLS; k++) {
         const base = paved(theme, i, k) ? c0 : c1;
         const color = gap && (gap.i0 - 1 - i) % 4 < 2 ? warn : base;
-        q.quad(at(a, cell(a.hw, k), 0), at(b, cell(b.hw, k), 0), at(b, cell(b.hw, k + 1), 0), at(a, cell(a.hw, k + 1), 0), color);
+        if (holes.length) for (const [x0, x1] of around(cell(a.hw, k), cell(a.hw, k + 1))) q.quad(at(a, x0, 0), at(b, x0, 0), at(b, x1, 0), at(a, x1, 0), color);
+        else q.quad(at(a, cell(a.hw, k), 0), at(b, cell(b.hw, k), 0), at(b, cell(b.hw, k + 1), 0), at(a, cell(a.hw, k + 1), 0), color);
       }
       const inA = a.hw - 0.5;
       const inB = b.hw - 0.5;
       q.quad(at(a, -inA, -THICK), at(b, -inB, -THICK), at(b, -b.hw, 0), at(a, -a.hw, 0), side);
       q.quad(at(a, a.hw, 0), at(b, b.hw, 0), at(b, inB, -THICK), at(a, inA, -THICK), side);
-      q.quad(at(a, inA, -THICK), at(b, inB, -THICK), at(b, -inB, -THICK), at(a, -inA, -THICK), side);
+      if (holes.length) for (const [x0, x1] of around(-inA, inA)) q.quad(at(a, x1, -THICK), at(b, x1, -THICK), at(b, x0, -THICK), at(a, x0, -THICK), side);
+      else q.quad(at(a, inA, -THICK), at(b, inB, -THICK), at(b, -inB, -THICK), at(a, -inA, -THICK), side);
       if (i === 0 || S[i - 1].gap) q.quad(at(a, -a.hw, 0), at(a, a.hw, 0), at(a, inA, -THICK), at(a, -inA, -THICK), side);
       if (i + 2 >= S.length || S[i + 2].gap) q.quad(at(b, b.hw, 0), at(b, -b.hw, 0), at(b, -inB, -THICK), at(b, inB, -THICK), side);
     }
@@ -129,7 +138,7 @@ export class Course {
     const S = track.samples;
     const q = new Quads();
     for (let i = 0; i < S.length - 1; i++) {
-      if (i % 8 > 3 || S[i].gap || S[i + 1].gap) continue;
+      if (i % 8 > 3 || S[i].gap || S[i + 1].gap || holeAt(track, i, 0)) continue;
       q.quad(at(S[i], -0.16, 0.03), at(S[i + 1], -0.16, 0.03), at(S[i + 1], 0.16, 0.03), at(S[i], 0.16, 0.03));
     }
     this.group.add(new THREE.Mesh(q.geometry(), new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide })));
@@ -173,6 +182,120 @@ export class Course {
       if (kind !== 'jelly') this.padTextures.push(map);
       this.group.add(new THREE.Mesh(q.geometry(), new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide })));
     }
+  }
+
+  /** Glowing rims: green where a hole is the way on, red where it is not. */
+  private holes(track: Track) {
+    const S = track.samples;
+    const q = new Quads();
+    for (const h of track.holes) {
+      const color = new THREE.Color(h.ride >= 0 ? '#3dffb0' : '#ff2f4a');
+      const dark = color.clone().multiplyScalar(0.45);
+      const w = 0.4;
+      for (let i = h.i0; i < h.i1; i++) {
+        const [a, b] = [S[i], S[i + 1]];
+        for (const [x, d] of [[h.l0, -w], [h.l1, w]]) {
+          q.quad(at(a, x, 0.05), at(b, x, 0.05), at(b, x + d, 0.05), at(a, x + d, 0.05), color);
+          q.quad(at(a, x, 0.05), at(b, x, 0.05), at(b, x, -THICK), at(a, x, -THICK), dark);
+        }
+      }
+      for (const [i, j] of [[h.i0, h.i0 - w], [h.i1, h.i1 + w]]) {
+        const s = S[i];
+        const [t0, t1] = [i, j].map((k) => k - i);
+        const on = (x: number, t: number, up: number) => at(s, x, up).map((v, k) => v + [s.t.x, s.t.y, s.t.z][k] * t);
+        q.quad(on(h.l0 - w, t0, 0.05), on(h.l1 + w, t0, 0.05), on(h.l1 + w, t1, 0.05), on(h.l0 - w, t1, 0.05), color);
+        q.quad(at(s, h.l0, 0.05), at(s, h.l1, 0.05), at(s, h.l1, -THICK), at(s, h.l0, -THICK), dark);
+      }
+    }
+    if (q.pos.length) this.group.add(new THREE.Mesh(q.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+  }
+
+  private walls(track: Track, theme: Theme) {
+    if (!track.walls.length) return;
+    const bricks = canvasTexture(128, 128, (c) => {
+      c.fillStyle = theme.warn;
+      c.fillRect(0, 0, 128, 128);
+      c.fillStyle = theme.edge;
+      for (let y = 0; y < 2; y++) for (const x of [0, 1, 2]) c.fillRect((x - (y ? 0.5 : 0)) * 64 + 4, y * 64 + 4, 56, 56);
+    });
+    bricks.wrapS = bricks.wrapT = THREE.RepeatWrapping;
+    const face = new THREE.MeshLambertMaterial({ map: bricks });
+    // Dead ends say which way to go.
+    const down = new THREE.MeshBasicMaterial({
+      map: canvasTexture(128, 128, (c) => {
+        c.fillStyle = '#1a1030';
+        c.fillRect(0, 0, 128, 128);
+        c.fillStyle = '#3dffb0';
+        c.beginPath();
+        for (const [x, y] of [[46, 14], [82, 14], [82, 60], [112, 60], [64, 116], [16, 60], [46, 60]]) c.lineTo(x, y);
+        c.fill();
+      }),
+    });
+    for (const w of track.walls) {
+      const s = track.samples[w.i];
+      const o = new THREE.Group();
+      const open = w.l0 < w.l1;
+      for (const [x0, x1] of open ? [[-s.hw, w.l0], [w.l1, s.hw]] : [[-s.hw, s.hw]]) {
+        if (x1 - x0 < 0.2) continue;
+        const g = new THREE.BoxGeometry(x1 - x0, WALL_HEIGHT, 0.6);
+        const uv = g.getAttribute('uv');
+        for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * (x1 - x0) * 0.4, uv.getY(k) * WALL_HEIGHT * 0.4);
+        const m = new THREE.Mesh(g, face);
+        // Local x points left of the road.
+        m.position.set(-(x0 + x1) / 2, WALL_HEIGHT / 2, 0);
+        o.add(m);
+      }
+      if (!open) {
+        const hole = track.holes.find((h) => h.ride >= 0 && h.i1 <= w.i && h.i0 > w.i - 14);
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(3, 3), down);
+        sign.position.set(hole ? -(hole.l0 + hole.l1) / 2 : 0, WALL_HEIGHT / 2 + 0.6, -0.36);
+        sign.rotation.y = Math.PI;
+        o.add(sign);
+      }
+      o.position.set(s.p.x, s.p.y, s.p.z);
+      o.rotation.y = s.heading;
+      this.group.add(o);
+    }
+  }
+
+  /** Arrow boards round the outside of every bend too sharp to take flat out. */
+  private bends(track: Track) {
+    const S = track.samples;
+    const spots: { i: number; dir: number }[] = [];
+    for (let i = 1; i < track.mainLen; i++) {
+      const dir = Math.sign(S[i].k);
+      if (Math.abs(S[i].k) < 0.066 || S[i].gap) continue;
+      const prev = spots[spots.length - 1];
+      if (!prev || prev.dir !== dir || i - prev.i > 7) spots.push({ i, dir });
+    }
+    if (!spots.length) return;
+    const map = canvasTexture(128, 96, (c) => {
+      c.fillStyle = '#ff2f4a';
+      c.fillRect(0, 0, 128, 96);
+      c.fillStyle = '#ffffff';
+      c.beginPath();
+      for (const [x, y] of [[30, 10], [62, 10], [100, 48], [62, 86], [30, 86], [68, 48]]) c.lineTo(x, y);
+      c.fill();
+    });
+    const boards = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.8, 2.1), new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide }), spots.length);
+    const posts = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.12, 3, 6), new THREE.MeshLambertMaterial({ color: '#ffffff' }), spots.length);
+    const o = new THREE.Object3D();
+    spots.forEach(({ i, dir }, k) => {
+      const s = S[i];
+      const [x, y, z] = at(s, -dir * (s.hw + 1), 0);
+      // Face the middle of the bend and whoever is coming into it.
+      o.position.set(x, y + 1.9, z);
+      o.rotation.set(0, s.heading + Math.PI - dir * 0.75, 0);
+      o.scale.set(dir, 1, 1);
+      o.updateMatrix();
+      boards.setMatrixAt(k, o.matrix);
+      o.position.y = y;
+      o.scale.set(1, 1, 1);
+      o.updateMatrix();
+      posts.setMatrixAt(k, o.matrix);
+    });
+    boards.frustumCulled = posts.frustumCulled = false;
+    this.group.add(boards, posts);
   }
 
   /** A glowing hoop over the road at every checkpoint. */

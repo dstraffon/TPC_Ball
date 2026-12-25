@@ -51,6 +51,7 @@ describe('shortcuts', () => {
     // Nor the falls that carry a ball on to the next checkpoint.
     track.checkpoints = [];
     track.hazards = [];
+    track.holes = track.holes.filter((h) => h.ride >= 0);
     const race = new Race(track, [emptyLoadout()], seed);
     const bot = new Bot(0, seed, 'wild');
     bot['skill'] = { ...bot['skill'], daring, slip: 0 };
@@ -95,6 +96,7 @@ describe('shortcuts', () => {
         while (race.time < 0.1 || hatchOpen(g, race.time + 1.2) || !hatchOpen(g, race.time + 1.3)) race.step([noInput()]);
         const b = race.balls[0];
         race['place'](b, g.i0 - 58);
+        b.safeIdx = b.idx;
         const s = track.samples[b.idx];
         b.v = { x: s.t.x * 38, y: 0, z: s.t.z * 38 };
         const bot = new Bot(0, seed, 'wild');
@@ -199,6 +201,64 @@ describe('rides', () => {
   });
 });
 
+describe('reasons to brake', () => {
+  /** One ball alone on the road, `back` metres before sample `idx`, rolling at `speed` and `lat` off centre. */
+  function roll(track: ReturnType<typeof generateTrack>, idx: number, back: number, lat: number, speed: number) {
+    const race = new Race(track, [emptyLoadout()], 1);
+    while (race.time < 0.1) race.step([noInput()]);
+    const b = race.balls[0];
+    race['place'](b, idx - back);
+    b.safeIdx = b.idx;
+    const s = track.samples[b.idx];
+    b.p = { x: s.p.x + s.r.x * lat, y: s.p.y + s.r.y * lat + 1, z: s.p.z + s.r.z * lat };
+    b.v = { x: s.t.x * speed, y: s.t.y * speed, z: s.t.z * speed };
+    return { race, b };
+  }
+  const has = (p: string) => seeds.map(generateTrack).find((t) => (t.pieces as string[]).includes(p))!;
+
+  it('are on every course: at least three slow stretches, with a bend too sharp for full speed', () => {
+    for (const seed of seeds) {
+      const t = generateTrack(seed);
+      expect(t.pieces.filter((p) => ['hairpins', 'corners', 'chicane', 'corkscrew', 'trapdoors'].includes(p))).toHaveLength(3);
+      const { topSpeed, turn } = statsFor(emptyLoadout());
+      expect(Math.max(...t.samples.slice(0, t.mainLen).map((s) => Math.abs(s.k)))).toBeGreaterThan((turn / topSpeed) * 1.2);
+    }
+  });
+
+  it('trapdoors lead down to the next road, however fast you cross them', () => {
+    const track = has('trapdoors');
+    for (const h of track.holes.filter((x) => x.ride >= 0))
+      for (const speed of [8, 25, 55]) {
+        const { race, b } = roll(track, h.i0, 5, (h.l0 + h.l1) / 2, speed);
+        for (let i = 0; i < 480 && !(b.idx > h.i1 + 16 && b.grounded); i++) race.step([noInput()]);
+        expect(b.idx, `at ${speed}`).toBeGreaterThan(h.i1 + 16);
+        expect(b.falls).toBe(0);
+      }
+  });
+
+  it('red holes swallow a ball at any speed', () => {
+    const track = has('cheese');
+    track.gates = [];
+    const h = track.holes.find((x) => x.ride < 0)!;
+    for (const speed of [10, 45, 60]) {
+      const { race, b } = roll(track, h.i0, 4, (h.l0 + h.l1) / 2, speed);
+      for (let i = 0; i < 240 && b.state === 'racing'; i++) race.step([noInput()]);
+      expect(b.state, `at ${speed}`).toBe('falling');
+    }
+  });
+
+  it('walls stop a ball that misses the opening and pass one that finds it', () => {
+    const track = has('slalom');
+    const w = track.walls.find((x) => x.l0 < x.l1)!;
+    const mid = (w.l0 + w.l1) / 2;
+    const through = roll(track, w.i, 8, mid, 30);
+    const missed = roll(track, w.i, 8, -mid, 30);
+    for (const { race } of [through, missed]) for (let i = 0; i < 60; i++) race.step([noInput()]);
+    expect(through.b.idx).toBeGreaterThan(w.i + 2);
+    expect(missed.b.idx).toBeLessThan(w.i);
+  });
+});
+
 describe('checkpoints', () => {
   const at = (seed = 5) => {
     const race = new Race(generateTrack(seed), [emptyLoadout()], seed);
@@ -207,6 +267,7 @@ describe('checkpoints', () => {
   };
   const land = (race: Race, idx: number) => {
     race['place'](race.balls[0], idx);
+    race.balls[0].safeIdx = idx;
     for (let i = 0; i < 90; i++) race.step([noInput()]);
   };
 
@@ -228,6 +289,30 @@ describe('checkpoints', () => {
     while (b.state === 'racing') race.step([noInput()]);
     while (b.state === 'falling') race.step([noInput()]);
     expect(b.idx).toBeGreaterThan(back - 40);
+  });
+
+  it('do not count on a shortcut road, whose falls put you back before them', () => {
+    const { race, b } = at();
+    const strip = race.track.strips[1];
+    // As if a checkpoint stood beside the shortcut, with none after it.
+    race.track.checkpoints = [Math.round(strip.s0) + 2];
+    land(race, Math.round(strip.s0) - 40);
+    const s = race.track.samples[strip.i0 + 12];
+    race['place'](b, strip.i0 + 12);
+    b.s = strip.s0 + 10;
+    b.p = { x: s.p.x, y: s.p.y + 1.2, z: s.p.z };
+    for (let i = 0; i < 60; i++) race.step([noInput()]);
+    expect(race.track.samples[b.idx].strip).toBe(1);
+    expect(b.marks).toBe(0);
+  });
+
+  it('are not skipped by the handful by dropping onto a road far ahead', () => {
+    const { race, b, marks } = at();
+    land(race, marks[0] + 1);
+    race['place'](b, marks[4] + 1);
+    while (b.state === 'racing') race.step([noInput()]);
+    while (b.state === 'falling') race.step([noInput()]);
+    expect(b.idx).toBeLessThan(marks[1]);
   });
 
   it('carry on anyone who keeps falling before the next one', () => {
@@ -275,7 +360,7 @@ describe('races', () => {
   });
 
   it('put a fallen ball back on the road after a delay', () => {
-    const race = new Race(generateTrack(1), [emptyLoadout(), emptyLoadout()], 1);
+    const race = new Race(generateTrack(2), [emptyLoadout(), emptyLoadout()], 1);
     const idle = [noInput(), noInput()];
     while (race.time < 0.1) race.step(idle);
     const b = race.balls[0];
