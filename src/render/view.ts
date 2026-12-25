@@ -6,6 +6,7 @@ import { Vec3, lerp, wrapAngle } from '../sim/vec';
 import { BallMesh } from './ballMesh';
 import { Course } from './course';
 import { discard } from './discard';
+import { Podium } from './podium';
 import { sky } from './sky';
 import { ENVIRONMENTS, Theme } from './theme';
 
@@ -35,6 +36,8 @@ export class View {
   private course: Course | null = null;
   private dome: ReturnType<typeof sky> | null = null;
   private balls: BallMesh[] = [];
+  /** Set while the champions screen is up, in place of a race. */
+  private stage: Podium | null = null;
   private missiles = new Map<number, THREE.Group>();
   private bits: Bit[] = [];
   private bitMesh: THREE.InstancedMesh;
@@ -47,6 +50,8 @@ export class View {
   private shake = 0;
   private time = 0;
   private calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** Someone reached their podium block. Place 0 is the champion. */
+  onLanding: (place: number) => void = () => {};
   theme: Theme = ENVIRONMENTS[0][0];
   private sun = new THREE.DirectionalLight();
   private fill = new THREE.HemisphereLight();
@@ -77,11 +82,48 @@ export class View {
   }
 
   load(race: Race, theme: Theme, focus: number, names: readonly string[]) {
-    this.offsets = null;
+    this.clear();
     this.theme = theme;
+    this.course = new Course(race.track, this.theme);
+    this.dome = sky(this.theme);
+    this.scene.fog = new THREE.Fog(theme.skyLow, ...theme.haze);
+    this.sun.color.set(theme.sun[0]);
+    this.sun.intensity = theme.sun[1];
+    this.fill.color.set(theme.fill[0]);
+    this.fill.groundColor.set(theme.fill[1]);
+    this.fill.intensity = theme.fill[2];
+    this.scene.add(this.course.group, this.dome);
+    this.balls = race.balls.map((b) => {
+      const m = new BallMesh({ ...RACERS[b.id], name: names[b.id] }, b.id !== focus);
+      m.scale = b.stats.radius;
+      this.scene.add(m.group, m.shadow);
+      if (m.tag) this.scene.add(m.tag.sprite);
+      return m;
+    });
+    this.snap = true;
+  }
+
+  /** Swaps the race for the champions screen until the next `load`. `standings` is best first. */
+  podium(standings: number[], names: readonly string[]) {
+    this.clear();
+    this.stage = new Podium(standings, names, this.theme, this.calm);
+    this.dome = sky(this.theme);
+    this.scene.add(this.stage.group, this.dome);
+  }
+
+  /** Takes away the race or podium on show. */
+  private clear() {
+    this.offsets = null;
+    if (this.stage) {
+      this.scene.remove(this.stage.group);
+      this.stage.dispose();
+      this.stage = null;
+      this.camera.clearViewOffset();
+    }
     if (this.course) {
       this.scene.remove(this.course.group);
       this.course.dispose();
+      this.course = null;
     }
     if (this.dome) {
       this.scene.remove(this.dome);
@@ -104,29 +146,13 @@ export class View {
     this.missiles.clear();
     for (const r of this.rings) this.scene.remove(r.mesh);
     this.rings = [];
-
-    this.course = new Course(race.track, this.theme);
-    this.dome = sky(this.theme);
-    this.scene.fog = new THREE.Fog(theme.skyLow, ...theme.haze);
-    this.sun.color.set(theme.sun[0]);
-    this.sun.intensity = theme.sun[1];
-    this.fill.color.set(theme.fill[0]);
-    this.fill.groundColor.set(theme.fill[1]);
-    this.fill.intensity = theme.fill[2];
-    this.scene.add(this.course.group, this.dome);
-    this.balls = race.balls.map((b) => {
-      const m = new BallMesh({ ...RACERS[b.id], name: names[b.id] }, b.id !== focus);
-      m.scale = b.stats.radius;
-      this.scene.add(m.group, m.shadow);
-      if (m.tag) this.scene.add(m.tag.sprite);
-      return m;
-    });
-    this.snap = true;
+    this.balls = [];
   }
 
   /** A bot and a person can swap a seat mid-race. */
   rename(seat: number, name: string) {
     this.balls[seat]?.tag?.rename(name);
+    this.stage?.rename(seat, name);
   }
 
   burst(p: { x: number; y: number; z: number }, n: number, speed: number, colors = CONFETTI, size = 0.28) {
@@ -152,6 +178,7 @@ export class View {
   }
 
   onEvent(e: RaceEvent, race: Race, focus: number) {
+    if (this.stage) return;
     switch (e.type) {
       case 'bump':
         this.burst(e.p, Math.min(18, 4 + e.power * 1.5), 7, ['#ffffff', '#ffe14d'], 0.22);
@@ -189,6 +216,7 @@ export class View {
   /** `alpha` is how far we are between the last two simulation ticks. */
   frame(race: Race, alpha: number, dt: number, focus: number, orbit: boolean) {
     this.time += dt;
+    if (this.stage) return this.celebrate(this.stage, dt);
     const up = new THREE.Vector3(0, 1, 0);
 
     race.balls.forEach((b, i) => {
@@ -247,10 +275,25 @@ export class View {
 
     this.moveCamera(race, alpha, dt, focus, orbit, up);
     this.course?.update(this.time, this.camera.position);
-    if (this.dome) {
-      this.dome.position.copy(this.camera.position);
-      this.dome.material.uniforms.time.value = this.time;
+    this.moveSky();
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  private moveSky() {
+    if (!this.dome) return;
+    this.dome.position.copy(this.camera.position);
+    this.dome.material.uniforms.time.value = this.time;
+  }
+
+  private celebrate(stage: Podium, dt: number) {
+    for (const { place, p } of stage.update(dt)) {
+      this.burst(p, place ? 30 : 160, place ? 9 : 17);
+      this.onLanding(place);
     }
+    if (!this.calm && Math.random() < dt * 9) this.burst({ x: (Math.random() - 0.5) * 18, y: 11, z: -2 }, 3, 4);
+    this.drawBits(dt);
+    stage.aim(this.camera, innerWidth, innerHeight);
+    this.moveSky();
     this.renderer.render(this.scene, this.camera);
   }
 

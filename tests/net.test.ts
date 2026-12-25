@@ -119,6 +119,11 @@ describe('messages from other players', () => {
     bad.match.draft!.options[0] = '<img>' as 'boost';
     expect(() => checkSync(bad)).toThrow();
     expect(() => checkSync({ ...sync(), you: 9 })).toThrow();
+    const scores = sync();
+    scores.match.history = [[0, 1, 2, 3]];
+    expect(checkSync(scores).match.history).toHaveLength(1);
+    scores.match.history = [[0, 1, 1, 3]];
+    expect(() => checkSync(scores)).toThrow();
   });
   it('have tidy names', () => {
     expect(cleanName('  Sam \n the   Great and Powerful')).toBe('Sam the Grea');
