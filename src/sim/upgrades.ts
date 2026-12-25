@@ -1,5 +1,5 @@
-export type ActiveId = 'boost' | 'superjump' | 'missile' | 'pull' | 'pulse' | 'reverse';
-export type PassiveId = 'speed' | 'size' | 'jump' | 'cooldown' | 'accel' | 'turn' | 'health';
+export type ActiveId = 'boost' | 'superjump' | 'missile' | 'pull' | 'pulse' | 'reverse' | 'shield' | 'freeze' | 'goo' | 'swap';
+export type PassiveId = 'speed' | 'size' | 'jump' | 'cooldown' | 'accel' | 'turn' | 'health' | 'armor' | 'spikes' | 'regen' | 'slipstream' | 'airjump';
 export type UpgradeId = ActiveId | PassiveId;
 
 export interface UpgradeDef {
@@ -21,6 +21,10 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
   pull: active('pull', 'Gravity Pull', 12, 'Drags nearby rivals back and slings you past.'),
   pulse: active('pulse', 'Pulse', 9, 'Blasts away everyone around you.'),
   reverse: active('reverse', 'Reverse Controls', 14, 'Flips the nearest rival’s steering for three seconds.'),
+  shield: active('shield', 'Bubble Shield', 12, 'Four seconds safe from every hit and ability.'),
+  freeze: active('freeze', 'Freeze Ray', 12, 'Halves the nearest rival’s speed for two and a half seconds.'),
+  goo: active('goo', 'Goo Puddle', 8, 'Drops a puddle behind you. The next rival through it gets stuck.'),
+  swap: active('swap', 'Swap Places', 18, 'Trade places with the next ball ahead, if it is close enough.'),
   speed: passive('speed', 'Top Speed', '+8% top speed.'),
   size: passive('size', 'Ball Size', '+20% size, and a lot more weight.'),
   jump: passive('jump', 'Jump Height', '+25% jump height.'),
@@ -28,9 +32,14 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
   accel: passive('accel', 'Acceleration', '+25% acceleration.'),
   turn: passive('turn', 'Turning', '+15% turning and grip.'),
   health: passive('health', 'Ball Health', '+35 health.'),
+  armor: passive('armor', 'Tough Shell', 'Take 15% less damage.'),
+  spikes: passive('spikes', 'Spikes', 'Rivals take 40% more damage when you bump them.'),
+  regen: passive('regen', 'Self Repair', 'Win back 3 health every second.'),
+  slipstream: passive('slipstream', 'Slipstream', '+12% top speed while close behind a rival.'),
+  airjump: passive('airjump', 'Double Jump', 'One more jump in mid-air.'),
 };
-export const ACTIVE_IDS = ['boost', 'superjump', 'missile', 'pull', 'pulse', 'reverse'] as const satisfies readonly ActiveId[];
-export const PASSIVE_IDS = ['speed', 'size', 'jump', 'cooldown', 'accel', 'turn', 'health'] as const satisfies readonly PassiveId[];
+export const ACTIVE_IDS = ['boost', 'superjump', 'missile', 'pull', 'pulse', 'reverse', 'shield', 'freeze', 'goo', 'swap'] as const satisfies readonly ActiveId[];
+export const PASSIVE_IDS = ['speed', 'size', 'jump', 'cooldown', 'accel', 'turn', 'health', 'armor', 'spikes', 'regen', 'slipstream', 'airjump'] as const satisfies readonly PassiveId[];
 export const MAX_SLOTS = 5;
 
 export interface ActiveSlot {
@@ -44,7 +53,7 @@ export interface Loadout {
 }
 export const emptyLoadout = (): Loadout => ({
   actives: [],
-  passives: { speed: 0, size: 0, jump: 0, cooldown: 0, accel: 0, turn: 0, health: 0 },
+  passives: { speed: 0, size: 0, jump: 0, cooldown: 0, accel: 0, turn: 0, health: 0, armor: 0, spikes: 0, regen: 0, slipstream: 0, airjump: 0 },
 });
 
 export type DraftEffect =
@@ -85,6 +94,15 @@ export interface Stats {
   mass: number;
   maxHealth: number;
   cooldown: number;
+  /** Share of damage that gets through. */
+  armor: number;
+  /** Multiplies the damage rivals take from a bump. */
+  spikes: number;
+  /** Health per second. */
+  regen: number;
+  /** Extra top speed close behind a rival. */
+  slipstream: number;
+  airJumps: number;
 }
 export function statsFor(l: Loadout): Stats {
   const p = l.passives;
@@ -100,6 +118,11 @@ export function statsFor(l: Loadout): Stats {
     mass: radius ** 2.5,
     maxHealth: 100 + 35 * p.health,
     cooldown: 0.85 ** p.cooldown,
+    armor: 0.85 ** p.armor,
+    spikes: 1 + 0.4 * p.spikes,
+    regen: 3 * p.regen,
+    slipstream: 0.12 * p.slipstream,
+    airJumps: p.airjump,
   };
 }
 /** Repeat picks of an ability recharge faster and hit harder. */

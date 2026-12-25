@@ -140,6 +140,9 @@ export class BallMesh {
   shell: THREE.Mesh;
   hat: THREE.Group;
   shield: THREE.Mesh;
+  /** Bubble Shield. */
+  bubble: THREE.Mesh;
+  ice: THREE.Mesh;
   dizzy: THREE.Group;
   shadow: THREE.Mesh;
   tag: Tag | null;
@@ -156,6 +159,15 @@ export class BallMesh {
       new THREE.SphereGeometry(1.25, 24, 16),
       new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35, depthWrite: false }),
     );
+    this.bubble = new THREE.Mesh(
+      new THREE.SphereGeometry(1.5, 28, 18),
+      new THREE.MeshPhongMaterial({ color: '#3fd4ff', emissive: '#1a7bff', emissiveIntensity: 0.35, transparent: true, opacity: 0.3, shininess: 120, depthWrite: false }),
+    );
+    this.ice = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(1.3, 0),
+      new THREE.MeshPhongMaterial({ color: '#d8f7ff', transparent: true, opacity: 0.6, flatShading: true, shininess: 140, depthWrite: false }),
+    );
+    this.bubble.visible = this.ice.visible = false;
     this.dizzy = new THREE.Group();
     for (let k = 0; k < 5; k++) {
       const s = new THREE.Mesh(new THREE.OctahedronGeometry(0.2), new THREE.MeshBasicMaterial({ color: k % 2 ? '#ffe94a' : '#ff4fd0' }));
@@ -166,7 +178,7 @@ export class BallMesh {
       new THREE.CircleGeometry(1, 24),
       new THREE.MeshBasicMaterial({ color: '#14082e', transparent: true, opacity: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
     );
-    this.group.add(this.shell, this.hat, this.shield, this.dizzy);
+    this.group.add(this.shell, this.hat, this.shield, this.bubble, this.ice, this.dizzy);
     this.tag = showTag ? new Tag(racer) : null;
   }
 }

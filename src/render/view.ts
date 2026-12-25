@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RACERS } from '../racers';
-import { PULL_RADIUS, Race, RaceEvent } from '../sim/race';
+import { GOO_RADIUS, PULL_RADIUS, Race, RaceEvent } from '../sim/race';
 import { roadBelow } from '../sim/track';
 import { Vec3, lerp, wrapAngle } from '../sim/vec';
 import { BallMesh } from './ballMesh';
@@ -39,6 +39,7 @@ export class View {
   /** Set while the champions screen is up, in place of a race. */
   private stage: Podium | null = null;
   private missiles = new Map<number, THREE.Group>();
+  private goos = new Map<number, THREE.Group>();
   private bits: Bit[] = [];
   private bitMesh: THREE.InstancedMesh;
   private bitNext = 0;
@@ -144,6 +145,11 @@ export class View {
       discard(m);
     }
     this.missiles.clear();
+    for (const g of this.goos.values()) {
+      this.scene.remove(g);
+      discard(g);
+    }
+    this.goos.clear();
     for (const r of this.rings) this.scene.remove(r.mesh);
     this.rings = [];
     this.balls = [];
@@ -208,7 +214,17 @@ export class View {
         if (e.ability === 'pulse') for (let i = 0; i < 3; i++) this.ring(e.ball, i % 2 ? '#ffe14d' : '#ffffff', 1, 13 - i * 3, 0.45);
         if (e.ability === 'pull') for (let i = 0; i < 4; i++) this.ring(e.ball, i % 2 ? '#ffffff' : '#7b2ff2', PULL_RADIUS * (0.35 + i * 0.2), 1, 0.6 + i * 0.5);
         if (e.ability === 'superjump') this.burst(race.balls[e.ball].p, 24, 9, ['#5ee0b0', '#ffffff']);
-        if (e.ability === 'reverse' && e.target >= 0) this.burst(race.balls[e.target].p, 24, 8, ['#ff4fd0', '#ffe94a']);
+        if (e.ability === 'shield') this.ring(e.ball, '#3fd4ff', 3, 1.4, 0.3);
+        break;
+      case 'hit':
+        if (e.blocked) this.ring(e.target, '#3fd4ff', 1.4, 3.5, 0.3);
+        else if (e.with === 'reverse') this.burst(race.balls[e.target].p, 24, 8, ['#ff4fd0', '#ffe94a']);
+        else if (e.with === 'freeze') this.burst(race.balls[e.target].p, 24, 8, ['#d8f7ff', '#7fdcff', '#ffffff']);
+        else if (e.with === 'goo') this.burst(race.balls[e.target].p, 24, 7, [RACERS[e.by].color, '#ffffff']);
+        else if (e.with === 'swap') {
+          for (const i of [e.by, e.target]) this.burst(race.balls[i].p, 24, 9, [RACERS[e.by].color, RACERS[e.target].color, '#ffffff']);
+          if (e.by === focus || e.target === focus) this.snap = true;
+        }
         break;
     }
   }
@@ -240,6 +256,8 @@ export class View {
       const spin = m.hat.getObjectByName('spin');
       if (spin) spin.rotation.y += dt * (3 + Math.hypot(b.v.x, b.v.z));
       m.shield.visible = b.shieldT > 0 && (b.shieldT > 0.6 || Math.sin(b.shieldT * 40) > 0);
+      m.bubble.visible = b.bubbleT > 0 && (b.bubbleT > 0.8 || Math.sin(b.bubbleT * 30) > 0);
+      m.ice.visible = b.slowT > 0;
       m.dizzy.visible = b.reversedT > 0;
       m.dizzy.rotation.y -= dt * 6;
       if (b.boostT > 0 && b.state === 'racing') this.trail(x, y, z, b.v);
@@ -260,6 +278,7 @@ export class View {
     });
 
     this.drawMissiles(race, alpha);
+    this.drawGoos(race);
     this.drawBits(dt);
     this.rings = this.rings.filter((r) => {
       r.t += dt / r.dur;
@@ -295,6 +314,53 @@ export class View {
     stage.aim(this.camera, innerWidth, innerHeight);
     this.moveSky();
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Where a ball is on screen and how big it looks, in CSS pixels, or null when out of view. */
+  onScreen(i: number): { x: number; y: number; r: number } | null {
+    const m = this.balls[i];
+    if (!m?.group.visible) return null;
+    const p = m.group.position.clone().project(this.camera);
+    if (p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return null;
+    const far = m.group.position.distanceTo(this.camera.position);
+    const r = (m.scale / far / Math.tan((this.camera.fov * Math.PI) / 360)) * (innerHeight / 2);
+    return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight, r };
+  }
+
+  private drawGoos(race: Race) {
+    const live = new Set(race.goos.map((g) => g.id));
+    for (const [id, g] of this.goos)
+      if (!live.has(id)) {
+        this.scene.remove(g);
+        discard(g);
+        this.goos.delete(id);
+      }
+    for (const g of race.goos) {
+      if (this.goos.has(g.id)) continue;
+      const group = new THREE.Group();
+      const blob = (size: number, color: string, lift: number) => {
+        const s = new THREE.Shape();
+        for (let k = 0; k <= 48; k++) {
+          const a = (k / 48) * Math.PI * 2;
+          const r = GOO_RADIUS * size * (1 + 0.12 * Math.sin(a * 5 + g.id) + 0.07 * Math.sin(a * 3));
+          s[k ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
+        }
+        const mesh = new THREE.Mesh(
+          new THREE.ShapeGeometry(s),
+          new THREE.MeshPhongMaterial({ color, shininess: 130, polygonOffset: true, polygonOffsetFactor: -2 - lift * 20, polygonOffsetUnits: -2 }),
+        );
+        mesh.position.z = lift;
+        group.add(mesh);
+      };
+      // In the owner's colour, so everyone knows whose it is.
+      blob(1.12, '#1a1030', 0.05);
+      blob(1, RACERS[g.owner].color, 0.09);
+      blob(0.35, '#ffffff', 0.13);
+      group.position.set(g.p.x, g.p.y, g.p.z);
+      group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(g.n.x, g.n.y, g.n.z).normalize());
+      this.goos.set(g.id, group);
+      this.scene.add(group);
+    }
   }
 
   private trail(x: number, y: number, z: number, v: { x: number; y: number; z: number }) {

@@ -30,6 +30,7 @@ export class Bot {
   private cut: Shortcut | null = null;
   private judgedCut: Shortcut | null = null;
   private aimOff = 0;
+  private lastP = { x: 0, z: 0 };
 
   /** `pacers` are the racers (the humans) the bots try not to run away from. */
   constructor(private id: number, seed: number, difficulty: Difficulty, private pacers: readonly number[] = []) {
@@ -52,6 +53,9 @@ export class Bot {
     const speed = Math.hypot(me.v.x, me.v.z);
 
     const at = (i: number) => S[race.ahead(me.idx, i)];
+    // Swapped to another part of the course: the old plan is no use here.
+    if (Math.hypot(me.p.x - this.lastP.x, me.p.z - this.lastP.z) > 5) this.cut = null;
+    this.lastP = { x: me.p.x, z: me.p.z };
     this.pickShortcut(race, me);
 
     this.laneT -= dt;
@@ -113,6 +117,9 @@ export class Bot {
       if (toGap < this.jumpAt + speed * 0.03) out.jump = true;
     } else if (!gap || toGap > 20) this.judgedGap = -1;
 
+    // A spare mid-air jump is for saving a fall.
+    if (!this.cut && !me.grounded && me.airJumps > 0 && me.v.y < -6 && me.p.y < S[me.idx].p.y) out.jump = !me.jumpHeld;
+
     this.thinkT -= dt;
     if (this.thinkT <= 0) {
       this.thinkT = this.skill.think * this.rng.range(0.6, 1.6);
@@ -168,6 +175,8 @@ export class Bot {
     let near = Infinity;
     for (const b of race.balls)
       if (b !== me && b.state === 'racing') near = Math.min(near, Math.hypot(b.p.x - me.p.x, b.p.y - me.p.y, b.p.z - me.p.z));
+    let chaser = Infinity;
+    for (const b of race.balls) if (b.state === 'racing' && b.s < me.s) chaser = Math.min(chaser, me.s - b.s);
     let bend = 0;
     for (let i = 0; i < 32; i += 4) bend = Math.max(bend, Math.abs(S[race.ahead(me.idx, i)].k));
 
@@ -181,7 +190,12 @@ export class Bot {
           case 'missile': return target >= 0 && Math.abs(gap) < 70;
           case 'pull': return gap > 3 && gap < 20;
           case 'pulse': return near < 8;
-          case 'reverse': return target >= 0 && Math.abs(gap) < 50;
+          case 'reverse':
+          case 'freeze': return target >= 0 && Math.abs(gap) < 50;
+          case 'shield': return near < 5 || race.missiles.some((m) => m.target === this.id);
+          case 'goo': return me.grounded && chaser > 4 && chaser < 30;
+          // Not at a gap: arriving mid-jump rarely ends well for a bot.
+          case 'swap': return !this.cut && toGap > 10 && race.aim(this.id, slot).some((t) => race.balls[t].s - me.s > 12);
         }
       });
     return good.length ? this.rng.pick(good).slot : -1;
@@ -190,7 +204,9 @@ export class Bot {
 
 const TASTE: Record<UpgradeId, number> = {
   speed: 1.3, accel: 1, turn: 0.8, size: 0.9, jump: 0.4, cooldown: 0.4, health: 0.6,
+  armor: 0.6, spikes: 0.8, regen: 0.6, slipstream: 0.9, airjump: 0.7,
   boost: 1.3, missile: 1.3, pulse: 1.1, reverse: 1.1, pull: 0.9, superjump: 0.6,
+  shield: 0.9, freeze: 1.1, goo: 1, swap: 1.1,
 };
 /** Weighted pick: abilities early on, then whatever suits the build. */
 export function botDraft(options: UpgradeId[], l: Loadout, rng: Rng): UpgradeId {

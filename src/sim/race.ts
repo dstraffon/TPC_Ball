@@ -43,7 +43,13 @@ export interface Ball {
   pullT: number;
   pullPower: number;
   reversedT: number;
+  /** Just back on the road: nothing can touch this ball and it touches nobody. */
   shieldT: number;
+  /** Bubble Shield: still solid, but hits and abilities do nothing. */
+  bubbleT: number;
+  slowT: number;
+  /** Mid-air jumps left before landing. */
+  airJumps: number;
   respawnT: number;
   idx: number;
   s: number;
@@ -53,6 +59,10 @@ export interface Ball {
   /** Last rival to hit this ball, for crediting knock-offs. */
   lastHitBy: number;
   lastHitT: number;
+  /** Index into HITS. */
+  lastHitWith: number;
+  /** One bit for each rival the current Gravity Pull has caught. */
+  pulled: number;
   falls: number;
 }
 
@@ -69,6 +79,21 @@ export interface Missile {
   power: number;
 }
 
+/** A puddle lying on the road until a rival rolls into it. */
+export interface Goo {
+  id: number;
+  owner: number;
+  p: Vec3;
+  /** The road's up direction there. */
+  n: Vec3;
+  ttl: number;
+  power: number;
+}
+
+/** What a ball can be hit with. */
+export const HITS = ['bump', 'missile', 'pull', 'pulse', 'reverse', 'freeze', 'goo', 'swap'] as const satisfies readonly ('bump' | ActiveId)[];
+export type HitWith = (typeof HITS)[number];
+
 export type RaceEvent =
   | { type: 'count'; n: number }
   | { type: 'go' }
@@ -78,8 +103,9 @@ export type RaceEvent =
   | { type: 'bump'; a: number; b: number; power: number; p: Vec3 }
   | { type: 'use'; ball: number; ability: ActiveId; target: number }
   | { type: 'boom'; p: Vec3; target: number; owner: number }
-  | { type: 'pop'; ball: number; by: number }
-  | { type: 'fall'; ball: number; by: number }
+  | { type: 'hit'; by: number; target: number; with: HitWith; damage: number; blocked: boolean }
+  | { type: 'pop'; ball: number; by: number; with: HitWith }
+  | { type: 'fall'; ball: number; by: number; with: HitWith }
   | { type: 'respawn'; ball: number }
   | { type: 'finish'; ball: number; place: number }
   | { type: 'over' };
@@ -90,16 +116,23 @@ const FALL_DEPTH = 15;
 /** Metres of road a respawned ball gets before a jump. */
 const RUN_UP = 24;
 const PULSE_RADIUS = 13;
+const SWAP_REACH = 60;
+export const GOO_RADIUS = 1.9;
+const GOO_LIFE = 25;
+/** Puddles one ball can have out at once. */
+const GOO_LIMIT = 2;
+const SLIPSTREAM_REACH = 16;
 const STATES: readonly BallState[] = ['racing', 'falling', 'popped', 'finished'];
 const PACKED = [
-  'yaw', 'coyote', 'health', 'boostT', 'boostPower', 'pullT', 'pullPower', 'reversedT', 'shieldT', 'respawnT',
-  'idx', 's', 'lat', 'safeIdx', 'finishTime', 'lastHitBy', 'lastHitT', 'falls',
+  'yaw', 'coyote', 'health', 'boostT', 'boostPower', 'pullT', 'pullPower', 'reversedT', 'shieldT', 'bubbleT', 'slowT', 'airJumps', 'respawnT',
+  'idx', 's', 'lat', 'safeIdx', 'finishTime', 'lastHitBy', 'lastHitT', 'lastHitWith', 'pulled', 'falls',
 ] as const satisfies readonly (keyof Ball)[];
 export const PULL_RADIUS = 24;
 
 export class Race {
   balls: Ball[];
   missiles: Missile[] = [];
+  goos: Goo[] = [];
   events: RaceEvent[] = [];
   time = -COUNTDOWN;
   /** Steps taken so far. Online, this is the clock everyone agrees on. */
@@ -109,6 +142,7 @@ export class Race {
   over = false;
   private rng: Rng;
   private missileId = 0;
+  private gooId = 0;
   private contacts = new Map<number, number>();
 
   constructor(public track: Track, loadouts: Loadout[], seed: number) {
@@ -126,16 +160,16 @@ export class Race {
         id, stats, loadout, state: 'racing', p, prev: { ...p }, v: v3(), yaw: smp.heading, prevYaw: smp.heading,
         grounded: true, coyote: 0, jumpHeld: false, health: stats.maxHealth,
         cooldowns: loadout.actives.map(() => 0),
-        boostT: 0, boostPower: 0, pullT: 0, pullPower: 0, reversedT: 0, shieldT: 0, respawnT: 0,
+        boostT: 0, boostPower: 0, pullT: 0, pullPower: 0, reversedT: 0, shieldT: 0, bubbleT: 0, slowT: 0, airJumps: stats.airJumps, respawnT: 0,
         idx: track.startIdx, s: track.startIdx, lat, safeIdx: track.startIdx,
-        finishTime: Infinity, lastHitBy: -1, lastHitT: -99, falls: 0,
+        finishTime: Infinity, lastHitBy: -1, lastHitT: -99, lastHitWith: 0, pulled: 0, falls: 0,
       } satisfies Ball;
     });
   }
 
   /** Everything that changes during a race as plain numbers, for sending to other players. */
   pack(): number[] {
-    const out = [this.tick, this.time, this.closing, this.over ? 1 : 0, this.missileId, this.missiles.length, this.contacts.size];
+    const out = [this.tick, this.time, this.closing, this.over ? 1 : 0, this.missileId, this.missiles.length, this.contacts.size, this.gooId, this.goos.length];
     for (const b of this.balls) {
       out.push(STATES.indexOf(b.state), b.grounded ? 1 : 0, b.jumpHeld ? 1 : 0, b.p.x, b.p.y, b.p.z, b.v.x, b.v.y, b.v.z);
       for (const k of PACKED) out.push(b[k]);
@@ -143,6 +177,7 @@ export class Race {
     }
     for (const m of this.missiles) out.push(m.id, m.owner, m.target, m.p.x, m.p.y, m.p.z, m.v.x, m.v.y, m.v.z, m.idx, m.dir, m.ttl, m.power);
     for (const [k, t] of this.contacts) out.push(k, t);
+    for (const g of this.goos) out.push(g.id, g.owner, g.p.x, g.p.y, g.p.z, g.n.x, g.n.y, g.n.z, g.ttl, g.power);
     return out;
   }
 
@@ -158,6 +193,8 @@ export class Race {
     this.missileId = next();
     const missiles = next();
     const contacts = next();
+    this.gooId = next();
+    const goos = next();
     for (const b of this.balls) {
       b.state = STATES[next()];
       b.grounded = next() === 1;
@@ -174,6 +211,7 @@ export class Race {
       return { id, owner, target, p, prev: { ...p }, v, idx: next(), dir: next() as 1 | -1, ttl: next(), power: next() };
     });
     this.contacts = new Map(Array.from({ length: contacts }, () => [next(), next()]));
+    this.goos = Array.from({ length: goos }, () => ({ id: next(), owner: next(), p: vec(), n: vec(), ttl: next(), power: next() }));
   }
 
   /** Racer ids from first to last. */
@@ -195,13 +233,53 @@ export class Race {
     let ahead = -1;
     let behind = -1;
     for (const b of this.balls) {
-      if (b.id === id || b.state !== 'racing') continue;
+      if (b.id === id || b.state !== 'racing' || b.shieldT > 0) continue;
       const gap = b.s - me.s;
       if (Math.abs(gap) > reach) continue;
       if (gap >= 0 && (ahead < 0 || gap < this.balls[ahead].s - me.s)) ahead = b.id;
       if (gap < 0 && (behind < 0 || gap > this.balls[behind].s - me.s)) behind = b.id;
     }
     return ahead >= 0 ? ahead : behind;
+  }
+
+  /** Rivals this ability would reach if it were fired now. */
+  aim(id: number, slot: number): number[] {
+    const me = this.balls[id];
+    const a = me.loadout.actives[slot];
+    if (!a || me.state !== 'racing') return [];
+    const one = (t: number) => (t >= 0 ? [t] : []);
+    const within = (caught: (b: Ball) => boolean) =>
+      this.balls.filter((b) => b !== me && b.state === 'racing' && b.shieldT <= 0 && caught(b)).map((b) => b.id);
+    switch (a.id) {
+      case 'missile': return one(this.targetFor(id, 140));
+      case 'reverse':
+      case 'freeze': return one(this.targetFor(id, 90));
+      case 'swap': {
+        const t = this.targetFor(id, SWAP_REACH * levelPower(a.level));
+        return t >= 0 && this.balls[t].s > me.s ? [t] : [];
+      }
+      case 'pulse': return within((b) => len(v3(b.p.x - me.p.x, b.p.y - me.p.y, b.p.z - me.p.z)) <= PULSE_RADIUS * Math.sqrt(levelPower(a.level)));
+      case 'pull': return within((b) => this.inPull(me, b));
+      default: return [];
+    }
+  }
+
+  private inPull(a: Ball, b: Ball) {
+    return Math.hypot(a.p.x - b.p.x, a.p.z - b.p.z) <= PULL_RADIUS && Math.abs(a.p.y - b.p.y) <= 6;
+  }
+
+  /** Close enough behind someone to ride their slipstream. */
+  inSlipstream(b: Ball): boolean {
+    return b.stats.slipstream > 0 && b.state === 'racing' && this.balls.some((o) => {
+      const gap = o.s - b.s;
+      return o !== b && o.state === 'racing' && gap > 1 && gap < SLIPSTREAM_REACH && Math.abs(o.lat - b.lat) < 2.5 &&
+        Math.hypot(o.p.x - b.p.x, o.p.y - b.p.y, o.p.z - b.p.z) < SLIPSTREAM_REACH + 2;
+    });
+  }
+
+  /** Top speed right now, with everything that is speeding this ball up or slowing it down. */
+  topSpeedOf(b: Ball): number {
+    return b.stats.topSpeed * (b.boostT > 0 ? 1 + b.boostPower : 1) * (this.inSlipstream(b) ? 1 + b.stats.slipstream : 1) * (b.slowT > 0 ? 0.5 : 1);
   }
 
   step(inputs: Input[]) {
@@ -225,6 +303,7 @@ export class Race {
     this.collide(dt);
     for (const m of this.missiles) this.stepMissile(m, dt);
     this.missiles = this.missiles.filter((m) => m.ttl > 0);
+    this.stepGoos(dt);
 
     if (this.closing < Infinity) this.closing -= dt;
     if (!this.over && (this.closing <= 0 || this.balls.every((b) => b.state === 'finished'))) {
@@ -240,6 +319,9 @@ export class Race {
     b.pullT = Math.max(0, b.pullT - dt);
     b.reversedT = Math.max(0, b.reversedT - dt);
     b.shieldT = Math.max(0, b.shieldT - dt);
+    b.bubbleT = Math.max(0, b.bubbleT - dt);
+    b.slowT = Math.max(0, b.slowT - dt);
+    if (b.state === 'racing') b.health = Math.min(b.stats.maxHealth, b.health + b.stats.regen * dt);
 
     if (b.state === 'falling' || b.state === 'popped') {
       b.respawnT -= dt;
@@ -273,12 +355,12 @@ export class Race {
     const slide = dot(b.v, side);
     const vn = dot(b.v, n);
 
-    const top = b.stats.topSpeed * (b.boostT > 0 ? 1 + b.boostPower : 1);
+    const top = this.topSpeedOf(b);
     const accel = b.stats.accel * (b.boostT > 0 ? 3 : 1) * (b.grounded ? 1 : 0.35);
     if (throttle > 0 && along < top) along += accel * throttle * clamp(((top - along) / top) * 3, 0.05, 1) * dt;
     else if (throttle < 0) along = along > 0 ? along - 32 * dt * (b.grounded ? 1 : 0.4) : Math.max(along - 12 * dt, Math.min(along, -9));
     // Coasting drag, stronger once finished; overspeed bleeds off gently.
-    const drag = b.state === 'finished' ? 1.6 : throttle === 0 && b.grounded ? 0.5 : along > top ? 0.7 : 0;
+    const drag = b.state === 'finished' ? 1.6 : throttle === 0 && b.grounded ? 0.5 : along > top ? (b.slowT > 0 ? 2.5 : 0.7) : 0;
     along -= along * drag * dt;
     const keep = Math.exp(-(b.grounded ? b.stats.grip : 1.1) * dt);
     b.v.x = f.x * along + side.x * slide * keep + n.x * vn;
@@ -287,7 +369,9 @@ export class Race {
 
     // Jump, with a little grace after rolling off an edge.
     b.coyote = b.grounded ? 0.12 : Math.max(0, b.coyote - dt);
-    if (input.jump && !b.jumpHeld && b.coyote > 0) {
+    if (b.grounded) b.airJumps = b.stats.airJumps;
+    if (input.jump && !b.jumpHeld && (b.coyote > 0 || b.airJumps > 0)) {
+      if (b.coyote <= 0) b.airJumps--;
       b.v.y = Math.max(b.v.y, 0) + b.stats.jump;
       b.grounded = false;
       b.coyote = 0;
@@ -390,7 +474,7 @@ export class Race {
         b.respawnT = 0.9;
         b.falls++;
         const by = this.time - b.lastHitT < 3 ? b.lastHitBy : -1;
-        this.events.push({ type: 'fall', ball: b.id, by });
+        this.events.push({ type: 'fall', ball: b.id, by, with: HITS[b.lastHitWith] });
       }
     }
   }
@@ -437,21 +521,37 @@ export class Race {
     if (b.state === 'popped') b.health = b.stats.maxHealth;
     b.state = 'racing';
     b.shieldT = 2;
-    b.boostT = b.pullT = b.reversedT = 0;
+    b.boostT = b.pullT = b.reversedT = b.slowT = b.bubbleT = 0;
     this.events.push({ type: 'respawn', ball: b.id });
   }
 
-  damage(b: Ball, amount: number, by: number) {
-    if (b.state !== 'racing' || b.shieldT > 0) return;
+  /** One ball does something to another. Says whether it got through. */
+  private hit(b: Ball, by: number, how: HitWith, amount = 0): boolean {
+    if (b.state !== 'racing' || b.shieldT > 0) return false;
+    const blocked = b.bubbleT > 0;
+    this.events.push({ type: 'hit', by, target: b.id, with: how, damage: blocked ? 0 : amount * b.stats.armor, blocked });
+    if (blocked) return false;
+    this.blame(b, by, how);
+    this.damage(b, amount, by, how);
+    return true;
+  }
+
+  private blame(b: Ball, by: number, how: HitWith) {
     b.lastHitBy = by;
     b.lastHitT = this.time;
-    b.health -= amount;
+    b.lastHitWith = HITS.indexOf(how);
+  }
+
+  damage(b: Ball, amount: number, by: number, how: HitWith = 'bump') {
+    if (b.state !== 'racing' || b.shieldT > 0 || b.bubbleT > 0 || amount <= 0) return;
+    this.blame(b, by, how);
+    b.health -= amount * b.stats.armor;
     if (b.health > 0) return;
     b.health = 0;
     b.state = 'popped';
     b.respawnT = 2;
     b.v = v3();
-    this.events.push({ type: 'pop', ball: b.id, by });
+    this.events.push({ type: 'pop', ball: b.id, by, with: how });
   }
 
   private collide(dt: number) {
@@ -471,8 +571,9 @@ export class Race {
         d.x /= dist;
         d.y /= dist;
         d.z /= dist;
-        const ma = a.stats.mass;
-        const mb = b.stats.mass;
+        // A bubble makes a ball hard to shove.
+        const ma = a.stats.mass * (a.bubbleT > 0 ? 4 : 1);
+        const mb = b.stats.mass * (b.bubbleT > 0 ? 4 : 1);
         const wa = mb / (ma + mb);
         const wb = 1 - wa;
         addScaled(a.p, d, -over * wa);
@@ -490,22 +591,27 @@ export class Race {
         const hurt = Math.max(0, impact - 1) * 3;
         const mid = v3(a.p.x + d.x * a.stats.radius, a.p.y + d.y * a.stats.radius, a.p.z + d.z * a.stats.radius);
         this.events.push({ type: 'bump', a: i, b: j, power: impact, p: mid });
-        this.damage(a, hurt * wa, j);
-        this.damage(b, hurt * wb, i);
+        this.hit(a, j, 'bump', hurt * wa * b.stats.spikes);
+        this.hit(b, i, 'bump', hurt * wb * a.stats.spikes);
       }
     }
     for (const a of this.balls) {
       if (a.pullT <= 0 || a.state !== 'racing') continue;
       for (const b of this.balls) {
-        if (b === a || b.state !== 'racing' || b.shieldT > 0) continue;
+        if (b === a || b.state !== 'racing' || b.shieldT > 0 || !this.inPull(a, b)) continue;
+        // Say so once for each pull, not on every tick of it.
+        if (!(a.pulled & (1 << b.id))) {
+          a.pulled |= 1 << b.id;
+          this.hit(b, a.id, 'pull');
+        }
+        if (b.bubbleT > 0) continue;
         const d = v3(a.p.x - b.p.x, 0, a.p.z - b.p.z);
         const dist = Math.hypot(d.x, d.z);
-        if (dist > PULL_RADIUS || dist < 2.5 || Math.abs(a.p.y - b.p.y) > 6) continue;
+        if (dist < 2.5) continue;
         const f = (15 * a.pullPower * dt) / dist;
         addScaled(b.v, d, f);
         addScaled(a.v, d, -f * 0.35);
-        b.lastHitBy = a.id;
-        b.lastHitT = this.time;
+        this.blame(b, a.id, 'pull');
       }
     }
   }
@@ -514,7 +620,8 @@ export class Race {
     const a = b.loadout.actives[slot];
     if (!a || b.cooldowns[slot] > 0) return;
     const power = levelPower(a.level);
-    let target = -1;
+    const aimed = this.aim(b.id, slot);
+    const target = aimed[0] ?? -1;
     switch (a.id) {
       case 'boost': {
         b.boostT = 2 * power;
@@ -528,7 +635,6 @@ export class Race {
         b.coyote = 0;
         break;
       case 'missile': {
-        target = this.targetFor(b.id, 140);
         const dir = target >= 0 && this.balls[target].s < b.s ? -1 : 1;
         const p = { ...b.p };
         p.y += 0.6;
@@ -538,30 +644,87 @@ export class Race {
       case 'pull':
         b.pullT = 2.2;
         b.pullPower = power;
+        b.pulled = 0;
         break;
       case 'pulse':
-        for (const o of this.balls) {
-          if (o === b || o.state !== 'racing' || o.shieldT > 0) continue;
+        for (const o of aimed.map((i) => this.balls[i])) {
           const d = v3(o.p.x - b.p.x, o.p.y - b.p.y, o.p.z - b.p.z);
           const dist = len(d) || 0.001;
           const R = PULSE_RADIUS * Math.sqrt(power);
-          if (dist > R) continue;
+          if (!this.hit(o, b.id, 'pulse', 18 * power)) continue;
           const kick = ((9 + 9 * (1 - dist / R)) * power) / Math.sqrt(o.stats.mass);
           addScaled(o.v, d, kick / dist);
           o.v.y += 4;
           o.grounded = false;
-          this.damage(o, 18 * power, b.id);
         }
         break;
       case 'reverse':
-        target = this.targetFor(b.id, 90);
         // Nobody in range: keep the charge.
         if (target < 0) return;
-        if (this.balls[target].shieldT <= 0) this.balls[target].reversedT = 3 * power;
+        if (this.hit(this.balls[target], b.id, 'reverse')) this.balls[target].reversedT = 3 * power;
+        break;
+      case 'freeze':
+        if (target < 0) return;
+        if (this.hit(this.balls[target], b.id, 'freeze')) this.balls[target].slowT = 2.5 * power;
+        break;
+      case 'shield':
+        b.bubbleT = 4 * power;
+        b.reversedT = b.slowT = 0;
+        break;
+      case 'goo': {
+        const road = roadBelow(this.track, b.p, 12);
+        if (!road) return;
+        const p = { ...b.p };
+        addScaled(p, road.n, -road.d);
+        const mine = this.goos.filter((g) => g.owner === b.id);
+        if (mine.length >= GOO_LIMIT) this.goos.splice(this.goos.indexOf(mine[0]), 1);
+        this.goos.push({ id: this.gooId++, owner: b.id, p, n: { ...road.n }, ttl: GOO_LIFE, power });
+        break;
+      }
+      case 'swap':
+        if (target < 0) return;
+        if (this.hit(this.balls[target], b.id, 'swap')) this.swap(b, this.balls[target]);
         break;
     }
     b.cooldowns[slot] = this.cooldownOf(b, slot);
-    this.events.push({ type: 'use', ball: b.id, ability: a.id, target });
+    this.events.push({ type: 'use', ball: b.id, ability: a.id, target: aimed.length === 1 ? target : -1 });
+  }
+
+  /** Each ball carries on exactly where the other one was, at the other one's speed. */
+  private swap(a: Ball, b: Ball) {
+    const spot = (o: Ball) => ({ p: { ...o.p }, v: { ...o.v }, yaw: o.yaw, idx: o.idx, s: o.s, lat: o.lat, safeIdx: o.safeIdx, grounded: o.grounded, coyote: o.coyote });
+    const was = spot(a);
+    const lift = a.stats.radius - b.stats.radius;
+    const n = this.track.samples[a.idx].n;
+    const m = this.track.samples[b.idx].n;
+    Object.assign(a, spot(b));
+    Object.assign(b, was);
+    // Balls of different sizes sit at different heights.
+    addScaled(a.p, m, lift);
+    addScaled(b.p, n, -lift);
+    for (const o of [a, b]) {
+      o.prev = { ...o.p };
+      o.prevYaw = o.yaw;
+    }
+  }
+
+  private stepGoos(dt: number) {
+    for (const g of this.goos) {
+      g.ttl -= dt;
+      for (const b of this.balls) {
+        if (b.id === g.owner || !b.grounded || b.state !== 'racing' || b.shieldT > 0) continue;
+        const d = v3(b.p.x - g.p.x, b.p.y - g.p.y, b.p.z - g.p.z);
+        const up = dot(d, g.n);
+        if (up < 0 || up > b.stats.radius + 0.6 || Math.sqrt(Math.max(0, dot(d, d) - up * up)) > GOO_RADIUS + b.stats.radius * 0.4) continue;
+        g.ttl = 0;
+        if (this.hit(b, g.owner, 'goo')) {
+          b.v = v3(b.v.x * 0.3, b.v.y * 0.3, b.v.z * 0.3);
+          b.slowT = Math.max(b.slowT, 1.5 * g.power);
+        }
+        break;
+      }
+    }
+    this.goos = this.goos.filter((g) => g.ttl > 0);
   }
 
   cooldownOf(b: Ball, slot: number): number {
@@ -596,12 +759,11 @@ export class Race {
       if (len(q) > b.stats.radius + 0.7) continue;
       m.ttl = 0;
       this.events.push({ type: 'boom', p: { ...m.p }, target: b.id, owner: m.owner });
-      if (b.shieldT <= 0) {
+      if (this.hit(b, m.owner, 'missile', 38 * m.power)) {
         b.v.x *= 0.45;
         b.v.z *= 0.45;
         b.v.y += 8;
         b.grounded = false;
-        this.damage(b, 38 * m.power, m.owner);
       }
       return;
     }

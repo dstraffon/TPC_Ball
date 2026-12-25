@@ -3,8 +3,8 @@ import { Seat, cleanName } from '../net/protocol';
 import { CODE_LENGTH, cleanCode } from '../net/room';
 import { Difficulty } from '../sim/bot';
 import { Match, POINTS, POINTS_TO_WIN } from '../sim/match';
-import { Race } from '../sim/race';
-import { UPGRADES, UpgradeId, draftEffect, statsFor } from '../sim/upgrades';
+import { Ball, HITS, HitWith, Race, RaceEvent } from '../sim/race';
+import { PASSIVE_IDS, Stats, UPGRADES, UpgradeId, draftEffect, emptyLoadout, statsFor } from '../sim/upgrades';
 import { icon } from './icons';
 
 const ORD = ['1st', '2nd', '3rd', '4th'];
@@ -23,6 +23,30 @@ const ball = (i: number, cls = '') => `<i class="ball p${i | 0} ${cls}"></i>`;
 const score = (n: number, i: number) =>
   `<span class="score" aria-label="${n} of ${POINTS_TO_WIN} points"><b>${n}</b><u><i class="p${i}" style="width:${Math.min(100, (n / POINTS_TO_WIN) * 100)}%"></i></u></span>`;
 const time = (t: number) => (t < Infinity ? `${t.toFixed(1)} s` : 'Did not finish');
+
+const BASE = statsFor(emptyLoadout());
+/** Rows of the stats panel. Each is a number where more is better. */
+const STAT_ROWS: [string, (s: Stats) => number][] = [
+  ['Top speed', (s) => s.topSpeed],
+  ['Acceleration', (s) => s.accel],
+  ['Turning', (s) => s.turn],
+  ['Jump height', (s) => s.jump ** 2],
+  ['Weight', (s) => s.mass],
+  ['Health', (s) => s.maxHealth],
+  ['Recharge', (s) => 1 / s.cooldown],
+];
+/** What happened, told to the ball it happened to, and by the ball that did it. `$` is the other one. */
+const TOLD: Record<HitWith, [toMe: string, byMe: string, thing: string]> = {
+  bump: ['$ rammed you', 'You rammed $', 'bump'],
+  missile: ['$ hit you with a missile', 'Your missile hit $', 'missile'],
+  pull: ['$ caught you in Gravity Pull', 'Your Gravity Pull caught $', 'Gravity Pull'],
+  pulse: ['$ blasted you with Pulse', 'Your Pulse blasted $', 'Pulse'],
+  reverse: ['$ reversed your controls', 'You reversed $’s controls', 'Reverse Controls'],
+  freeze: ['$ froze you with Freeze Ray', 'You froze $', 'Freeze Ray'],
+  goo: ['You rolled into $’s goo', '$ rolled into your goo', 'goo'],
+  swap: ['$ swapped places with you', 'You swapped places with $', 'Swap Places'],
+};
+const hitIcon = (w: HitWith) => (w === 'bump' ? '' : icon(w));
 
 export type Screen = 'title' | 'friends' | 'lobby' | 'hud' | 'results' | 'draft' | 'champion';
 
@@ -44,6 +68,8 @@ export class UI {
   onMute: () => void = () => {};
   private bigT = 0;
   private slotCount = -1;
+  /** Whose numbers the stats panel shows. */
+  private watched = 0;
 
   constructor() {
     for (const f of [$('play-form') as HTMLFormElement])
@@ -181,6 +207,105 @@ export class UI {
     while (f.children.length > 4) f.firstChild!.remove();
     setTimeout(() => li.remove(), 4000);
   }
+  /** What a hit was made with, for the end of a sentence. */
+  using = (w: HitWith) => (w === 'bump' ? '' : ` with ${TOLD[w][2]}`);
+
+  /** Tells the player about something they did or had done to them. */
+  private tell(cls: string, w: HitWith, text: string, damage = 0) {
+    const li = document.createElement('li');
+    li.className = cls;
+    li.innerHTML = `${hitIcon(w)}<span>${text}</span>${damage >= 1 ? `<b>−${Math.round(damage)}</b>` : ''}`;
+    const list = $('hits');
+    list.append(li);
+    while (list.children.length > 3) list.firstChild!.remove();
+    setTimeout(() => li.remove(), 3200);
+  }
+  hit(e: Extract<RaceEvent, { type: 'hit' }>, me: number) {
+    const told = TOLD[e.with];
+    if (e.target !== me && e.by !== me) {
+      if (e.with !== 'bump') this.feed(`${this.name(e.by)}${hitIcon(e.with)}${this.name(e.target)}${e.blocked ? ' blocked' : ''}`);
+      return;
+    }
+    // Rubbing shoulders happens all the time; only report a real knock.
+    if (e.with === 'bump' && (e.blocked || e.damage < 5)) return;
+    const mine = e.target === me;
+    const other = this.name(mine ? e.by : e.target);
+    if (e.blocked) this.tell('block', e.with, mine ? `Your bubble blocked ${other}’s ${told[2]}` : `${other}’s bubble blocked your ${told[2]}`);
+    else this.tell(mine ? 'ouch' : 'nice', e.with, told[mine ? 0 : 1].replace('$', () => other), e.damage);
+  }
+  missed() {
+    this.tell('miss', 'missile', 'Your missile missed');
+  }
+
+  /** Clears messages from the last race and goes back to our own stats. */
+  newRace(me: number) {
+    this.watched = me;
+    $('hits').textContent = '';
+    $('feed').textContent = '';
+    this.marks([]);
+  }
+  watchNext() {
+    this.watched = (this.watched + 1) % this.names.length;
+  }
+  private stats(race: Race, me: number) {
+    const b = race.balls[this.watched];
+    const l = b.loadout;
+    const s = b.stats;
+    const speed = b.state === 'racing' || b.state === 'finished' ? Math.hypot(b.v.x, b.v.y, b.v.z) : 0;
+    const left = (t: number) => ` ${Math.ceil(t)} s`;
+    const now: [string, string][] = [];
+    if (b.state === 'racing') {
+      if (b.bubbleT > 0) now.push(['good', 'Shielded' + left(b.bubbleT)]);
+      if (b.boostT > 0) now.push(['good', 'Boosted' + left(b.boostT)]);
+      if (race.inSlipstream(b)) now.push(['good', 'Slipstream']);
+      if (b.slowT > 0) now.push(['bad', 'Slowed' + left(b.slowT)]);
+      if (b.reversedT > 0) now.push(['bad', 'Reversed' + left(b.reversedT)]);
+    }
+    const extras = PASSIVE_IDS.filter((id) => l.passives[id] && ['armor', 'spikes', 'regen', 'slipstream', 'airjump'].includes(id));
+    // Our own abilities are already along the bottom.
+    const chips = [...(this.watched === me ? [] : l.actives.map((a) => [a.id, a.level] as const)), ...extras.map((id) => [id, l.passives[id]] as const)];
+    html('stats', `<header>${ball(b.id, 'lg')}<b>${this.watched === me ? 'Your ball' : esc(this.names[b.id])}</b><kbd>Tab</kbd></header>
+      <p class="speed"><strong>${Math.round(speed)}</strong> speed<small>top ${Math.round(race.topSpeedOf(b))}</small></p>
+      <div class="now">${now.map(([c, t]) => `<span class="${c}">${t}</span>`).join('')}</div>
+      <dl>${STAT_ROWS.map(([label, of]) => {
+        const k = of(s) / of(BASE);
+        const pct = Math.round((k - 1) * 100);
+        return `<div class="${pct ? 'up' : ''}"><dt>${label}</dt><dd>${pct ? `+${pct}%` : 'Base'}</dd><i style="--v:${Math.min(1, k / 2.5).toFixed(3)}"></i></div>`;
+      }).join('')}</dl>
+      ${chips.length ? `<ul>${chips.map(([id, n]) => `<li>${icon(id)}${UPGRADES[id].name}${n > 1 ? ` ${n}` : ''}</li>`).join('')}</ul>` : ''}`);
+  }
+
+  /** Markers over the rivals our ready abilities are aimed at. */
+  marks(list: { id: number; x: number; y: number; r: number; keys: number[]; missile: boolean }[]) {
+    const box = $('marks');
+    while (box.children.length < list.length) box.append(document.createElement('div'));
+    [...box.children].forEach((e, i) => {
+      const el = e as HTMLElement;
+      const m = list[i];
+      el.hidden = !m;
+      if (!m) return;
+      const size = Math.max(34, m.r * 2.7);
+      el.className = m.missile ? 'locked' : '';
+      el.style.cssText = `transform:translate(${m.x.toFixed(1)}px,${m.y.toFixed(1)}px);--size:${size.toFixed(0)}px`;
+      const inner = `<i></i><span>${m.missile ? icon('missile') : ''}${m.keys.map((k) => `<kbd>${k}</kbd>`).join('')}</span>`;
+      if (el.dataset.h !== inner) {
+        el.dataset.h = inner;
+        el.innerHTML = inner;
+      }
+    });
+  }
+
+  /** The line above an ability saying who it would reach. */
+  private aimLine(race: Race, b: Ball, slot: number): string {
+    const id = b.loadout.actives[slot].id;
+    if (!['missile', 'reverse', 'freeze', 'swap', 'pulse', 'pull'].includes(id)) return '';
+    const at = race.aim(b.id, slot);
+    if (!at.length) return '<span class="none">No target</span>';
+    if (id === 'pulse' || id === 'pull') return `<span>${at.map((i) => ball(i)).join('')}${at.length === 1 ? esc(this.names[at[0]]) : ` ${at.length} balls`}</span>`;
+    const back = race.balls[at[0]].s < b.s;
+    return `<span>${ball(at[0])}<b>${esc(this.names[at[0]])}</b>${back ? '<u title="Behind you"></u>' : ''}</span>`;
+  }
+
   name = (i: number) => `${ball(i)}<b>${esc(this.names[i] ?? '')}</b>`;
 
   hud(race: Race, match: Match, me: number, dt: number) {
@@ -210,7 +335,7 @@ export class UI {
       $('slots').dataset.k = key;
       this.slotCount = acts.length;
       $('slots').innerHTML = acts
-        .map((a, i) => `<li><kbd>${i + 1}</kbd>${icon(a.id)}<span>${UPGRADES[a.id].name}${a.level > 1 ? ` ${a.level}` : ''}</span><em></em><u></u></li>`)
+        .map((a, i) => `<li><div class="aim" id="aim-${i}"></div><div class="key"><kbd>${i + 1}</kbd>${icon(a.id)}<span>${UPGRADES[a.id].name}${a.level > 1 ? ` ${a.level}` : ''}</span><em></em><u></u></div></li>`)
         .join('');
     }
     acts.forEach((_, i) => {
@@ -218,19 +343,26 @@ export class UI {
       const left = b.cooldowns[i];
       li.classList.toggle('ready', left <= 0);
       li.style.setProperty('--left', String(left / race.cooldownOf(b, i)));
-      li.querySelector('u')!.textContent = left > 0 ? String(Math.ceil(left)) : '';
+      html(`aim-${i}`, this.aimLine(race, b, i));
+      li.querySelector('.key u')!.textContent = left > 0 ? String(Math.ceil(left)) : '';
     });
 
+    this.stats(race, me);
+
+    const chasing = race.missiles.find((m) => m.target === me && m.owner !== me);
+    const by = race.time - b.lastHitT < 5 && b.lastHitBy >= 0 && b.lastHitBy !== me ? this.names[b.lastHitBy] : '';
     const alert =
       b.state === 'racing' && b.reversedT > 0 ? 'Controls reversed!'
-      : b.state === 'falling' ? 'Overboard!'
-      : b.state === 'popped' ? 'Popped!'
+      : b.state === 'racing' && b.slowT > 0 ? (b.lastHitWith === HITS.indexOf('goo') ? 'Stuck in goo!' : 'Frozen!')
+      : b.state === 'racing' && chasing ? `${this.names[chasing.owner]}’s missile is chasing you!`
+      : b.state === 'falling' ? (by ? `Knocked off by ${by}!` : 'Overboard!')
+      : b.state === 'popped' ? (by ? `Popped by ${by}!` : 'Popped!')
       : race.closing < Infinity && !race.over && b.state !== 'finished' ? `Finish within ${Math.ceil(race.closing)} s`
       : b.state === 'finished' && !race.over ? (this.role === 'solo' ? 'Press Enter to skip ahead' : 'Waiting for the others')
       : match.round === 1 && race.time > 0 && race.time < 7 ? 'Steer with A and D. Jump the striped edges with Space.'
       : '';
     $('alert').textContent = alert;
-    $('alert').classList.toggle('danger', b.reversedT > 0 && b.state === 'racing');
+    $('alert').classList.toggle('danger', b.state === 'racing' && (b.reversedT > 0 || b.slowT > 0 || !!chasing));
   }
 
   /** A button that moves everyone on. Only the host can press it. */

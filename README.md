@@ -20,6 +20,7 @@ npm run build    # one self-contained file: dist/index.html
 | W A S D or arrows | Move |
 | Space | Jump |
 | 1 to 5 | Fire the ability on that key |
+| Tab | Show the next ball in the stats panel |
 | Esc or P | Pause (online, the menu opens but the race goes on) |
 | M | Sound on or off |
 | Enter | Skip ahead once you have finished |
@@ -34,6 +35,8 @@ npm run build    # one self-contained file: dist/index.html
 - 1st to 4th place earn 10, 7, 4 and 2 points. The match ends after the race in which someone reaches 50, which takes 5 to 9 races, and the most points wins. Level on points, the most wins counts, then the most 2nd places, and so on.
 - After each race, five upgrades go up for draft. Last place picks first, and a taken upgrade is gone for that round.
 - Picking an upgrade again makes it stronger. A sixth ability replaces your lowest-level one.
+- Above each ability is the rival it would reach now. On the road, a ring with key numbers marks the same rival. A red arrow means they are behind you.
+- When an ability lands, both the ball that fired it and the ball it hit are told who and what. A Bubble Shield blocks it.
 - 25 seconds after the first finisher, everyone still racing is ranked by distance.
 
 ## Play with friends
@@ -47,7 +50,7 @@ Anyone who joins mid-match takes over a bot, and a bot takes over for anyone who
 Browsers connect straight to the host. [PeerJS](https://peerjs.com)'s free public server introduces them and relays traffic for networks that block direct connections. To use your own [PeerServer](https://github.com/peers/peerjs-server) instead, for example while working offline:
 
 ```sh
-npx peerjs --port 9000 --path /
+npx -p peer peerjs --port 9000 --path /
 VITE_PEER_HOST=localhost:9000 npm run dev
 ```
 
