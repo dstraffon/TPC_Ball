@@ -70,8 +70,14 @@ With **Draft order** set to **Mini games**, in the settings and in the lobby, ev
 | Paint Party | Paint the most tiles. Buckets make a big splash |
 | Candy Rain | Catch candy and stars, dodge bombs |
 | Egg Heist | Carry eggs to your nest and rob the others |
+| Thin Ice | The ice breaks behind you, so keep moving |
+| Cannon Alley | Get out of the way of cannons that light up before they fire |
+| Snowball Fight | Space throws a snowball. Every hit is a point |
+| Crown Thief | Score for every second you wear the crown |
+| Beach Bash | Knock beach balls into the other goals, not your own |
+| Balloon Bounce | Pump for points, but stop before the balloon bursts |
 
-Each takes between half a minute and a minute, and a match plays all six before one comes back. Level scores go to whoever got there first.
+Each takes between half a minute and a minute, and no game comes up twice until all twelve have been played. Level scores go to whoever got there first.
 
 ## Balls or cars
 
@@ -100,7 +106,7 @@ VITE_PEER_HOST=localhost:9000 npm run dev
 | --- | --- |
 | `src/sim/mini.ts` | The list of mini games, their names and rules text, and which comes up when |
 | `src/sim/minis` | Rules and bots of each mini game. `base.ts` has what they share |
-| `src/render/minis.ts` | What each mini game looks like |
+| `src/render/minis.ts` | What each mini game looks like, with `minisMore.ts` for the newer six and `miniKit.ts` for what they share |
 | `src/sim/upgrades.ts` | Upgrades, base speed, jump, health and cooldowns |
 | `src/sim/track.ts` | Course pieces and how they are mixed |
 | `src/sim/toys.ts` | Loops, walls, dives, cannons and pipes, and the things that swing, spin, stomp and roll |

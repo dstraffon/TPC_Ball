@@ -27,4 +27,4 @@ export function setLook(l: string) {
 }
 
 /** Rules text is written for balls. */
-export const worded = (s: string) => (current === 'car' ? s.replace(/\bball/g, 'car').replace(/\bBall/g, 'Car') : s);
+export const worded = (s: string) => (current === 'car' ? s.replace(/(?<!beach )\bball(?=s?\b)/g, 'car').replace(/\bBall(?=s?\b)/g, 'Car') : s);
