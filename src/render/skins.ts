@@ -63,21 +63,24 @@ export const paintSkin: Record<SkinId, (c: Ctx, side: Side) => void> = {
   },
   flames(c, side) {
     if (side === 'end') return c.fillRect(-1.6, -1.1, 3.2, 0.75);
-    // Tongues licking back from the nose.
-    const lick = (tips: [number, number][], low: number, high: number) => {
-      c.beginPath();
-      c.moveTo(1.7, high);
+    // Tongues licking back from the nose, round between them and curling to a point.
+    const lick = (low: number, high: number, tips: [tip: number, dip: number][]) => {
       const h = (high - low) / tips.length;
+      let from = 1.1;
+      c.beginPath();
+      c.moveTo(1.8, high);
+      c.lineTo(from, high);
       tips.forEach(([tip, dip], i) => {
         const y = high - h * i;
-        c.bezierCurveTo(0.8, y, tip + 0.5, y - h * 0.1, tip, y - h * 0.35);
-        c.bezierCurveTo(tip + 0.4, y - h * 0.5, dip - 0.2, y - h * 0.6, dip, y - h);
+        c.bezierCurveTo(from, y - h * 0.35, tip + 0.55, y - h * 0.75, tip, y - h * 0.05);
+        c.bezierCurveTo(tip + 0.3, y - h * 1.25, dip, y - h * 0.55, dip, y - h);
+        from = dip;
       });
-      c.lineTo(1.7, low);
+      c.lineTo(1.8, low);
       c.fill();
     };
-    if (side === 'top') lick([[-0.4, 0.7], [-1.1, 0.5], [-1.1, 0.7], [-0.4, 0.9]], -0.8, 0.8);
-    else lick([[-0.3, 0.6], [-1.2, 0.3], [-0.5, 0.7]], -0.75, 0.3);
+    if (side === 'top') lick(-0.85, 0.85, [[-0.2, 0.75], [-1.1, 0.5], [-0.75, 0.6], [-0.1, 1]]);
+    else lick(-0.75, 0.32, [[-0.3, 0.6], [-1.2, 0.35], [-0.45, 0.7]]);
   },
   checks(c, side) {
     const s = 0.2;
@@ -91,6 +94,8 @@ export const paintSkin: Record<SkinId, (c: Ctx, side: Side) => void> = {
     const blob = (x: number, y: number, s: number, turn: number) => {
       c.beginPath();
       c.ellipse(x, y, 0.34 * s, 0.17 * s, turn, 0, 7);
+      c.fill();
+      c.beginPath();
       c.ellipse(x + 0.2 * s, y + 0.12 * s, 0.22 * s, 0.13 * s, turn + 0.9, 0, 7);
       c.fill();
     };

@@ -79,9 +79,11 @@ With **Draft order** set to **Mini games**, in the settings and in the lobby, ev
 
 Each takes between half a minute and a minute, and no game comes up twice until all twelve have been played. Level scores go to whoever got there first.
 
-## Balls or cars
+## Garage
 
-**Race as** under **Settings** swaps the balls for four little cars: a hot rod, a bakery van, a wind-up bubble car and a monster truck. Only the look changes. Cars race by the same rules, and in an online match everyone sees whichever they chose. `VITE_LOOK=car npm run build` makes a copy that starts with cars.
+**Garage** on the title screen, or **Change my car** in a lobby, is where you pick one of ten cars (or a plain ball), a hat, a skin and a color. It only changes the picture: everything races by the same rules. Your pick is remembered, and friends in a lobby see it.
+
+Colors tell racers apart, so no two are the same. If two friends want the same one, the earlier seat keeps it. Bots wear whatever is left, and they are balls if you are.
 
 ## Play with friends
 
@@ -125,7 +127,10 @@ VITE_PEER_HOST=localhost:9000 npm run dev
 | `src/render/scenery` | What each environment is built from, one file each. `kit.ts` has the shared tools |
 | `src/render` | three.js view, camera, effects. `podium.ts` is the champions screen |
 | `src/render/arena.ts` | Battle platforms, boxes, bombs and the glove |
-| `src/render/car.ts` | The four cars, their paint, wheels and springs. `src/look.ts` switches between balls and cars |
+| `src/racers.ts` | The lists of cars, hats, skins and colors, and who gets what |
+| `src/render/car.ts` | How each car is built, its wheels and springs. A new one also needs a name in `src/racers.ts` |
+| `src/render/ballMesh.ts`, `src/render/skins.ts` | Hats, and skins |
+| `src/ui/garage.ts`, `src/render/showroom.ts` | The garage screen and its turntable |
 | `src/render/gadgets.ts` | The contraption that pops out of a ball for each active ability. For show only, and it should match the icon |
 | `src/render/flames.ts` | The burning tail and tracks of anyone who is boosted, by a pad or by Speed Boost |
 | `src/ui/icons.ts` | The character and colour for each upgrade |

@@ -107,13 +107,14 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 .tile span { display: grid; justify-items: center; align-content: start; height: 100%; padding: 4px 4px 7px; border-radius: 18px; background: #1a10300d; text-align: center; line-height: 1.1; }
 .tile img { width: 88px; height: 88px; }
 .tile img:not([src]) { visibility: hidden; }
-.tile canvas { width: 76px; height: 76px; margin: 6px 0; border-radius: 50%; }
+.tile canvas { width: 66px; height: 66px; margin: 6px 0; border-radius: 50%; }
 .tile b { font-size: 15px; font-weight: 700; }
 .tile:hover span { background: #1a10301c; }
 .tile input:checked + span { background: var(--yellow); box-shadow: 0 0 0 3px var(--ink); }
 .tile input:focus-visible + span, .swatch input:focus-visible + i { outline: 4px solid var(--red); outline-offset: 4px; }
-#pick-color { display: flex; flex-wrap: wrap; gap: 10px; }
-.swatch i { display: block; width: 42px; height: 42px; border-radius: 50%; border: 4px solid var(--paper); box-shadow: 0 0 0 2px #1a103030; }
+#pick-color { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; }
+#pick-skin { grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); }
+.swatch i { display: block; width: 100%; aspect-ratio: 1; border-radius: 50%; border: 4px solid var(--paper); box-shadow: 0 0 0 2px #1a103030; }
 .swatch input:checked + i { box-shadow: 0 0 0 4px var(--ink); }
 .swatch input:disabled { cursor: not-allowed; }
 .swatch input:disabled + i { opacity: .25; }
