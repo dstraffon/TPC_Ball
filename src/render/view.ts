@@ -95,7 +95,7 @@ export class View {
     this.fill.intensity = theme.fill[2];
     this.scene.add(this.course.group, this.dome);
     this.balls = race.balls.map((b) => {
-      const m = new BallMesh({ ...RACERS[b.id], name: names[b.id] }, b.id !== focus);
+      const m = new BallMesh({ ...RACERS[b.id], name: names[b.id] }, b.id !== focus, this.calm);
       m.scale = b.stats.radius;
       this.scene.add(m.group, m.shadow);
       if (m.tag) this.scene.add(m.tag.sprite);
@@ -219,6 +219,8 @@ export class View {
         this.burst(race.balls[e.ball].p, 14, 8, e.kind === 'boost' ? ['#12d8ff', '#ffffff'] : ['#ff2f7d', '#ffe94a']);
         break;
       case 'use':
+        // Both ends of a swap get their hoops when it lands.
+        if (e.ability !== 'swap') this.balls[e.ball].rig.use(e.ability, RACERS[e.ball].color, e.target);
         if (e.ability === 'pulse') for (let i = 0; i < 3; i++) this.ring(e.ball, i % 2 ? '#ffe14d' : '#ffffff', 1, 13 - i * 3, 0.45);
         if (e.ability === 'pull') for (let i = 0; i < 4; i++) this.ring(e.ball, i % 2 ? '#ffffff' : '#7b2ff2', PULL_RADIUS * (0.35 + i * 0.2), 1, 0.6 + i * 0.5);
         if (e.ability === 'superjump') this.burst(race.balls[e.ball].p, 24, 9, ['#5ee0b0', '#ffffff']);
@@ -230,6 +232,8 @@ export class View {
         else if (e.with === 'freeze') this.burst(race.balls[e.target].p, 24, 8, ['#d8f7ff', '#7fdcff', '#ffffff']);
         else if (e.with === 'goo') this.burst(race.balls[e.target].p, 24, 7, [RACERS[e.by].color, '#ffffff']);
         else if (e.with === 'swap') {
+          this.balls[e.by].rig.use('swap', RACERS[e.target].color, -1);
+          this.balls[e.target].rig.use('swap', RACERS[e.by].color, -1);
           for (const i of [e.by, e.target]) this.burst(race.balls[i].p, 24, 9, [RACERS[e.by].color, RACERS[e.target].color, '#ffffff']);
           if (e.by === focus || e.target === focus) this.snap = true;
         }
@@ -260,10 +264,18 @@ export class View {
         const axis = new THREE.Vector3(dz, 0, -dx).normalize();
         m.shell.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, dist / b.stats.radius));
       }
-      m.hat.rotation.y = lerp(b.prevYaw, b.yaw, alpha);
+      m.hat.rotation.y = m.rig.group.rotation.y = lerp(b.prevYaw, b.yaw, alpha);
+      if (b.state === 'popped') m.rig.clear();
+      m.rig.update(dt, b, (to) => this.bearing(i, to));
+      m.hat.position.y = m.rig.lift;
       const spin = m.hat.getObjectByName('spin');
       if (spin) spin.rotation.y += dt * (3 + Math.hypot(b.v.x, b.v.z));
       m.shield.visible = b.shieldT > 0 && (b.shieldT > 0.6 || Math.sin(b.shieldT * 40) > 0);
+      // Blown up by the wand, with a bit of wobble.
+      if (b.bubbleT <= 0) m.blown = 0;
+      else m.blown += dt;
+      const blow = Math.min(1, m.blown / 0.45);
+      m.bubble.scale.setScalar(1 - (1 - blow) ** 3 + 0.12 * Math.sin(blow * Math.PI * 3) * (1 - blow));
       m.bubble.visible = b.bubbleT > 0 && (b.bubbleT > 0.8 || Math.sin(b.bubbleT * 30) > 0);
       m.ice.visible = b.slowT > 0;
       m.dizzy.visible = b.reversedT > 0;
@@ -280,12 +292,12 @@ export class View {
       }
       if (m.tag) {
         m.tag.sprite.visible = m.group.visible;
-        m.tag.sprite.position.set(x, y + m.scale * 2.2 + 1.1, z);
+        m.tag.sprite.position.set(x, y + m.scale * (2.2 + m.rig.lift) + 1.1, z);
         m.tag.draw(b.health / b.stats.maxHealth);
       }
     });
 
-    this.drawMissiles(race, alpha);
+    this.drawMissiles(race, alpha, dt);
     this.drawGoos(race);
     this.drawBits(dt);
     this.rings = this.rings.filter((r) => {
@@ -371,11 +383,19 @@ export class View {
     }
   }
 
+  /** Where ball `to` is as seen from ball `from`: turned to its heading and measured in its radii. */
+  private bearing(from: number, to: number): THREE.Vector3 | null {
+    const a = this.balls[from];
+    const b = this.balls[to];
+    if (!b?.group.visible) return null;
+    return b.group.position.clone().sub(a.group.position).applyAxisAngle(new THREE.Vector3(0, 1, 0), -a.rig.group.rotation.y).divideScalar(a.scale);
+  }
+
   private trail(x: number, y: number, z: number, v: { x: number; y: number; z: number }) {
     this.burst({ x: x - v.x * 0.03, y: y - 0.3, z: z - v.z * 0.03 }, 1, 2, [CONFETTI[Math.floor(Math.random() * CONFETTI.length)]], 0.45);
   }
 
-  private drawMissiles(race: Race, alpha: number) {
+  private drawMissiles(race: Race, alpha: number, dt: number) {
     const live = new Set(race.missiles.map((m) => m.id));
     for (const [id, g] of this.missiles)
       if (!live.has(id)) {
@@ -398,10 +418,16 @@ export class View {
           fin.rotation.z = (-k * 2 * Math.PI) / 3;
           g.add(fin);
         }
+        g.userData.age = 0;
         this.missiles.set(m.id, g);
         this.scene.add(g);
       }
       g.position.set(lerp(m.prev.x, m.p.x, alpha), lerp(m.prev.y, m.p.y, alpha), lerp(m.prev.z, m.p.z, alpha));
+      // It comes out of the launcher and eases onto its real path.
+      const age = (g.userData.age += dt) / 0.35;
+      const muzzle = age < 1 ? this.balls[m.owner].rig.muzzle() : null;
+      if (muzzle) g.position.lerp(muzzle.getWorldPosition(new THREE.Vector3()), (1 - age) ** 2);
+      g.scale.setScalar(muzzle ? 0.7 + 0.3 * age : 1);
       g.lookAt(g.position.x + m.v.x, g.position.y + m.v.y, g.position.z + m.v.z);
       this.burst({ x: g.position.x - m.v.x * 0.025, y: g.position.y, z: g.position.z - m.v.z * 0.025 }, 1, 1.5, ['#ffffff', '#ffcf6b'], 0.5);
     }
