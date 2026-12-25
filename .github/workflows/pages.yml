@@ -12,11 +12,8 @@ permissions:
 concurrency:
   group: pages
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -30,5 +27,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist
+  # A job of its own, so that a failed deploy can be re-run without a second upload.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@v5
