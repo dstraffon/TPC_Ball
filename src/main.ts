@@ -16,7 +16,7 @@ import { Match } from './sim/match';
 import { Race, RaceEvent, TICK, noInput } from './sim/race';
 import { Rng } from './sim/rng';
 import { generateTrack } from './sim/track';
-import { UpgradeId, emptyLoadout } from './sim/upgrades';
+import { ActiveId, UpgradeId, emptyLoadout } from './sim/upgrades';
 import { Screen, UI } from './ui/ui';
 
 const PLAYERS = RACERS.length;
@@ -81,6 +81,7 @@ function startRace() {
   focus = me;
   view.load(race, match.round - 1 + (match.seed % 4), focus, ui.names);
   keys.clear();
+  ui.newRace(focus);
   if (online?.role === 'host') {
     online.raceId++;
     for (const g of online.guests) g.input = new RemoteInput();
@@ -410,6 +411,10 @@ const keys = new Keys((code) => {
     setPaused(!paused);
     return true;
   }
+  if (code === 'Tab' && screen === 'hud' && !paused) {
+    ui.watchNext();
+    return true;
+  }
   if (code === 'Enter' && screen === 'hud' && !online && !paused && race.balls[me].state === 'finished') {
     race.closing = 0;
     return true;
@@ -478,20 +483,32 @@ function onEvent(e: RaceEvent) {
     case 'land': if (e.ball === me) sound.land(); break;
     case 'pad': if (e.ball === me) e.kind === 'boost' ? sound.boost() : sound.bounce(); break;
     case 'bump': if (e.a === me || e.b === me) sound.bump(e.power); break;
-    case 'boom': if (e.target === me || e.owner === me) sound.boom(); break;
+    case 'boom':
+      if (e.target === me || e.owner === me) sound.boom();
+      if (e.target < 0 && e.owner === me) ui.missed();
+      break;
+    case 'hit':
+      ui.hit(e, me);
+      if (e.target !== me && e.by !== me) break;
+      if (e.blocked) sound.blocked();
+      else if (e.with === 'freeze') sound.freeze();
+      else if (e.with === 'goo') sound.goo();
+      else if (e.with === 'swap') sound.swap();
+      else if (e.with === 'reverse') sound.reverse();
+      break;
     case 'pop':
-      ui.feed(e.by >= 0 ? `${n(e.by)} popped ${n(e.ball)}` : `${n(e.ball)} popped`);
+      ui.feed(e.by >= 0 ? `${n(e.by)} popped ${n(e.ball)}${ui.using(e.with)}` : `${n(e.ball)} popped`);
       sound.boom();
       break;
     case 'fall':
-      ui.feed(e.by >= 0 ? `${n(e.by)} knocked off ${n(e.ball)}` : `${n(e.ball)} fell off`);
+      ui.feed(e.by >= 0 ? `${n(e.by)} knocked off ${n(e.ball)}${ui.using(e.with)}` : `${n(e.ball)} fell off`);
       if (e.ball === me) sound.fall();
       break;
     case 'use': {
       const near = e.ball === me || e.target === me;
-      if (e.target >= 0) ui.feed(`${n(e.ball)} ${e.ability === 'missile' ? 'fired at' : 'reversed'} ${n(e.target)}`);
+      if (e.ability === 'missile' && e.target >= 0) ui.feed(`${n(e.ball)} fired at ${n(e.target)}`);
       if (!near && e.ability !== 'pulse' && e.ability !== 'pull') break;
-      ({ boost: () => sound.boost(), superjump: () => sound.bounce(), missile: () => sound.missile(), pull: () => sound.pull(), pulse: () => sound.pulse(), reverse: () => sound.reverse() })[e.ability]();
+      ({ boost: () => sound.boost(), superjump: () => sound.bounce(), missile: () => sound.missile(), pull: () => sound.pull(), pulse: () => sound.pulse(), shield: () => sound.shield(), goo: () => sound.goo() } as Partial<Record<ActiveId, () => void>>)[e.ability]?.(); // The rest are heard when they land.
       break;
     }
     case 'finish':
@@ -529,6 +546,20 @@ function stepRace() {
   events.forEach(onEvent);
 }
 
+/** Rivals to mark on screen: those our charged abilities would reach, and those our missiles are after. */
+function targets() {
+  const b = race.balls[me];
+  const keysFor = race.balls.map(() => [] as number[]);
+  b.loadout.actives.forEach((_, slot) => {
+    if (b.cooldowns[slot] <= 0) for (const t of race.aim(me, slot)) keysFor[t].push(slot + 1);
+  });
+  return race.balls.flatMap((_, id) => {
+    const missile = race.missiles.some((m) => m.owner === me && m.target === id);
+    const at = keysFor[id].length || missile ? view.onScreen(id) : null;
+    return at ? [{ id, ...at, keys: keysFor[id], missile }] : [];
+  });
+}
+
 let last = performance.now();
 let acc = 0;
 /** Advances everything by `dt` seconds and draws once. */
@@ -555,6 +586,7 @@ function frame(dt: number, draw = true) {
   if (draw && screen !== 'draft') {
     const orbit = screen === 'hud' ? race.balls[focus].state === 'finished' : screen === 'results' || screen === 'champion';
     view.frame(race, acc / TICK, frozen ? 0 : dt, focus, orbit);
+    if (screen === 'hud') ui.marks(targets());
   }
 }
 function tick(now: number, draw = true) {

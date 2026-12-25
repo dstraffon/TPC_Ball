@@ -67,6 +67,11 @@ export class Sound {
   pulse() { this.tone('sine', 90, 500, 0.3, 0.8); this.hiss(900, 0.3, 0.5); }
   pull() { this.tone('sine', 420, 70, 0.9, 0.6); }
   reverse() { this.tone('square', 600, 200, 0.18, 0.25); this.tone('square', 200, 600, 0.18, 0.25, 0.18); }
+  shield() { this.tone('sine', 300, 900, 0.35, 0.5); this.tone('sine', 450, 1350, 0.35, 0.3, 0.06); }
+  freeze() { this.tone('triangle', 1800, 600, 0.35, 0.35); this.tone('triangle', 2400, 900, 0.3, 0.25, 0.08); }
+  goo() { this.tone('sine', 300, 80, 0.18, 0.7); this.tone('sine', 220, 60, 0.2, 0.6, 0.12); }
+  swap() { this.tone('sine', 300, 1200, 0.2, 0.5); this.tone('sine', 1200, 300, 0.2, 0.5, 0.16); }
+  blocked() { this.tone('triangle', 1100, 880, 0.18, 0.5); }
   fall() { this.tone('sine', 700, 90, 0.8, 0.45); }
   pick() { this.tone('triangle', 520, 780, 0.12, 0.5); }
   fanfare() { [523, 659, 784, 1047].forEach((f, i) => this.tone('square', f, f, i === 3 ? 0.6 : 0.16, 0.3, i * 0.13)); }

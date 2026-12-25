@@ -6,11 +6,11 @@ import { Match } from '../src/sim/match';
 import { Input, Race, TICK, noInput } from '../src/sim/race';
 import { Rng } from '../src/sim/rng';
 import { generateTrack } from '../src/sim/track';
-import { applyUpgrade, emptyLoadout } from '../src/sim/upgrades';
+import { ActiveId, applyUpgrade, emptyLoadout } from '../src/sim/upgrades';
 
 function loadouts() {
   const all = Array.from({ length: 4 }, emptyLoadout);
-  all.forEach((l) => (['boost', 'missile', 'pulse', 'reverse'] as const).forEach((id) => applyUpgrade(l, id)));
+  all.forEach((l, i) => ((i % 2 ? ['boost', 'missile', 'pulse', 'freeze', 'goo'] : ['shield', 'swap', 'missile', 'reverse', 'goo']) as ActiveId[]).forEach((id) => applyUpgrade(l, id)));
   return all;
 }
 

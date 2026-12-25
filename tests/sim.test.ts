@@ -4,7 +4,7 @@ import { Match, WINS_NEEDED, rollDraft } from '../src/sim/match';
 import { Race, TICK, noInput } from '../src/sim/race';
 import { Rng } from '../src/sim/rng';
 import { generateTrack } from '../src/sim/track';
-import { MAX_SLOTS, applyUpgrade, draftEffect, emptyLoadout, statsFor } from '../src/sim/upgrades';
+import { ActiveId, MAX_SLOTS, UpgradeId, applyUpgrade, draftEffect, emptyLoadout, statsFor } from '../src/sim/upgrades';
 
 const seeds = Array.from({ length: 40 }, (_, i) => i * 7331 + 5);
 
@@ -133,5 +133,80 @@ describe('drafting', () => {
     }
     expect(m.wins[champ]).toBe(WINS_NEEDED);
     expect(m.round).toBeLessThanOrEqual(17);
+  });
+});
+
+describe('abilities', () => {
+  /** Ball 0 has the ability on key 1. Ball 1 sits `gap` samples ahead on a straight start. */
+  function duel(ability: ActiveId, gap = 8, extra: UpgradeId[] = [], victim: UpgradeId[] = []) {
+    const [a, b] = [emptyLoadout(), emptyLoadout()];
+    applyUpgrade(a, ability);
+    extra.forEach((u) => applyUpgrade(a, u));
+    victim.forEach((u) => applyUpgrade(b, u));
+    const race = new Race(generateTrack(1), [a, b], 1);
+    const idle = [noInput(), noInput()];
+    while (race.time < 0.1) race.step(idle);
+    race.balls.forEach((o, i) => race['place'](o, race.track.startIdx + 2 + i * gap));
+    for (let i = 0; i < 90; i++) race.step(idle);
+    race.events.length = 0;
+    return { race, me: race.balls[0], foe: race.balls[1], fire: () => race.step([{ ...noInput(), use: 0 }, noInput()]), wait: (s: number) => { for (let i = 0; i < s * 120; i++) race.step(idle); } };
+  }
+  const hits = (r: Race) => r.events.filter((e) => e.type === 'hit');
+
+  it.each(['missile', 'pull', 'pulse', 'reverse', 'freeze', 'swap'] as const)('%s shows its target first, then says who hit whom', (id) => {
+    const d = duel(id);
+    expect(d.race.aim(0, 0)).toEqual([1]);
+    d.fire();
+    d.wait(1);
+    expect(hits(d.race)[0]).toMatchObject({ by: 0, target: 1, with: id, blocked: false });
+    expect(hits(d.race).filter((e) => e.with === id)).toHaveLength(1);
+  });
+
+  it.each(['missile', 'pull', 'pulse', 'reverse', 'freeze', 'swap'] as const)('%s is blocked by a bubble', (id) => {
+    const d = duel(id);
+    d.foe.bubbleT = 5;
+    d.fire();
+    d.wait(1);
+    expect(hits(d.race).filter((e) => e.with === id)).toMatchObject([{ blocked: true, damage: 0 }]);
+    expect(d.foe).toMatchObject({ health: 100, reversedT: 0, slowT: 0 });
+    expect(d.foe.s).toBeGreaterThan(d.me.s);
+  });
+
+  it('swap trades places, and only with someone ahead', () => {
+    const d = duel('swap', 20);
+    const [mine, theirs] = [d.me.s, d.foe.s];
+    d.fire();
+    expect(d.me.s).toBeCloseTo(theirs, 0);
+    expect(d.foe.s).toBeCloseTo(mine, 0);
+    d.me.cooldowns[0] = 0;
+    d.fire();
+    expect(d.me.cooldowns[0]).toBe(0);
+  });
+
+  it('goo catches a rival but not its owner', () => {
+    const d = duel('goo', -5);
+    d.fire();
+    expect(d.race.goos).toHaveLength(1);
+    d.wait(0.2);
+    expect(d.race.goos).toHaveLength(1);
+    d.foe.p = { ...d.race.goos[0].p, y: d.race.goos[0].p.y + 1 };
+    d.foe.idx = d.me.idx;
+    d.me.p.x += 500;
+    d.foe.grounded = true;
+    d.wait(0.1);
+    expect(hits(d.race)).toMatchObject([{ by: 0, target: 1, with: 'goo' }]);
+    expect(d.race.goos).toHaveLength(0);
+    expect(d.foe.slowT).toBeGreaterThan(1);
+  });
+
+  it('passives change damage, healing and jumps', () => {
+    const d = duel('boost', 8, ['airjump'], ['armor', 'regen']);
+    d.race.damage(d.foe, 40, 0);
+    expect(d.foe.health).toBeCloseTo(100 - 34);
+    d.wait(2);
+    expect(d.foe.health).toBeCloseTo(72, 0);
+    const jump = { ...noInput(), jump: true };
+    for (const i of [jump, noInput(), jump, noInput(), jump]) d.race.step([i, noInput()]);
+    expect(d.race.events.filter((e) => e.type === 'jump')).toHaveLength(2);
   });
 });
