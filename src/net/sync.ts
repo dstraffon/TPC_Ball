@@ -81,7 +81,7 @@ const HEAD = 2;
 export function snapshot(race: Race, raceId: number, inputs: Input[], margin: number): ArrayBuffer {
   return new Float32Array([
     raceId, margin,
-    ...inputs.flatMap((i) => [i.throttle, i.steer, i.jump ? 1 : 0]),
+    ...inputs.map((i) => encode({ ...i, use: -1 })),
     ...race.pack(),
   ]).buffer;
 }
@@ -134,12 +134,12 @@ export class Predictor {
     if (buf.byteLength % 4) return;
     const f = new Float32Array(buf);
     const n = race.balls.length;
-    const state = f.subarray(HEAD + n * 3);
+    const state = f.subarray(HEAD + n);
     const tick = state[0];
     // Snapshots can arrive out of order; only the newest counts.
     if (f[0] !== this.raceId || !(tick > this.newest)) return;
     this.newest = tick;
-    this.inputs = race.balls.map((_, i) => ({ throttle: f[HEAD + i * 3], steer: f[HEAD + i * 3 + 1], jump: f[HEAD + i * 3 + 2] === 1, use: -1 }));
+    this.inputs = race.balls.map((_, i) => decode(f[HEAD + i]));
 
     const drawn = race.balls.map((b, i) => v3(b.p.x + this.offsets[i].x, b.p.y + this.offsets[i].y, b.p.z + this.offsets[i].z));
     const goal = this.schedule(tick, race.tick, f[1]);

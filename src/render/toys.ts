@@ -264,6 +264,23 @@ export class Toys {
       home.add(o);
       return;
     }
+    if (h.kind === 'pillar') {
+      const cover = this.track.covers.find((c) => h.idx >= c.i0 && h.idx < c.i1);
+      // Posts that part two roads stand on a foot of their own.
+      const foot = cover ? 0.5 : 5;
+      const high = (cover?.high ?? 8) + foot;
+      const color = [new THREE.Color(this.theme.edge), new THREE.Color(this.theme.warn)];
+      const n = Math.round(high / 1.4);
+      for (let k = 0; k < n; k++) {
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, high / n, 14), new THREE.MeshLambertMaterial({ color: color[k % 2] }));
+        ring.position.y = ((k + 0.5) * high) / n - foot;
+        o.add(ring);
+      }
+      o.position.copy(vec(s.p)).addScaledVector(vec(s.r), h.lat);
+      o.quaternion.setFromUnitVectors(Y, vec(s.n));
+      home.add(o);
+      return;
+    }
     if (h.kind === 'geyser') {
       const vent = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.35, 8, 24).rotateX(Math.PI / 2), shiny('#ffffff'));
       vent.position.copy(vec(s.p)).addScaledVector(vec(s.r), h.lat).addScaledVector(vec(s.n), 0.1);

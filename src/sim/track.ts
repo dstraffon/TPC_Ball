@@ -10,6 +10,8 @@ import { Vec3, clamp, lerp, smooth, wrapAngle } from './vec';
  *
  * Shortcuts can have a road of their own, called a strip. Strips sit in the same
  * list after the main road, and a ball only changes strip by landing on one.
+ * Where the road forks, one way is the main road and the others are strips that
+ * grow out of it and back into it, so a ball simply rolls from one to the other.
  */
 export interface Sample {
   p: Vec3;
@@ -28,6 +30,8 @@ export interface Sample {
   railR: boolean;
   /** Which entry of `Track.strips` this belongs to. 0 is the main road. */
   strip: number;
+  /** How far it leans into bends, from 0 to 1. */
+  lean: number;
 }
 
 /** Samples [i0, i1) form one road. Its ends count as progress s0 and s1 on the main road. */
@@ -96,12 +100,32 @@ export interface Wall {
 }
 export const WALL_HEIGHT = 3.4;
 
+/**
+ * A closed-in stretch of samples [i0, i1), all on one strip. Caves have walls and
+ * a roof, alleys have walls and open sky, and bridges are low spans overhead.
+ */
+export interface Cover {
+  kind: 'cave' | 'alley' | 'bridge';
+  i0: number;
+  i1: number;
+  /** Clear distance from the centreline to either wall, and clear height above the road. */
+  half: number;
+  high: number;
+}
+/** The main road from i0 to i1 is one way of several. `ways` are the strips that are the others. */
+export interface Fork {
+  i0: number;
+  i1: number;
+  ways: number[];
+}
+
 export type PieceKind =
   | 'straight' | 'curve' | 'sbend' | 'climb' | 'dive' | 'hills'
   | 'narrow' | 'hop' | 'ramp' | 'drop' | 'stairs' | 'bounce' | ShortcutKind
   | 'loops' | 'cannon' | 'skijump' | 'mystery' | 'pinball' | 'wreckers' | 'sweepers' | 'boulders' | 'jelly'
   | 'wallup' | 'coil' | 'giants' | 'megaloop' | 'cliff' | 'skydive' | 'helter' | 'geysers' | 'stompers'
-  | 'hairpins' | 'corners' | 'chicane' | 'corkscrew' | 'trapdoors' | 'cheese' | 'slalom';
+  | 'hairpins' | 'corners' | 'chicane' | 'corkscrew' | 'trapdoors' | 'cheese' | 'slalom'
+  | 'fork' | 'threeways' | 'crossover' | 'cave' | 'alley' | 'overpass';
 
 export interface Track {
   seed: number;
@@ -115,6 +139,8 @@ export interface Track {
   hazards: Hazard[];
   holes: Hole[];
   walls: Wall[];
+  covers: Cover[];
+  forks: Fork[];
   gaps: Gap[];
   pads: Pad[];
   pieces: PieceKind[];
@@ -172,6 +198,20 @@ interface Draft {
   s0: number;
   s1: number;
 }
+/** Everything on one way of a fork. Indices count from its start. */
+interface Way {
+  samples: Sample[];
+  gaps: Gap[];
+  pads: Pad[];
+  hazards: Hazard[];
+  holes: Hole[];
+  covers: Cover[];
+}
+/** What a way of a fork is like to drive. */
+type WayStyle = 'cave' | 'alley' | 'thin' | 'hop' | 'swing' | 'stomp' | 'wide' | 'pinball' | 'jelly' | 'holes';
+/** Both ends of a fork are level, and all ways count as one road there. */
+export const LEVEL = 26;
+
 /** A point of a shortcut, which other pieces of the course must stay clear of. */
 interface Reserved {
   p: Vec3;
@@ -193,6 +233,8 @@ class Builder {
   hazards: Hazard[] = [];
   holes: Hole[] = [];
   walls: Wall[] = [];
+  covers: Cover[] = [];
+  forks: { i0: number; i1: number; ways: Way[] }[] = [];
   /** Where rows of mystery pipes stand. They are plumbed in once the whole road is known. */
   mysteries: number[] = [];
   cur: Cursor = { x: 0, y: 0, z: 0, heading: 0 };
@@ -205,6 +247,7 @@ class Builder {
       hw?: number;
       gap?: boolean;
       rail?: 'L' | 'R' | 'both';
+      lean?: number;
     } = {},
   ) {
     const n = Math.max(1, Math.round(length));
@@ -226,6 +269,7 @@ class Builder {
         railL: o.rail === 'L' || o.rail === 'both',
         railR: o.rail === 'R' || o.rail === 'both',
         strip: 0,
+        lean: o.lean ?? 1,
       });
       c.heading -= k;
       c.x += Math.sin(c.heading);
@@ -274,15 +318,47 @@ class Builder {
     this.rides.push({ kind: 'hole', pts: holePath(at, drop), hoops: [], side: rightOf(heading), spread: 0, s0: end - 7, s1: end + 21, yaw: heading });
   }
 
+  /** Closes in the samples from `i0` to the end of the road so far. */
+  cover(kind: Cover['kind'], i0: number, high: number, i1 = this.samples.length) {
+    this.covers.push({ kind, i0, i1, half: this.samples[i0].hw, high });
+  }
+
+  /** Splits the road into `ways` that all come together again `length` metres straight ahead. The first is the main road. */
+  fork(length: number, ways: { style: WayStyle; x: (z: number) => number; y: (z: number) => number }[], rng: Rng) {
+    const i0 = this.samples.length;
+    const all = ways.map((w) => dress(shape(this.cur, length, w.x, w.y), w.style, rng));
+    // Something solid where neighbouring roads part and where they meet.
+    all.forEach((a, k) => {
+      for (const b of all.slice(k + 1, k + 2))
+        for (const back of [false, true]) {
+          const at = (w: Way, i: number) => w.samples[back ? w.samples.length - 1 - i : i];
+          let i = 8;
+          while (i < 60 && Math.hypot(at(a, i).p.x - at(b, i).p.x, at(a, i).p.z - at(b, i).p.z) < 10.6) i++;
+          const [p, q] = [at(a, i), at(b, i)];
+          const side = rightOf(p.heading);
+          const lat = Math.sign((q.p.x - p.p.x) * side.x + (q.p.z - p.p.z) * side.z) * Math.hypot(q.p.x - p.p.x, q.p.z - p.p.z) / 2;
+          a.hazards.push({ kind: 'pillar', idx: a.samples.indexOf(p), to: a.samples.indexOf(p), lat, speed: 0, phase: 0 });
+        }
+    });
+    const [main, ...rest] = all;
+    // The last sample is where the road goes on.
+    const end = main.samples.pop()!;
+    this.samples.push(...main.samples);
+    this.cur = { ...end.p, heading: this.cur.heading };
+    for (const key of ['gaps', 'pads', 'holes', 'covers'] as const) (this[key] as Gap[]).push(...(main[key] as Gap[]).map((o) => ({ ...o, i0: o.i0 + i0, i1: o.i1 + i0 })));
+    this.hazards.push(...main.hazards.map((h) => ({ ...h, idx: h.idx + i0, to: h.to + i0 })));
+    this.forks.push({ i0, i1: this.samples.length, ways: rest });
+  }
+
   mark() {
     return {
       cur: { ...this.cur },
-      lengths: [this.samples, this.gaps, this.pads, this.pieces, this.shortcuts, this.strips, this.reserved, this.rides, this.gates, this.hazards, this.mysteries, this.holes, this.walls].map((l) => l.length),
+      lengths: [this.samples, this.gaps, this.pads, this.pieces, this.shortcuts, this.strips, this.reserved, this.rides, this.gates, this.hazards, this.mysteries, this.holes, this.walls, this.covers, this.forks].map((l) => l.length),
     };
   }
   undo(m: ReturnType<Builder['mark']>) {
     this.cur = m.cur;
-    [this.samples, this.gaps, this.pads, this.pieces, this.shortcuts, this.strips, this.reserved, this.rides, this.gates, this.hazards, this.mysteries, this.holes, this.walls].forEach((l, i) => (l.length = m.lengths[i]));
+    [this.samples, this.gaps, this.pads, this.pieces, this.shortcuts, this.strips, this.reserved, this.rides, this.gates, this.hazards, this.mysteries, this.holes, this.walls, this.covers, this.forks].forEach((l, i) => (l.length = m.lengths[i]));
   }
 }
 
@@ -309,6 +385,115 @@ function flight(p: Vec3, yaw: number, up: number, endY: number): Vec3[] {
   }
   return out;
 }
+
+/** A road from `c` to a point `length` straight ahead of it, `x` to the right and `y` up along the way, sampled every metre or so. */
+function shape(c: Cursor, length: number, x: (z: number) => number, y: (z: number) => number): Way {
+  const f = { x: Math.sin(c.heading), z: Math.cos(c.heading) };
+  const r = rightOf(c.heading);
+  const spot = (z: number): Vec3 => ({ x: c.x + f.x * z + r.x * x(z), y: c.y + y(z), z: c.z + f.z * z + r.z * x(z) });
+  const N = Math.round(length * 8);
+  const fine = Array.from({ length: N + 1 }, (_, i) => spot((i / N) * length));
+  const far = [0];
+  for (let i = 1; i <= N; i++) far.push(far[i - 1] + Math.hypot(fine[i].x - fine[i - 1].x, fine[i].z - fine[i - 1].z));
+  const n = Math.round(far[N]);
+  const pts: Vec3[] = [];
+  for (let k = 0, i = 0; k <= n; k++) {
+    const want = (far[N] * k) / n;
+    while (i < N - 1 && far[i + 1] < want) i++;
+    const u = clamp((want - far[i]) / (far[i + 1] - far[i]), 0, 1);
+    pts.push({ x: lerp(fine[i].x, fine[i + 1].x, u), y: lerp(fine[i].y, fine[i + 1].y, u), z: lerp(fine[i].z, fine[i + 1].z, u) });
+  }
+  const samples = pts.map((p, i): Sample => {
+    const [a, b] = [pts[Math.max(0, i - 1)], pts[Math.min(n, i + 1)]];
+    const flat = Math.hypot(b.x - a.x, b.z - a.z);
+    return {
+      p, heading: i === 0 || i === n ? c.heading : Math.atan2(b.x - a.x, b.z - a.z), slope: (b.y - a.y) / flat, k: 0,
+      t: { x: 0, y: 0, z: 0 }, r: { x: 0, y: 0, z: 0 }, n: { x: 0, y: 0, z: 0 },
+      hw: 4.6, gap: false, railL: false, railR: false, strip: 0,
+      lean: smooth(clamp((Math.min(i, n - i) - LEVEL) / 12, 0, 1)),
+    };
+  });
+  for (let i = 1; i < n; i++) samples[i].k = -wrapAngle(samples[i + 1].heading - samples[i - 1].heading) / 2;
+  return { samples, gaps: [], pads: [], hazards: [], holes: [], covers: [] };
+}
+
+/** Fills the middle of a way with whatever makes it different from the others. */
+function dress(w: Way, style: WayStyle, rng: Rng): Way {
+  const S = w.samples;
+  const lo = 44;
+  const hi = S.length - 44;
+  const mid = (lo + hi) >> 1;
+  const wide = (hw: number, rail = false) => {
+    for (let i = lo - 8; i < hi + 8; i++) {
+      S[i].hw = hw;
+      S[i].railL = S[i].railR = rail;
+    }
+  };
+  const boost = (at: number, lat = 0) => w.pads.push({ kind: 'boost', i0: at, i1: at + 5, lat, halfWidth: 1.5, up: 0, forward: 0 });
+  const hazard = (kind: HazardKind, idx: number, lat: number, speed = 0) => w.hazards.push({ kind, idx, to: idx, lat, speed, phase: rng.range(0, Math.PI * 2) });
+  const cover = (kind: Cover['kind'], half: number, high: number) => {
+    wide(half);
+    for (let i = lo; i < hi; i++) S[i].lean = 0.35;
+    w.covers.push({ kind, i0: lo, i1: hi, half, high });
+  };
+  switch (style) {
+    case 'cave': {
+      cover('cave', 5, 9);
+      let side: number = rng.sign();
+      for (let i = lo + 18; i < hi - 12; i += 26, side = -side) hazard('pillar', i, side * rng.range(1.2, 2.4));
+      break;
+    }
+    case 'alley':
+      cover('alley', 4.2, 14);
+      boost(lo + 6, rng.range(-1.5, 1.5));
+      boost(mid + 10, rng.range(-1.5, 1.5));
+      break;
+    case 'thin':
+      // No room for mistakes, but quick.
+      wide(2.2);
+      for (let i = lo; i < hi - 10; i += 34) boost(i);
+      break;
+    case 'hop':
+      wide(4.6);
+      for (let i = mid - 9; i < mid + 9; i++) S[i].gap = true;
+      w.gaps.push({ i0: mid - 9, i1: mid + 9, kind: 'hop' });
+      boost(lo);
+      break;
+    case 'swing':
+      wide(3.8);
+      for (const at of [mid - 22, mid, mid + 22]) hazard('wrecker', at, 0, rng.range(1.7, 2.3));
+      break;
+    case 'stomp':
+      wide(5.2);
+      for (const at of [mid - 24, mid + 2]) for (const lat of [-2.7, 2.7]) hazard('stomper', at, lat, rng.range(2.4, 3.2));
+      break;
+    case 'wide':
+      wide(5.4, true);
+      break;
+    case 'pinball': {
+      wide(6.6, true);
+      let lat = 0;
+      for (let i = lo + 6; i < hi - 6; i += 9) {
+        lat = wrapLat(lat + rng.range(3.4, 7));
+        hazard('bumper', i, lat);
+      }
+      break;
+    }
+    case 'jelly':
+      wide(6.4);
+      w.pads.push({ kind: 'jelly', i0: mid - 28, i1: mid + 12, lat: 0, halfWidth: 9, up: 12, forward: 0 });
+      break;
+    case 'holes': {
+      wide(6.2);
+      let side: number = rng.sign();
+      for (let i = lo + 8; i < hi - 14; i += 30, side = -side) w.holes.push({ i0: i, i1: i + 6, l0: side > 0 ? 0.6 : -5, l1: side > 0 ? 5 : -0.6, ride: -1 });
+      break;
+    }
+  }
+  return w;
+}
+/** Keeps bumpers spread over the width of a road. */
+const wrapLat = (lat: number) => (lat > 5 ? lat - 10 : lat);
 
 /** First sample from `from` on where someone who kept going straight would be off the road. */
 function straightOff(S: Sample[], from: number): number {
@@ -717,6 +902,101 @@ function addPiece(b: Builder, kind: PieceKind, rng: Rng) {
       b.emit(20, { hw: 6.6 });
       break;
     }
+    case 'fork':
+    case 'threeways':
+    case 'crossover': {
+      b.emit(26, { hw: 5.6 });
+      const three = kind === 'threeways';
+      const R = three ? 55 : 48;
+      // Swings out over the first stretch and back over the last.
+      const out = (z: number) => smooth(clamp(z / R, 0, 1)) * smooth(clamp((length - z) / R, 0, 1));
+      const hill = (z: number) => smooth(clamp((z - LEVEL) / 46, 0, 1)) * smooth(clamp((length - LEVEL - z) / 46, 0, 1));
+      const length = kind === 'crossover' ? 206 : rng.range(190, 215);
+      const styles = rng.shuffle<WayStyle>(['cave', 'alley', 'thin', 'hop', 'swing', 'stomp', 'wide', 'pinball', 'jelly', 'holes']);
+      // At least one way is closed in, for a change of scene.
+      if (!styles.slice(0, 2).some((s) => s === 'cave' || s === 'alley')) styles.unshift(rng.pick(['cave', 'alley'] as const));
+      const W = three ? rng.range(23, 26) : rng.range(16, 20);
+      const H = rng.range(4, 9);
+      const side = rng.sign();
+      const wave = rng.range(2, 4);
+      const ways: { style: WayStyle; x: (z: number) => number; y: (z: number) => number }[] = [];
+      if (kind === 'crossover') {
+        // The two swap sides halfway, one over the other. The upper one is an open road.
+        const swap = (z: number) => 1 - 2 * smooth(clamp((z - 60) / (length - 120), 0, 1));
+        const open = rng.pick(['thin', 'swing', 'wide', 'holes', 'alley'] as const);
+        const under = rng.pick(['cave', 'cave', 'pinball'] as const);
+        ways.push({ style: open, x: (z) => side * 17 * out(z) * swap(z), y: (z) => 7 * hill(z) });
+        ways.push({ style: under, x: (z) => -side * 17 * out(z) * swap(z), y: (z) => -7 * hill(z) });
+      } else {
+        for (const c of three ? [-1, 0, 1] : [-1, 1]) {
+          const up = c * side * H;
+          ways.push({ style: styles[ways.length], x: (z) => (c * W + wave * Math.sin((z / length) * Math.PI * 4)) * out(z), y: (z) => (three && !c ? 0 : up) * hill(z) });
+        }
+      }
+      b.fork(length, ways, rng);
+      for (const w of b.forks[b.forks.length - 1].ways) for (const up of [0, 6.5]) reserve(w.samples.filter((_, i) => i % 4 === 0).map((o) => ({ ...o.p, y: o.p.y + up })));
+      b.emit(34, { hw: 5.2 });
+      break;
+    }
+    case 'cave': {
+      // Down into the dark, winding between pillars.
+      b.emit(22, { hw: 5 });
+      const at = b.samples.length;
+      let dir: number = turnDir(0.8);
+      const n = rng.int(3, 4);
+      const L = 46;
+      for (let j = 0; j < n; j++) {
+        const a = rng.range(0.7, 1.15) * dir;
+        const from = b.samples.length;
+        b.emit(L, { k: bend(a, L), slope: rise(-rng.range(2, 6), L), hw: 5.2, lean: 0.35 });
+        hazard('pillar', from + 6, rng.sign() * rng.range(1.4, 2.6));
+        hazard('pillar', from + 29, rng.range(-1, 1));
+        dir = -dir;
+      }
+      b.cover('cave', at, 9);
+      reserve(S.slice(at).filter((_, i) => i % 4 === 0).map((o) => ({ ...o.p, y: o.p.y + 6.5 })));
+      b.emit(24, { hw: 5 });
+      break;
+    }
+    case 'alley': {
+      // Between the houses: right angles with a wall on either side.
+      b.emit(22, { hw: 4.6 });
+      const at = b.samples.length;
+      const n = rng.int(3, 5);
+      let turned = 0;
+      b.emit(14, { hw: 4.6, lean: 0.35 });
+      for (let j = 0; j < n; j++) {
+        const dir = Math.abs(turned) > 0 ? -Math.sign(turned) : turnDir(1.5);
+        turned += dir;
+        const L = tight(Math.PI / 2, rng.range(9, 11));
+        b.emit(L, { k: bend((dir * Math.PI) / 2, L), hw: 4.6, lean: 0.35 });
+        const M = Math.round(rng.range(18, 34));
+        b.emit(M, { hw: 4.6, lean: 0.35, slope: rise(rng.range(-3, 3), M) });
+        if (M > 26) boost(b.samples.length - start - M + 4, rng.range(-1.5, 1.5));
+      }
+      b.cover('alley', at, 14);
+      b.emit(24, { hw: 4.6 });
+      break;
+    }
+    case 'overpass': {
+      // Under a row of low bridges, then round, up and over the road just taken.
+      const dir = rng.sign();
+      const r = rng.range(24, 28);
+      const h = rng.range(12, 14);
+      b.emit(116, { hw: 5.6 });
+      let side: number = rng.sign();
+      for (const at of [26, 52, 78]) {
+        if (Math.abs(116 - r - at) < 12) continue;
+        b.covers.push({ kind: 'bridge', i0: start + at, i1: start + at + 5, half: 5.6, high: 7 });
+        hazard('pillar', start + at + 2, side * rng.range(0, 2.6));
+        side = -side;
+      }
+      const L = Math.round(Math.PI * 1.5 * r / 0.96);
+      const ease = (u: number) => smooth(Math.min(1, u * 25, (1 - u) * 25));
+      b.emit(L, { k: (u) => (dir * Math.PI * 1.5 * ease(u)) / (L * 0.96), slope: rise(h, L), hw: 4.8, rail: dir > 0 ? 'L' : 'R' });
+      b.emit(r + 26, { hw: 4.8 });
+      break;
+    }
     case 'stompers':
       b.emit(98, { hw: 5.4 });
       for (let k = 0; k < 6; k++) hazard('stomper', start + 20 + Math.floor(k / 2) * 27, k % 2 ? 2.7 : -2.7, rng.range(2.4, 3.2));
@@ -799,7 +1079,7 @@ function blocked(b: Builder, from: number, fromReserved: number): boolean {
   return false;
 }
 
-/** Turns the planned shortcut roads into samples after the main road. */
+/** Turns the planned shortcut roads and the other ways of each fork into samples after the main road. */
 function addStrips(b: Builder, grid: Map<string, number[]>): Strip[] {
   const S = b.samples;
   const strips: Strip[] = [{ i0: 0, i1: S.length, s0: 0, s1: S.length }];
@@ -816,7 +1096,7 @@ function addStrips(b: Builder, grid: Map<string, number[]>): Strip[] {
         p: { x: d.a.x + dx * u, y: d.a.y + slope * i, z: d.a.z + dz * u },
         heading: Math.atan2(dx, dz), slope, k: 0,
         t: { x: 0, y: 0, z: 0 }, r: { x: 0, y: 0, z: 0 }, n: { x: 0, y: 0, z: 0 },
-        hw: d.hw, gap: i < 0 || i > n || (i > d.hole[0] && i < d.hole[1]), railL: false, railR: false, strip: strips.length,
+        hw: d.hw, gap: i < 0 || i > n || (i > d.hole[0] && i < d.hole[1]), railL: false, railR: false, strip: strips.length, lean: 1,
       });
     }
     const guard = i0 + 1 + d.guard;
@@ -824,6 +1104,21 @@ function addStrips(b: Builder, grid: Map<string, number[]>): Strip[] {
     b.pads.push({ kind: 'boost', i0: i0 + d.boost, i1: i0 + d.boost + 5, lat: 0, halfWidth: 1.3, up: 0, forward: 0 });
     strips.push({ i0, i1: S.length, s0: d.s0, s1: d.s1 });
     addToGrid(grid, S, i0);
+  }
+  for (const f of b.forks) {
+    const { i0: s0, i1: s1 } = f;
+    for (const w of f.ways) {
+      // A sample of open air that belongs to no road keeps neighbours apart.
+      S.push({ ...w.samples[0], gap: true, strip: strips.length });
+      const i0 = S.length;
+      S.push(...w.samples.map((o) => ({ ...o, strip: strips.length })));
+      const i1 = S.length;
+      S.push({ ...w.samples[w.samples.length - 1], gap: true, strip: strips.length });
+      for (const key of ['gaps', 'pads', 'holes', 'covers'] as const) (b[key] as Gap[]).push(...(w[key] as Gap[]).map((o) => ({ ...o, i0: o.i0 + i0, i1: o.i1 + i0 })));
+      b.hazards.push(...w.hazards.map((h) => ({ ...h, idx: h.idx + i0, to: h.to + i0 })));
+      strips.push({ i0, i1, s0, s1 });
+      addToGrid(grid, S, i0 - 1);
+    }
   }
   return strips;
 }
@@ -873,10 +1168,13 @@ function planPieces(rng: Rng): PieceKind[] {
   const wild = rng.shuffle<PieceKind>(['loops', 'megaloop', 'mystery', 'pinball', 'wreckers', 'sweepers', 'boulders', 'jelly', 'geysers', 'stompers', 'cheese', 'slalom']);
   // Every course has places where flat out is the wrong speed.
   const slow = rng.shuffle<PieceKind>(['hairpins', 'corners', 'chicane', 'corkscrew', 'trapdoors']);
+  // More than one way to go, twice, and somewhere to drive through or under in between.
+  const forks = rng.shuffle<PieceKind>(['fork', 'threeways', 'crossover']);
+  const covered = rng.shuffle<PieceKind>(['cave', 'alley', 'overpass']);
   const plain = rng.shuffle<PieceKind>(['hop', 'ramp', 'stairs', 'curve', 'curve', 'sbend', 'narrow', 'hills', 'dive']);
-  const out = [wild[0], ups[0], cuts[0], slow[0], downs[0], wild[1], ups[1], slow[1], cuts[1], wild[2], downs[1], slow[2], cuts[2]];
+  const out = [wild[0], ups[0], forks[0], slow[0], downs[0], cuts[0], covered[0], ups[1], slow[1], cuts[1], downs[1], forks[1]];
   // Sometimes one last surprise before the line.
-  if (rng.chance(0.5)) out.push(plain[0]);
+  if (rng.chance(0.5)) out.push(rng.pick([plain[0], wild[1], covered[1]]));
   return out;
 }
 
@@ -890,7 +1188,7 @@ function addWarps(b: Builder, seed: number) {
     for (let j = i; j < i + n; j++) if (S[j].gap || Math.abs(S[j].k) > 0.012 || Math.abs(S[j].slope) > 0.3) return false;
     return true;
   };
-  const quiet = (i: number, j: number) => !b.holes.some((h) => h.i0 < j && h.i1 > i) && !b.walls.some((w) => w.i < j && w.i > i - 8) && !b.hazards.some((h) => h.to < j && h.idx > i) && !b.pads.some((p) => p.kind !== 'boost' && p.i0 < j && p.i1 > i);
+  const quiet = (i: number, j: number) => !b.forks.some((f) => f.i0 - 6 < j && f.i1 + 6 > i) && !b.covers.some((c) => c.i0 - 4 < j && c.i1 + 4 > i) && !b.holes.some((h) => h.i0 < j && h.i1 > i) && !b.walls.some((w) => w.i < j && w.i > i - 8) && !b.hazards.some((h) => h.to < j && h.idx > i) && !b.pads.some((p) => p.kind !== 'boost' && p.i0 < j && p.i1 > i);
   const path = (from: number, lat: number, to: number, kind: 'tube' | 'cannon', up = 0): Vec3[] => {
     const p = pointAt(S[from], lat);
     p.y += up;
@@ -959,7 +1257,7 @@ function addWarps(b: Builder, seed: number) {
   let made = 0;
   for (const i of spots) {
     if (made >= 3) break;
-    if (used.some((u) => Math.abs(u - i) < 110) || !clear(i - 46, 52) || !quiet(i - 50, i + 6)) continue;
+    if (used.some((u) => Math.abs(u - i) < 80) || !clear(i - 46, 52) || !quiet(i - 50, i + 6)) continue;
     if (b.shortcuts.some((c) => i > c.from - 6 && i < c.off + 12)) continue;
     const up = made % 2 ? -4.2 : 2.8;
     const lat = rng.sign() * (S[i].hw + 4.2);
@@ -979,6 +1277,7 @@ function checkpoints(b: Builder): number[] {
   const out: number[] = [];
   for (let i = 170; i < S.length - 120; i++) {
     if (S[i].strip || i - (out[out.length - 1] ?? 0) < 170 || Math.abs(S[i].k) > 0.01 || Math.abs(S[i].slope) > 0.25) continue;
+    if (b.forks.some((f) => i > f.i0 - 4 && i < f.i1 + 4) || b.covers.some((c) => i > c.i0 - 4 && i < c.i1 + 4)) continue;
     if (b.gaps.some((g) => i > g.i0 - 36 && i < g.i1 + 8) || b.hazards.some((h) => i > h.to - 8 && i < h.idx + 8) || b.holes.some((h) => i > h.i0 - 12 && i < h.i1 + 6) || b.walls.some((w) => i > w.i - 14 && i < w.i + 4)) continue;
     out.push(i);
   }
@@ -1027,6 +1326,9 @@ function finishTrack(seed: number, b: Builder, grid: Map<string, number[]>): Tra
   addWarps(b, seed);
   const marks = checkpoints(b);
   const strips = addStrips(b, grid);
+  // Strips [1, 1 + b.strips.length) are the shortcuts.
+  let next = 1 + b.strips.length;
+  const forks: Fork[] = b.forks.map((f) => ({ i0: f.i0, i1: f.i1, ways: f.ways.map(() => next++) }));
   const s = b.samples;
   // Ease width changes so the road tapers instead of stepping.
   for (let i = 1; i < s.length; i++) if (!s[i].gap && !s[i - 1].gap) s[i].hw = Math.min(s[i].hw, s[i - 1].hw + 0.25);
@@ -1040,7 +1342,7 @@ function finishTrack(seed: number, b: Builder, grid: Map<string, number[]>): Tra
     const inv = 1 / Math.hypot(1, a.slope);
     a.t = { x: fx * inv, y: a.slope * inv, z: fz * inv };
     // Lean into bends.
-    const bank = clamp(a.k * 7, -0.36, 0.36);
+    const bank = clamp(a.k * 7, -0.36, 0.36) * a.lean;
     const flat = { x: -fz, y: 0, z: fx };
     const up = {
       x: flat.y * a.t.z - flat.z * a.t.y,
@@ -1056,7 +1358,7 @@ function finishTrack(seed: number, b: Builder, grid: Map<string, number[]>): Tra
   }
   return {
     seed, samples: s, gaps: b.gaps, pads: b.pads, pieces: b.pieces, mainLen, strips, shortcuts: b.shortcuts,
-    rides: b.rides, gates: b.gates, hazards: b.hazards, holes: b.holes, walls: b.walls, checkpoints: marks,
+    rides: b.rides, gates: b.gates, hazards: b.hazards, holes: b.holes, walls: b.walls, covers: b.covers, forks, checkpoints: marks,
     startIdx: 14, finishIdx: mainLen - 44, minY, maxY, grid,
   };
 }
@@ -1096,21 +1398,49 @@ export function projectAt(track: Track, i: number, p: Vec3): Projection {
   };
 }
 
-/** Nearest road position to `p`, looking only near the last known index on the same strip. */
+/** Race progress at a sample, whichever strip it is on. */
+export function progressAt(track: Track, idx: number): number {
+  const st = track.strips[track.samples[idx].strip];
+  return st.i0 ? st.s0 + ((idx - st.i0) * (st.s1 - st.s0)) / (st.i1 - st.i0) : idx;
+}
+
+/** At either end of a fork, the matching sample of every other way, `off` metres in from that end. */
+export function sisters(track: Track, near: number): { fork: Fork; off: number; back: boolean; at: number[] } | null {
+  const k = track.samples[near].strip;
+  for (const fork of track.forks) {
+    if (k ? !fork.ways.includes(k) : near < fork.i0 - 12 || near > fork.i1 + 8) continue;
+    const [i0, i1] = k ? [track.strips[k].i0, track.strips[k].i1 - 1] : [fork.i0, fork.i1];
+    const back = near - i0 > i1 - near;
+    const off = back ? i1 - near : near - i0;
+    if (off >= LEVEL) return null;
+    const rest = fork.ways.filter((w) => w !== k).map((w) => (back ? track.strips[w].i1 - 1 - off : track.strips[w].i0 + off));
+    return { fork, off, back, at: k ? [back ? fork.i1 - off : fork.i0 + off, ...rest] : rest };
+  }
+  return null;
+}
+
+/** Nearest road position to `p`, looking only near the last known index on the same strip, or on any way of a fork close to its ends. */
 export function project(track: Track, near: number, p: Vec3): Projection {
   const S = track.samples;
-  const strip = track.strips[S[near].strip];
   let best = near;
   let bestD = Infinity;
-  const lo = Math.max(strip.i0, near - 8);
-  const hi = Math.min(strip.i1 - 1, near + 12);
-  for (let i = lo; i <= hi; i++) {
-    const q = S[i].p;
-    const d = (q.x - p.x) ** 2 + (q.z - p.z) ** 2;
-    if (d < bestD) {
-      bestD = d;
-      best = i;
+  const search = (at: number, k: number) => {
+    const strip = track.strips[k];
+    const hi = Math.min(strip.i1 - 1, at + 12);
+    for (let i = Math.max(strip.i0, at - 8); i <= hi; i++) {
+      const q = S[i].p;
+      const d = (q.x - p.x) ** 2 + (q.z - p.z) ** 2;
+      if (d < bestD - 1e-9) {
+        bestD = d;
+        best = i;
+      }
     }
+  };
+  const other = track.forks.length ? sisters(track, near) : null;
+  search(near, S[near].strip);
+  if (other) {
+    const ways = S[near].strip ? [0, ...other.fork.ways.filter((w) => w !== S[near].strip)] : other.fork.ways;
+    other.at.forEach((at, i) => search(at, ways[i]));
   }
   return projectAt(track, best, p);
 }
@@ -1135,4 +1465,8 @@ export function roadBelow(track: Track, p: Vec3, maxDrop = Infinity): Projection
   return best;
 }
 
-export const nextGap = (track: Track, idx: number): Gap | undefined => track.gaps.find((g) => g.i1 > idx);
+/** The next gap on this same road. */
+export const nextGap = (track: Track, idx: number): Gap | undefined => {
+  const strip = track.strips[track.samples[idx].strip];
+  return track.gaps.find((g) => g.i1 > idx && g.i0 >= strip.i0 && g.i1 <= strip.i1);
+};

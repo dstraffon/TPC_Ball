@@ -47,7 +47,7 @@ const HATCH = 2.6;
 /** Hidden entrances have a hatch that keeps opening and shutting. */
 export const hatchOpen = (g: Gate, time: number) => g.up === undefined || (((time + g.i0 * 0.37) % HATCH) + HATCH) % HATCH < HATCH * 0.55;
 
-export type HazardKind = 'bumper' | 'wrecker' | 'sweeper' | 'boulder' | 'geyser' | 'stomper';
+export type HazardKind = 'bumper' | 'wrecker' | 'sweeper' | 'boulder' | 'geyser' | 'stomper' | 'pillar';
 export interface Hazard {
   kind: HazardKind;
   /** Sample it stands on, and for boulders the one it rolls to. */
@@ -78,6 +78,7 @@ export function bodyOf(S: Sample[], h: Hazard, time: number): Body {
   const s = S[h.idx];
   switch (h.kind) {
     case 'bumper': return { a: spot(s, h.lat, 0), b: spot(s, h.lat, 1.6), r: 1.25 };
+    case 'pillar': return { a: spot(s, h.lat, 0), b: spot(s, h.lat, 8), r: 1.1 };
     case 'wrecker': {
       const swing = 0.75 * Math.sin(h.phase + time * h.speed);
       const p = v3(s.p.x + s.r.x * Math.sin(swing) * WRECKER_LENGTH, s.p.y + 2.3 + WRECKER_LENGTH * (1 - Math.cos(swing)), s.p.z + s.r.z * Math.sin(swing) * WRECKER_LENGTH);

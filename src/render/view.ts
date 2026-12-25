@@ -4,6 +4,7 @@ import { GOO_RADIUS, PULL_RADIUS, PULSE_RADIUS, Race, RaceEvent, TICK } from '..
 import { GLOVE_REACH, isBattle } from '../sim/battle';
 import { Mini, isMini } from '../sim/mini';
 import { Vec3, clamp, lerp, wrapAngle } from '../sim/vec';
+import { project } from '../sim/track';
 import { ArenaStage, Punch } from './arena';
 import { BallMesh } from './ballMesh';
 import { Course } from './course';
@@ -640,6 +641,20 @@ export class View {
     this.snap = false;
   }
 
+  /** Keeps the camera between the walls and under the roof when the ball is. */
+  private squeeze(race: Race, b: Race['balls'][number]) {
+    const { track } = race;
+    const pr = project(track, race.ahead(b.idx, -9), this.camPos);
+    const c = track.covers.find((o) => o.kind !== 'bridge' && [b.idx, pr.idx].some((i) => i >= o.i0 && i < o.i1));
+    if (!c || Math.abs(b.lat) > c.half) return;
+    const lim = c.half - 0.7;
+    const lat = clamp(pr.lat, -lim, lim) - pr.lat;
+    const up = c.kind === 'cave' ? Math.min(0, c.high * 0.62 - pr.d) : 0;
+    this.camPos.x += pr.r.x * lat + pr.n.x * up;
+    this.camPos.y += pr.r.y * lat + pr.n.y * up;
+    this.camPos.z += pr.r.z * lat + pr.n.z * up;
+  }
+
   private moveCamera(race: Race, alpha: number, dt: number, focus: number, orbit: boolean, up: THREE.Vector3) {
     if (isMini(race)) return this.overlook(race, dt);
     const b = race.balls[focus];
@@ -697,6 +712,7 @@ export class View {
       this.camLook.lerp(look, Math.min(1, dt * 14 * keen));
     } else this.camLook.lerp(p, Math.min(1, dt * 5));
     this.snap = false;
+    if (b.ride < 0 && b.state !== 'falling' && !orbit) this.squeeze(race, b);
 
     this.camera.position.copy(this.camPos);
     this.camera.up.lerp(tilt ?? Y, Math.min(1, dt * 9)).normalize();

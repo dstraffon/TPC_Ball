@@ -109,7 +109,7 @@ class Builder {
 
   anchor(p: Vec3, heading: number, hw: number): number {
     const [s, c] = [Math.sin(heading), Math.cos(heading)];
-    this.samples.push({ p, heading, slope: 0, k: 0, t: v3(s, 0, c), r: v3(-c, 0, s), n: v3(0, 1, 0), hw, gap: false, railL: false, railR: false, strip: 0 });
+    this.samples.push({ p, heading, slope: 0, k: 0, t: v3(s, 0, c), r: v3(-c, 0, s), n: v3(0, 1, 0), hw, gap: false, railL: false, railR: false, strip: 0, lean: 1 });
     return this.samples.length - 1;
   }
 
@@ -199,7 +199,7 @@ export const ARENAS = PLANS.map((p) => p.name);
 const trackOf = (seed: number, b: Builder): Track => {
   const n = b.samples.length;
   return {
-    seed, samples: b.samples, mainLen: n, strips: [{ i0: 0, i1: n, s0: 0, s1: n }], shortcuts: [], rides: [], gates: [], hazards: b.hazards, holes: [], walls: [],
+    seed, samples: b.samples, mainLen: n, strips: [{ i0: 0, i1: n, s0: 0, s1: n }], shortcuts: [], rides: [], gates: [], hazards: b.hazards, holes: [], walls: [], covers: [], forks: [],
     gaps: [], pads: [], pieces: [], checkpoints: [], startIdx: 0, finishIdx: n - 1, minY: 0, maxY: 0, grid: new Map(),
   };
 };

@@ -30,10 +30,12 @@ npm run build    # one self-contained file: dist/index.html
 
 - Every race is on a new random course that goes up a mountain and down it twice, usually well over 100 m from bottom to top. You ride straight up walls, wind up stacks of loops, bounce on giant trampolines and get fired out of cannons, then plunge down cliffs, skydive, slide or jump off a ski ramp.
 - In between, the course is out to get you: geysers, stompers, pinball bumpers, wrecking balls, spinning bars, jelly and beach balls rolling the wrong way.
-- Flat out is not always the way. Every course has three slow stretches out of hairpins, street corners, quick flicks, a corkscrew tower and trapdoors, with red arrow boards outside the sharp bends. Some also have a road full of holes or walls to weave through.
+- Flat out is not always the way. Every course has at least two slow stretches out of hairpins, street corners, quick flicks, a corkscrew tower and trapdoors, with red arrow boards outside the sharp bends. Some also have a road full of holes or walls to weave through.
 - A hole with a green rim is the way on: drop through it to the road below. A hole with a red rim is not.
 - Steer on walls, loops and skydives too. Blue hoops give a boost.
 - Mystery pipes block the whole road. One saves you a few seconds, one barely gets you past, and one goes back. They keep swapping.
+- The road forks twice on every course, into two or three ways that part at a striped post with a yellow arrow sign and meet again later. Each way is its own challenge, such as a cave, an alley between buildings, a thin ledge, a jump or wrecking balls. Sometimes two ways cross, one over the other.
+- Caves, alleys and rows of low bridges also turn up on the main road. Their walls stop you from falling off, but scraping along them costs speed. Steer round the striped posts.
 - Shortcuts are hidden and nothing points to them. Up to three pipes and cannons hang beside the road: a small gold star on the edge marks where to jump out to one, or roll off and drop to one below. A red hatch keeps shutting them, so time it. Each saves a second or two. There is also a thin bridge above a detour (a tiny purple pad throws you up), a thin road below a bend, and a spiral with a gap in its rail or another tiny pad. Thin roads have a hole to jump and a wrecking ball on guard. Fall off one and you restart from where you left the main road.
 - Green hoops are checkpoints. Once past one, a fall never puts you back before it, apart from a few metres of run-up. Only the wrong mystery pipe can. Fall three times without reaching the next one and you are carried on to it.
 - From the second race on, each race has a twist, such as giant balls, slippery roads or turbo speed.
@@ -123,6 +125,7 @@ VITE_PEER_HOST=localhost:9000 npm run dev
 | `src/net/sync.ts` | Prediction and correction, which hide lag |
 | `src/net/protocol.ts` | Messages between host and guests. Raise `VERSION` when they or the race rules change |
 | `src/net/room.ts` | Lobby codes and connections |
+| `src/render/covers.ts` | Caves, alleys and low bridges, drawn from the list of covers on the track |
 | `src/render/theme.ts` | Environments: names, colours, light, and the order they come up in |
 | `src/render/scenery` | What each environment is built from, one file each. `kit.ts` has the shared tools |
 | `src/render` | three.js view, camera, effects. `podium.ts` is the champions screen |

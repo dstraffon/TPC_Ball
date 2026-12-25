@@ -1,6 +1,6 @@
 import { Rng } from './rng';
 import { Hazard, HazardKind, RIDE_ROOM, RIDE_STEP, Ride, bodyOf, hatchOpen, nearestOn } from './toys';
-import { GRAVITY, Projection, Track, WALL_HEIGHT, holeAt, project, roadBelow } from './track';
+import { GRAVITY, LEVEL, Projection, Track, WALL_HEIGHT, holeAt, progressAt, project, roadBelow } from './track';
 import { Twist, twisted } from './twist';
 import { ActiveId, Loadout, Stats, UPGRADES, levelCooldown, levelPower, statsFor } from './upgrades';
 import type { WeaponId } from './weapons';
@@ -154,7 +154,7 @@ const RUN_UP = 32;
 /** Mystery pipes swap destinations this often, in seconds. */
 const SHUFFLE = 1.5;
 /** How hard each thing in the way knocks a ball back. */
-const KNOCK: Record<HazardKind, number> = { bumper: 17, wrecker: 26, sweeper: 12, boulder: 14, geyser: 0, stomper: 14 };
+const KNOCK: Record<HazardKind, number> = { bumper: 17, wrecker: 26, sweeper: 12, boulder: 14, geyser: 0, stomper: 14, pillar: 6 };
 /** How fast a geyser throws a ball up. */
 const GUSH = 27;
 /** Fall this often without reaching a checkpoint and you are carried on to it. */
@@ -527,7 +527,7 @@ export class Race {
     const touching = pr.over && pr.d < R + snap && pr.d > -0.9 && vn < 3 && !(pr.d < 0 && vn > 0.5);
     // Dropping onto a deck below may skip ahead a bit, but not half the course, and it never undoes a checkpoint.
     const marks = this.marksAt(pr.s);
-    if (touching && !was && b.state === 'racing' && b.shieldT <= 0 && (pr.s > b.safeIdx + LUCK || (marks < b.marks && pr.s < this.track.checkpoints[b.marks - 1] - 70))) return this.fall(b);
+    if (touching && !was && b.state === 'racing' && b.shieldT <= 0 && (pr.s > progressAt(this.track, b.safeIdx) + LUCK || (marks < b.marks && pr.s < this.track.checkpoints[b.marks - 1] - 70))) return this.fall(b);
     b.grounded = touching;
     if (touching) {
       if (marks > b.marks && b.state === 'racing' && this.track.samples[pr.idx].strip === 0) {
@@ -545,7 +545,7 @@ export class Race {
 
       const smp = this.track.samples[pr.idx];
       // Falling off a shortcut puts you back where you left the main road.
-      if (smp.strip === 0 && Math.abs(pr.lat) < pr.hw - 0.4) b.safeIdx = pr.idx;
+      if ((smp.strip === 0 || this.track.forks.some((f) => f.ways.includes(smp.strip))) && Math.abs(pr.lat) < pr.hw - 0.4) b.safeIdx = pr.idx;
 
       for (const pad of this.track.pads) {
         if (pr.idx < pad.i0 || pr.idx >= pad.i1 || Math.abs(pr.lat - pad.lat) > pad.halfWidth + 0.4) continue;
@@ -590,6 +590,8 @@ export class Race {
         if (vr * out > 0) addScaled(b.v, pr.r, -vr * 1.3);
       }
     }
+
+    this.closeIn(b, pr);
 
     if (b.state === 'racing' && pr.s >= this.track.finishIdx) {
       b.state = 'finished';
@@ -641,6 +643,31 @@ export class Race {
     // A hard slam knocks the wind out of it.
     if (into > 18) b.v = v3(b.v.x * 0.5, b.v.y, b.v.z * 0.5);
     if (into > 8) this.events.push({ type: 'bonk', ball: b.id, kind: 'bumper', p: { ...b.p } });
+  }
+
+  /** Keeps a ball between the walls and under the roof of a closed-in stretch. */
+  private closeIn(b: Ball, pr: Projection) {
+    const c = this.track.covers.find((o) => pr.idx >= o.i0 && pr.idx < o.i1);
+    if (!c || pr.d < -0.5 || pr.d > c.high + 1 || Math.abs(pr.lat) > c.half + 1.5) return;
+    const R = b.stats.radius;
+    const lim = c.half - R * 0.9;
+    if (c.kind !== 'bridge' && Math.abs(pr.lat) > lim) {
+      const out = Math.sign(pr.lat);
+      addScaled(b.p, pr.r, out * lim - pr.lat);
+      const into = dot(b.v, pr.r) * out;
+      if (into > 0) {
+        // Scraping along a wall is slower than steering clear of it.
+        const keep = 1 - Math.min(0.4, into * 0.018);
+        b.v = v3(b.v.x * keep, b.v.y, b.v.z * keep);
+        addScaled(b.v, pr.r, -out * into * 1.4);
+        if (into > 9) this.events.push({ type: 'bonk', ball: b.id, kind: 'pillar', p: { ...b.p } });
+      }
+    }
+    if (c.kind !== 'alley' && pr.d > c.high - R) {
+      addScaled(b.p, pr.n, c.high - R - pr.d);
+      const up = dot(b.v, pr.n);
+      if (up > 0) addScaled(b.v, pr.n, -up * 1.2);
+    }
   }
 
   private board(b: Ball, ride: number, skip = 0, mystery = false) {
@@ -765,9 +792,16 @@ export class Race {
     }
   }
 
-  /** The sample `by` metres along from `idx`, continuing on the main road where a shortcut's road ends. */
-  ahead(idx: number, by: number): number {
+  /**
+   * The sample `by` metres along from `idx`, continuing on the main road where a
+   * strip ends. At a fork it follows `way`, a strip or 0 for the main road, if given.
+   */
+  ahead(idx: number, by: number, way = -1): number {
     const { strips, samples, mainLen } = this.track;
+    const on = samples[idx].strip;
+    const fork = way >= 0 && way !== on ? this.track.forks.find((f) => (!on || f.ways.includes(on)) && (!way || f.ways.includes(way))) : undefined;
+    const off = fork ? idx - (on ? strips[on].i0 : fork.i0) : LEVEL;
+    if (off < LEVEL && off + by > 0) return this.ahead((way ? strips[way].i0 : fork!.i0) + Math.max(0, off), by + Math.min(0, off));
     const st = strips[samples[idx].strip];
     let i = idx + by;
     if (st.i0 > 0 && i >= st.i1 - 1) i = Math.round(st.s1) + i - st.i1 + 1;
@@ -778,6 +812,7 @@ export class Race {
 
   /** Where a ball dropped at `idx` should go: on road, with room to run up to any gap. */
   private respawnIdx(idx: number): number {
+    const strip = this.track.strips[this.track.samples[idx].strip];
     let i = idx;
     for (let guard = 0; guard < 12; guard++) {
       const g = this.track.gaps.find((q) => i > q.i0 - RUN_UP && i < q.i1 + 1);
@@ -787,13 +822,13 @@ export class Race {
     // Not into a hole, nor nose to a wall.
     for (const h of this.track.holes) if (h.ride < 0 && i > h.i0 - 8 && i < h.i1 + 1) i = h.i0 - 8;
     for (const w of this.track.walls) if (i > w.i - 10 && i <= w.i) i = w.i - 10;
-    return Math.max(this.track.startIdx, i);
+    return clamp(i, strip.i0 || this.track.startIdx, strip.i1 - 1);
   }
 
   private place(b: Ball, idx: number) {
     const s = this.track.samples[idx];
     b.idx = idx;
-    b.s = idx;
+    b.s = progressAt(this.track, idx);
     b.lat = 0;
     b.p = { ...s.p };
     addScaled(b.p, s.n, b.stats.radius + 1.5);
