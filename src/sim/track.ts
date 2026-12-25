@@ -6,6 +6,9 @@ import { Vec3, clamp, lerp, smooth, wrapAngle } from './vec';
  * sample carries its own surface frame, so hills, banking and spirals all go
  * through the same collision code. Samples inside a gap have no road but still
  * exist, which keeps "progress along the track" defined while a ball is in the air.
+ *
+ * Shortcuts can have a road of their own, called a strip. Strips sit in the same
+ * list after the main road, and a ball only changes strip by landing on one.
  */
 export interface Sample {
   p: Vec3;
@@ -22,6 +25,40 @@ export interface Sample {
   gap: boolean;
   railL: boolean;
   railR: boolean;
+  /** Which entry of `Track.strips` this belongs to. 0 is the main road. */
+  strip: number;
+}
+
+/** Samples [i0, i1) form one road. Its ends count as progress s0 and s1 on the main road. */
+export interface Strip {
+  i0: number;
+  i1: number;
+  s0: number;
+  s1: number;
+}
+
+/**
+ * bridge: a launch pad throws you onto a thin high road that skips a detour.
+ * leap: jump off the outside of a bend onto a thin road below.
+ * plunge: go straight on through the break in a spiral's rail and land at its foot.
+ * skylift: a launch pad throws you to the top of a spiral.
+ */
+export type ShortcutKind = 'bridge' | 'leap' | 'plunge' | 'skylift';
+export interface Shortcut {
+  kind: ShortcutKind;
+  /** Main road samples where you line up, leave the road, and are back on it. */
+  from: number;
+  off: number;
+  to: number;
+  /** Every shortcut is a straight line: hold this course from `a` to `b`. */
+  a: Vec3;
+  b: Vec3;
+  /** Metres along that line at which to jump, or -1 if a pad does it for you. */
+  jumpAt: number;
+  /** Slower than this and you fall short. */
+  minSpeed: number;
+  /** The flight at racing speed, for signs and for keeping the air clear. */
+  arc: Vec3[];
 }
 
 export type GapKind = 'hop' | 'ramp' | 'drop' | 'bounce';
@@ -31,23 +68,29 @@ export interface Gap {
   kind: GapKind;
 }
 export interface Pad {
-  kind: 'boost' | 'bounce';
+  kind: 'boost' | 'bounce' | 'launch';
   i0: number;
   i1: number;
   lat: number;
   halfWidth: number;
-  /** Bounce pads throw the ball along a fixed arc. */
+  /** Bounce pads throw the ball along a fixed arc. Launch pads keep the ball's own speed. */
   up: number;
   forward: number;
+  /** Launch pads only: the heading they nudge the ball towards. */
+  yaw?: number;
 }
 
 export type PieceKind =
-  | 'straight' | 'curve' | 'sbend' | 'climb' | 'descent' | 'hills'
-  | 'narrow' | 'hop' | 'ramp' | 'drop' | 'bounce' | 'spiral';
+  | 'straight' | 'curve' | 'sbend' | 'climb' | 'dive' | 'hills'
+  | 'narrow' | 'hop' | 'ramp' | 'drop' | 'stairs' | 'bounce' | ShortcutKind;
 
 export interface Track {
   seed: number;
   samples: Sample[];
+  /** How many samples belong to the main road; strips follow. */
+  mainLen: number;
+  strips: Strip[];
+  shortcuts: Shortcut[];
   gaps: Gap[];
   pads: Pad[];
   pieces: PieceKind[];
@@ -60,7 +103,7 @@ export interface Track {
 
 export interface Projection {
   idx: number;
-  /** Index plus fraction, used as race progress. */
+  /** Race progress, in main road samples plus a fraction, whichever strip this is on. */
   s: number;
   /** Offset to the right of the centreline. */
   lat: number;
@@ -76,9 +119,11 @@ export interface Projection {
 
 export const GRAVITY = 30;
 const CELL = 8;
-const TARGET_LENGTH = 1000;
 /** Vertical room needed where the road crosses itself. */
 const CLEARANCE = 8;
+/** Speed that flight paths are drawn for. */
+const CRUISE = 29;
+const WIDTH = 4;
 
 interface Cursor {
   x: number;
@@ -87,11 +132,30 @@ interface Cursor {
   heading: number;
 }
 
+interface Draft {
+  a: Vec3;
+  b: Vec3;
+  hw: number;
+  boosts: number[];
+  s0: number;
+  s1: number;
+}
+/** A point of a shortcut, which other pieces of the course must stay clear of. */
+interface Reserved {
+  p: Vec3;
+  /** Its own piece, which may come close. */
+  lo: number;
+  hi: number;
+}
+
 class Builder {
   samples: Sample[] = [];
   gaps: Gap[] = [];
   pads: Pad[] = [];
   pieces: PieceKind[] = [];
+  shortcuts: Shortcut[] = [];
+  strips: Draft[] = [];
+  reserved: Reserved[] = [];
   cur: Cursor = { x: 0, y: 0, z: 0, heading: 0 };
 
   emit(
@@ -118,10 +182,11 @@ class Builder {
         t: { x: 0, y: 0, z: 0 },
         r: { x: 0, y: 0, z: 0 },
         n: { x: 0, y: 0, z: 0 },
-        hw: o.hw ?? 4.6,
+        hw: o.hw ?? WIDTH,
         gap: !!o.gap,
         railL: o.rail === 'L' || o.rail === 'both',
         railR: o.rail === 'R' || o.rail === 'both',
+        strip: 0,
       });
       c.heading -= k;
       c.x += Math.sin(c.heading);
@@ -136,6 +201,17 @@ class Builder {
     this.emit(n, { gap: true, slope: () => dy / n });
     this.gaps.push({ i0, i1: this.samples.length, kind });
   }
+
+  mark() {
+    return {
+      cur: { ...this.cur },
+      lengths: [this.samples, this.gaps, this.pads, this.pieces, this.shortcuts, this.strips, this.reserved].map((l) => l.length),
+    };
+  }
+  undo(m: ReturnType<Builder['mark']>) {
+    this.cur = m.cur;
+    [this.samples, this.gaps, this.pads, this.pieces, this.shortcuts, this.strips, this.reserved].forEach((l, i) => (l.length = m.lengths[i]));
+  }
 }
 
 /** Curvature that eases in and out and turns through `angle` in total. */
@@ -147,8 +223,30 @@ const bend = (angle: number, length: number) => (u: number) => {
 /** Slope that starts and ends level and climbs `h` in total. */
 const rise = (h: number, length: number) => (u: number) => (h / length) * (Math.PI / 2) * Math.sin(Math.PI * u);
 
+const pointAt = (s: Sample, lat = 0): Vec3 => ({ x: s.p.x - Math.cos(s.heading) * lat, y: s.p.y, z: s.p.z + Math.sin(s.heading) * lat });
+
+/** Points every 3 m of a flight from `p` towards `yaw`, until it drops to height `endY`. */
+function flight(p: Vec3, yaw: number, up: number, endY: number): Vec3[] {
+  const out: Vec3[] = [];
+  for (let t = 0; t < 4; t += 3 / CRUISE) {
+    const y = p.y + 1 + up * t - (GRAVITY / 2) * t * t;
+    if (y < endY && up < GRAVITY * t) break;
+    out.push({ x: p.x + Math.sin(yaw) * CRUISE * t, y, z: p.z + Math.cos(yaw) * CRUISE * t });
+  }
+  return out;
+}
+
+/** First sample from `from` on where someone who kept going straight would be off the road. */
+function straightOff(S: Sample[], from: number): number {
+  const o = S[from];
+  let i = from;
+  while (i < S.length - 1 && Math.abs((S[i].p.x - o.p.x) * -Math.cos(o.heading) + (S[i].p.z - o.p.z) * Math.sin(o.heading)) < S[i].hw) i++;
+  return i;
+}
+
 function addPiece(b: Builder, kind: PieceKind, rng: Rng) {
   const start = b.samples.length;
+  const S = b.samples;
   // Turn back towards the main direction once the road has swung too far.
   const turnDir = (angle: number) => {
     const h = wrapAngle(b.cur.heading);
@@ -157,91 +255,241 @@ function addPiece(b: Builder, kind: PieceKind, rng: Rng) {
   };
   const boost = (at: number, lat: number) =>
     b.pads.push({ kind: 'boost', i0: start + at, i1: start + at + 5, lat, halfWidth: 1.5, up: 0, forward: 0 });
+  /** A small pad at one side of the road, ending at sample `end`. */
+  const launch = (end: number, up: number, target: Vec3, endY: number) => {
+    const lat = rng.sign() * 2.4;
+    const a = pointAt(S[end], lat);
+    const yaw = Math.atan2(target.x - a.x, target.z - a.z);
+    b.pads.push({ kind: 'launch', i0: end - 5, i1: end, lat, halfWidth: 1.2, up, forward: 0, yaw });
+    return { a, yaw, arc: flight(a, yaw, up, endY) };
+  };
+  const reserve = (points: Vec3[]) => points.forEach((p) => b.reserved.push({ p, lo: start, hi: b.samples.length + 30 }));
+  /** The long way round: out to one side and back onto the same line. */
+  const detour = (drop: number) => {
+    const dir = rng.sign();
+    const a = rng.range(1.3, 1.5);
+    const L = Math.round(a * rng.range(22, 25));
+    const leg = Math.round(rng.range(8, 18));
+    const total = 4 * L + 2 * leg;
+    const from = b.samples.length;
+    const slope = () => rise(-drop, total)((b.samples.length - from) / total);
+    b.emit(L, { k: bend(dir * a, L), slope, hw: 4.2 });
+    b.emit(leg, { slope });
+    b.emit(L * 2, { k: bend(-dir * a * 2, L * 2), slope, hw: 4.2 });
+    b.emit(leg, { slope });
+    b.emit(L, { k: bend(dir * a, L), slope, hw: 4.2 });
+    const end = b.samples.length;
+    b.emit(40, { hw: 4.8 });
+    return end;
+  };
+  /** A thin straight road over open air, from `d` metres along the line a-b. */
+  const strip = (a: Vec3, to: Vec3, d: number, y0: number, y1: number, hw: number, s0: number, s1: number) => {
+    const D = Math.hypot(to.x - a.x, to.z - a.z);
+    const u = d / D;
+    const p0 = { x: lerp(a.x, to.x, u), y: y0, z: lerp(a.z, to.z, u) };
+    const p1 = { ...to, y: y1 };
+    b.strips.push({ a: p0, b: p1, hw, boosts: [Math.round((D - d) * 0.62)], s0, s1 });
+    for (let k = 0; k <= 1; k += 3 / (D - d)) reserve([{ x: lerp(p0.x, p1.x, k), y: lerp(p0.y, p1.y, k), z: lerp(p0.z, p1.z, k) }]);
+  };
 
   switch (kind) {
     case 'straight':
       b.emit(26, {});
-      if (rng.chance(0.6)) boost(10, rng.range(-2.4, 2.4));
+      if (rng.chance(0.6)) boost(10, rng.range(-2, 2));
       break;
     case 'curve': {
-      const a = rng.range(0.7, 1.5);
-      const L = a * rng.range(26, 38);
+      const a = rng.range(0.9, 1.6);
+      const L = a * rng.range(23, 34);
       const dir = turnDir(a);
-      b.emit(L, { k: bend(dir * a, L), slope: rise(rng.range(-3, 3), L) });
+      b.emit(L, { k: bend(dir * a, L), slope: rise(rng.range(-5, 5), L) });
       break;
     }
     case 'sbend': {
-      const a = rng.range(0.6, 0.95);
-      const L = a * rng.range(27, 34);
+      const a = rng.range(0.7, 1.05);
+      const L = a * rng.range(24, 30);
       const dir = rng.sign();
-      b.emit(L, { k: bend(dir * a, L), hw: 4.2 });
-      b.emit(L * 2, { k: bend(-dir * a * 2, L * 2), hw: 4.2 });
-      b.emit(L, { k: bend(dir * a, L), hw: 4.2 });
+      const slope = rise(rng.range(-3, 3), L * 2);
+      b.emit(L, { k: bend(dir * a, L), hw: 3.8 });
+      b.emit(L * 2, { k: bend(-dir * a * 2, L * 2), slope, hw: 3.8 });
+      b.emit(L, { k: bend(dir * a, L), hw: 3.8 });
       break;
     }
     case 'climb':
-      b.emit(50, { slope: rise(rng.range(7, 11), 50) });
-      boost(4, rng.range(-1.5, 1.5));
+      b.emit(56, { slope: rise(rng.range(12, 17), 56) });
+      boost(3, rng.range(-1.5, 1.5));
       break;
-    case 'descent':
-      b.emit(50, { slope: rise(-rng.range(7, 12), 50), hw: 4.8 });
+    case 'dive':
+      // Steep enough to go well past top speed by the bottom.
+      b.emit(64, { slope: rise(-rng.range(18, 25), 64), hw: 4.4 });
+      b.emit(14, { hw: 4.4 });
       break;
     case 'hills': {
       const waves = rng.int(2, 3);
-      const L = waves * 26;
-      const amp = rng.range(0.24, 0.32);
+      const L = waves * 30;
+      const amp = rng.range(0.28, 0.38);
       b.emit(L, { slope: (u) => amp * Math.sin(u * waves * Math.PI * 2) });
       break;
     }
     case 'narrow': {
-      const L = rng.range(36, 48);
-      const a = rng.range(0.3, 0.6) * turnDir(0.6);
-      b.emit(L, { hw: 2.7, k: bend(a, L) });
+      const L = rng.range(44, 58);
+      const a = rng.range(0.4, 0.8) * turnDir(0.7);
+      b.emit(L, { hw: 2.2, k: bend(a, L), slope: rise(rng.range(-4, 4), L) });
       break;
     }
     case 'hop':
-      b.emit(24);
-      b.gap(rng.range(9, 11.5), rng.range(-0.6, 0.6), 'hop');
-      b.emit(20);
+      b.emit(26);
+      b.gap(rng.range(12, 15.5), rng.range(-1, 0.8), 'hop');
+      b.emit(26);
       break;
     case 'ramp': {
-      b.emit(16);
-      const lip = rng.range(0.26, 0.34);
+      b.emit(20);
+      const lip = rng.range(0.3, 0.4);
       b.emit(14, { slope: (u) => lip * smooth(Math.min(1, u * 1.3)) });
-      b.gap(rng.range(10, 13), -rng.range(1, 3), 'ramp');
-      b.emit(28, { hw: 5.2 });
+      b.gap(rng.range(16, 21), -rng.range(1, 4), 'ramp');
+      b.emit(36, { hw: 4.8 });
       break;
     }
     case 'drop':
       b.emit(20);
-      b.gap(6, -rng.range(6, 10), 'drop');
-      b.emit(30, { hw: 5.4 });
+      b.gap(8, -rng.range(9, 14), 'drop');
+      b.emit(44, { hw: 5 });
       break;
-    case 'bounce': {
+    case 'stairs': {
+      // Floating steps going down.
       b.emit(20);
-      const L = 18;
-      const h = rng.range(6.5, 10);
-      const forward = 24;
-      const t = L / forward;
-      const i = b.samples.length;
-      b.pads.push({
-        kind: 'bounce', i0: i - 5, i1: i, lat: 0, halfWidth: 9,
-        up: (h + 2.5) / t + (GRAVITY / 2) * t, forward,
-      });
-      b.gap(L, h, 'bounce');
-      b.emit(34, { hw: 5.6 });
+      const n = rng.int(3, 4);
+      for (let i = 0; i < n; i++) {
+        b.gap(8, -rng.range(3, 4.5), 'drop');
+        b.emit(i < n - 1 ? 17 : 34, { hw: 4.4 });
+      }
       break;
     }
-    case 'spiral': {
+    case 'bounce': {
+      // Often two in a row, like a staircase for giants.
+      const n = rng.chance(0.5) ? 2 : 1;
+      b.emit(20);
+      for (let j = 0; j < n; j++) {
+        const L = 22;
+        const h = rng.range(8, 12);
+        const forward = 29;
+        const t = L / forward;
+        const i = b.samples.length;
+        b.pads.push({
+          kind: 'bounce', i0: i - 5, i1: i, lat: 0, halfWidth: 9,
+          up: (h + 2.5) / t + (GRAVITY / 2) * t, forward,
+        });
+        b.gap(L, h, 'bounce');
+        b.emit(j < n - 1 ? 38 : 40, { hw: 4.8 });
+      }
+      break;
+    }
+    case 'bridge': {
+      b.emit(40, { hw: 4.4 });
+      const e = b.samples.length - 1;
+      const x = detour(rng.range(-4, 4));
+      const y0 = S[e].p.y + 6;
+      const to = pointAt(S[x]);
+      const { a, arc } = launch(e, 23, to, y0);
+      strip(a, to, 26, y0, to.y + 4.5, 2.1, e + 20, x);
+      reserve(arc);
+      b.shortcuts.push({ kind, from: start + 8, off: e, to: x + 12, a, b: to, jumpAt: -1, minSpeed: 22, arc });
+      break;
+    }
+    case 'leap': {
+      b.emit(34, { hw: 4.4 });
+      boost(8, 0);
+      const e = b.samples.length - 1;
+      const x = detour(rng.range(13, 17));
+      const off = straightOff(S, e);
+      const a = pointAt(S[e]);
+      const to = pointAt(S[x]);
+      const y0 = a.y - 7.5;
+      const edge = off - e;
+      strip(a, to, edge + 23, y0, to.y + 4, 2.3, off + 20, x);
+      const u = { ...a, y: S[off].p.y };
+      const yaw = Math.atan2(to.x - a.x, to.z - a.z);
+      u.x += Math.sin(yaw) * edge;
+      u.z += Math.cos(yaw) * edge;
+      const arc = flight(u, yaw, 11.5, y0);
+      reserve(arc);
+      b.shortcuts.push({ kind, from: start + 8, off, to: x + 12, a, b: to, jumpAt: edge - 2.5, minSpeed: 22, arc });
+      break;
+    }
+    case 'plunge':
+    case 'skylift': {
+      const up = kind === 'skylift';
+      const lead = up ? 58 : 26;
+      b.emit(lead, { hw: 4.4 });
+      const e = b.samples.length - 1;
       const dir = rng.sign();
       const L = Math.round(Math.PI * 2 * rng.range(17, 20));
-      const h = rng.range(12, 14) * (rng.chance(0.6) ? -1 : 1);
+      const h = rng.range(12.5, 14.5);
       // A rail on the outside; the inside is open for anyone brave enough.
-      b.emit(L, { k: bend(dir * Math.PI * 2, L), slope: rise(h, L), hw: 4.4, rail: dir > 0 ? 'L' : 'R' });
+      b.emit(L, { k: bend(dir * Math.PI * 2, L), slope: rise(up ? h : -h, L), hw: 4.2, rail: dir > 0 ? 'L' : 'R' });
+      const x = b.samples.length;
+      b.emit(up ? 40 : 70, { hw: up ? 4.4 : 3 });
+      if (!up) boost(x - start + 58, 0);
+      if (up) {
+        const to = pointAt(S[x + 20]);
+        const { a, arc } = launch(e - 34, Math.sqrt(2 * GRAVITY * (h + 2.6)), to, to.y);
+        reserve(arc);
+        b.shortcuts.push({ kind, from: start + 4, off: e - 34, to: x + 20, a, b: to, jumpAt: -1, minSpeed: 22, arc });
+      } else {
+        const off = straightOff(S, e);
+        for (let i = e; i < off + 8; i++) S[i].railL = S[i].railR = false;
+        const a = pointAt(S[e]);
+        const to = pointAt(S[x + 66]);
+        const u = { ...S[off].p };
+        const edge = off - e;
+        u.x = a.x + Math.sin(S[e].heading) * edge;
+        u.z = a.z + Math.cos(S[e].heading) * edge;
+        const arc = flight(u, S[e].heading, 0, S[x].p.y);
+        reserve(arc);
+        b.shortcuts.push({ kind, from: start + 4, off, to: x + 45, a, b: to, jumpAt: -1, minSpeed: 12, arc });
+      }
       break;
     }
   }
   b.pieces.push(kind);
+}
+
+/** True if a shortcut's flight or road, new or old, comes too close to anything outside its own piece. */
+function blocked(b: Builder, from: number, fromReserved: number): boolean {
+  const near = (p: Vec3, q: Vec3) => Math.abs(p.y - q.y) < CLEARANCE - 1.5 && (p.x - q.x) ** 2 + (p.z - q.z) ** 2 < 11 ** 2;
+  const { samples: S, reserved: R } = b;
+  for (let r = 0; r < R.length; r++) {
+    const fresh = r >= fromReserved;
+    for (let i = fresh ? 0 : Math.max(from, R[r].hi); i < (fresh ? R[r].lo - 10 : S.length); i += 3) if (near(R[r].p, S[i].p)) return true;
+    if (fresh) for (let q = 0; q < fromReserved; q++) if (near(R[r].p, R[q].p)) return true;
+  }
+  return false;
+}
+
+/** Turns the planned shortcut roads into samples after the main road. */
+function addStrips(b: Builder, grid: Map<string, number[]>): Strip[] {
+  const S = b.samples;
+  const strips: Strip[] = [{ i0: 0, i1: S.length, s0: 0, s1: S.length }];
+  for (const d of b.strips) {
+    const i0 = S.length;
+    const dx = d.b.x - d.a.x;
+    const dz = d.b.z - d.a.z;
+    const n = Math.round(Math.hypot(dx, dz));
+    const slope = (d.b.y - d.a.y) / n;
+    // One sample of open air at each end keeps neighbouring strips apart.
+    for (let i = -1; i <= n + 1; i++) {
+      const u = i / n;
+      S.push({
+        p: { x: d.a.x + dx * u, y: d.a.y + slope * i, z: d.a.z + dz * u },
+        heading: Math.atan2(dx, dz), slope, k: 0,
+        t: { x: 0, y: 0, z: 0 }, r: { x: 0, y: 0, z: 0 }, n: { x: 0, y: 0, z: 0 },
+        hw: d.hw, gap: i < 0 || i > n, railL: false, railR: false, strip: strips.length,
+      });
+    }
+    for (const at of d.boosts) b.pads.push({ kind: 'boost', i0: i0 + at, i1: i0 + at + 5, lat: 0, halfWidth: 1.3, up: 0, forward: 0 });
+    strips.push({ i0, i1: S.length, s0: d.s0, s1: d.s1 });
+    addToGrid(grid, S, i0);
+  }
+  return strips;
 }
 
 /** True if samples from `from` onward come too close to earlier road. */
@@ -281,21 +529,18 @@ function forNear(grid: Map<string, number[]>, x: number, z: number, reach: numbe
     for (let b = -reach; b <= reach; b++) grid.get(cellKey(cx + a, cz + b))?.forEach(f);
 }
 
+/** Three shortcuts on every course, spread out, with other pieces between them. */
 function planPieces(rng: Rng): PieceKind[] {
-  // One of each signature piece on every course, then extras for length.
-  const bag: PieceKind[] = [
-    'curve', 'curve', 'curve', 'sbend', 'climb', 'hop', 'hop', 'ramp', 'drop', 'bounce', 'spiral', 'hills', 'narrow',
-  ];
-  const extras: PieceKind[] = ['curve', 'curve', 'climb', 'descent', 'hop', 'ramp', 'drop', 'bounce', 'hills', 'narrow', 'sbend', 'spiral'];
-  bag.push(...rng.shuffle(extras).slice(0, 6));
-  const pool = rng.shuffle(bag);
-  // No piece twice in a row.
-  for (let i = 1; i < pool.length; i++) {
-    if (pool[i] !== pool[i - 1]) continue;
-    const j = pool.findIndex((p, q) => q > i && p !== pool[i]);
-    if (j > 0) [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-  return pool;
+  const cuts = rng.shuffle<PieceKind>(['bridge', 'leap', rng.chance(0.55) ? 'plunge' : 'skylift']);
+  const must: PieceKind[] = ['hop', rng.pick<PieceKind>(['ramp', 'drop']), 'bounce', 'dive', 'stairs'];
+  const extra: PieceKind[] = ['curve', 'curve', 'sbend', 'climb', 'hills', 'narrow', 'ramp'];
+  const rest = rng.shuffle([...must, ...rng.shuffle(extra).slice(0, 3)]);
+  const out: PieceKind[] = [];
+  rest.forEach((p, i) => {
+    out.push(p);
+    if (i % 3 === 1) out.push(cuts[(i - 1) / 3]);
+  });
+  return out;
 }
 
 export function generateTrack(seed: number): Track {
@@ -303,26 +548,22 @@ export function generateTrack(seed: number): Track {
     const rng = new Rng(seed + attempt * 7919);
     const b = new Builder();
     const grid = new Map<string, number[]>();
-    b.emit(36, { hw: 5.6 });
+    b.emit(40, { hw: 5.6 });
     b.pieces.push('straight');
     addToGrid(grid, b.samples, 0);
 
     let ok = true;
     for (const kind of planPieces(rng)) {
-      if (b.samples.length > TARGET_LENGTH) break;
       let placed = false;
       for (let tries = 0; tries < 8 && !placed; tries++) {
-        const save = { n: b.samples.length, g: b.gaps.length, p: b.pads.length, k: b.pieces.length, cur: { ...b.cur } };
+        const save = b.mark();
+        const n = b.samples.length;
+        const r = b.reserved.length;
         addPiece(b, kind, rng);
         b.emit(6);
-        if (collides(b.samples, save.n, grid)) {
-          b.samples.length = save.n;
-          b.gaps.length = save.g;
-          b.pads.length = save.p;
-          b.pieces.length = save.k;
-          b.cur = save.cur;
-        } else {
-          addToGrid(grid, b.samples, save.n);
+        if (collides(b.samples, n, grid) || blocked(b, n, r)) b.undo(save);
+        else {
+          addToGrid(grid, b.samples, n);
           placed = true;
         }
       }
@@ -333,13 +574,15 @@ export function generateTrack(seed: number): Track {
     }
     const from = b.samples.length;
     b.emit(64, { hw: 5.6 });
-    if ((!ok || collides(b.samples, from, grid)) && attempt < 60) continue;
+    if ((!ok || collides(b.samples, from, grid) || blocked(b, from, b.reserved.length)) && attempt < 60) continue;
     addToGrid(grid, b.samples, from);
     return finishTrack(seed, b, grid);
   }
 }
 
 function finishTrack(seed: number, b: Builder, grid: Map<string, number[]>): Track {
+  const mainLen = b.samples.length;
+  const strips = addStrips(b, grid);
   const s = b.samples;
   // Ease width changes so the road tapers instead of stepping.
   for (let i = 1; i < s.length; i++) if (!s[i].gap && !s[i - 1].gap) s[i].hw = Math.min(s[i].hw, s[i - 1].hw + 0.18);
@@ -368,16 +611,17 @@ function finishTrack(seed: number, b: Builder, grid: Map<string, number[]>): Tra
     maxY = Math.max(maxY, a.p.y);
   }
   return {
-    seed, samples: s, gaps: b.gaps, pads: b.pads, pieces: b.pieces,
-    startIdx: 14, finishIdx: s.length - 44, minY, maxY, grid,
+    seed, samples: s, gaps: b.gaps, pads: b.pads, pieces: b.pieces, mainLen, strips, shortcuts: b.shortcuts,
+    startIdx: 14, finishIdx: mainLen - 44, minY, maxY, grid,
   };
 }
 
 export function projectAt(track: Track, i: number, p: Vec3): Projection {
   const S = track.samples;
   const a = S[i];
+  const strip = track.strips[a.strip];
   const along = Math.sin(a.heading) * (p.x - a.p.x) + Math.cos(a.heading) * (p.z - a.p.z);
-  const j = clamp(along >= 0 ? i + 1 : i - 1, 0, S.length - 1);
+  const j = clamp(along >= 0 ? i + 1 : i - 1, strip.i0, strip.i1 - 1);
   const f = clamp(Math.abs(along), 0, 1);
   // Never blend across a lip: the road ends flat at the edge of a gap.
   const c = S[j].gap === a.gap ? S[j] : a;
@@ -396,7 +640,7 @@ export function projectAt(track: Track, i: number, p: Vec3): Projection {
   const hw = lerp(a.hw, c.hw, f);
   return {
     idx: i,
-    s: i + clamp(along, -1, 1),
+    s: strip.s0 + ((i - strip.i0 + clamp(along, -1, 1)) * (strip.s1 - strip.s0)) / (strip.i1 - strip.i0),
     lat,
     d: dx * n.x + dy * n.y + dz * n.z,
     n, t, r, hw,
@@ -404,13 +648,14 @@ export function projectAt(track: Track, i: number, p: Vec3): Projection {
   };
 }
 
-/** Nearest road position to `p`, looking only near the last known index. */
+/** Nearest road position to `p`, looking only near the last known index on the same strip. */
 export function project(track: Track, near: number, p: Vec3): Projection {
   const S = track.samples;
-  let best = clamp(near, 0, S.length - 1);
+  const strip = track.strips[S[near].strip];
+  let best = near;
   let bestD = Infinity;
-  const lo = Math.max(0, near - 8);
-  const hi = Math.min(S.length - 1, near + 12);
+  const lo = Math.max(strip.i0, near - 8);
+  const hi = Math.min(strip.i1 - 1, near + 12);
   for (let i = lo; i <= hi; i++) {
     const q = S[i].p;
     const d = (q.x - p.x) ** 2 + (q.z - p.z) ** 2;
@@ -431,7 +676,7 @@ export function roadBelow(track: Track, p: Vec3, maxDrop = Infinity): Projection
     if (q.gap || q.p.y > p.y + 2) return;
     const d = (q.p.x - p.x) ** 2 + (q.p.z - p.z) ** 2;
     // Separate decks by height so stacked road is tested one deck at a time.
-    const deck = Math.round(q.p.y / 6);
+    const deck = Math.round(q.p.y / 6) + q.strip * 10000;
     const cur = near.get(deck);
     if (!cur || d < cur.d) near.set(deck, { i, d });
   });

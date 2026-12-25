@@ -26,7 +26,8 @@ npm run build    # one self-contained file: dist/index.html
 
 ## Rules
 
-- Every race is on a new random course with bends, hills, spirals, drops, jumps and bounce pads.
+- Every race is on a new random course with bends, hills, steep dives, floating steps, drops, jumps and bounce pads.
+- Every course has three shortcuts, marked by arrows and rings: a launch pad onto a high bridge, a leap off a bend onto a low road, and a spiral you can plunge past or be launched to the top of. Launch pads and leaps need speed. Fall off a shortcut and you restart from where you left the main road.
 - Fall off, and you are put back on the road after a delay. You are moved back if you need a run-up.
 - Hits from rivals and abilities cost health. At zero you pop, then return with full health.
 - After each race, five upgrades go up for draft. Last place picks first, and a taken upgrade is gone for that round.

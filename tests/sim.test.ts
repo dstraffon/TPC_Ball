@@ -28,15 +28,62 @@ describe('tracks', () => {
     for (const seed of seeds) {
       const t = generateTrack(seed);
       const S = t.samples;
-      expect(S.length).toBeGreaterThan(700);
+      expect(t.mainLen).toBeGreaterThan(1100);
       expect(t.gaps.length).toBeGreaterThan(2);
-      expect(t.maxY - t.minY).toBeGreaterThan(10);
-      for (let i = 0; i < S.length; i += 3)
-        for (let j = i + 50; j < S.length; j += 3) {
+      expect(t.maxY - t.minY).toBeGreaterThan(20);
+      for (let i = 0; i < t.mainLen; i += 3)
+        for (let j = i + 50; j < t.mainLen; j += 3) {
           const flat = Math.hypot(S[i].p.x - S[j].p.x, S[i].p.z - S[j].p.z);
           if (flat < 9) expect(Math.abs(S[i].p.y - S[j].p.y)).toBeGreaterThan(6);
         }
     }
+  });
+});
+
+describe('shortcuts', () => {
+  /** One plain ball, alone, that takes every shortcut or none. */
+  function solo(seed: number, daring: number) {
+    const race = new Race(generateTrack(seed), [emptyLoadout()], seed);
+    const bot = new Bot(0, seed, 'wild');
+    bot['skill'] = { ...bot['skill'], daring, slip: 0 };
+    const strips = new Set<number>();
+    while (!race.over && race.time < 240) {
+      race.step([bot.think(race, TICK)]);
+      const b = race.balls[0];
+      if (b.grounded) strips.add(race.track.samples[b.idx].strip);
+    }
+    return { race, strips, time: race.balls[0].finishTime, falls: race.balls[0].falls };
+  }
+
+  it('come three to a course, can all be made without upgrades, and save time', () => {
+    let falls = 0;
+    for (const seed of seeds) {
+      const bold = solo(seed, 2);
+      const track = bold.race.track;
+      expect(track.shortcuts).toHaveLength(3);
+      // The bridge and the low road each have a strip of their own.
+      expect(track.strips).toHaveLength(3);
+      falls += bold.falls;
+      if (!bold.falls) {
+        expect(bold.strips.size, `seed ${seed}`).toBe(3);
+        expect(bold.time, `seed ${seed}`).toBeLessThan(solo(seed, -1).time - 3);
+      }
+    }
+    expect(falls).toBeLessThan(6);
+  });
+
+  it('send a ball that falls off back to the main road', () => {
+    const race = new Race(generateTrack(5), [emptyLoadout()], 5);
+    while (race.time < 0.1) race.step([noInput()]);
+    const b = race.balls[0];
+    const strip = race.track.strips[1];
+    const s = race.track.samples[strip.i0 + 10];
+    b.p = { x: s.p.x + s.r.x * 12, y: s.p.y - 40, z: s.p.z + s.r.z * 12 };
+    b.idx = strip.i0 + 10;
+    race.step([noInput()]);
+    expect(b.state).toBe('falling');
+    while (b.state === 'falling') race.step([noInput()]);
+    expect(race.track.samples[b.idx].strip).toBe(0);
   });
 });
 
