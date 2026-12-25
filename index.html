@@ -10,40 +10,57 @@
 <canvas id="view" aria-label="Race view"></canvas>
 
 <section id="title" class="screen">
-  <div>
-    <h1><span>TPC</span><span>Ball</span></h1>
-    <p class="lead">Race, battle and draft upgrades between rounds. Every place scores, and first to 50 points wins.</p>
-    <p class="lead touch">You need a keyboard to play this version.</p>
-  </div>
-  <form id="play-form">
-    <button class="go" id="play">Play</button>
+  <h1><span>TPC</span><span>Ball</span></h1>
+  <p class="touch">You need a keyboard to play this version.</p>
+  <nav aria-label="Main menu">
+    <button class="go" id="play" type="button">Play</button>
     <button class="go alt" id="to-friends" type="button">Play with friends</button>
-    <fieldset>
-      <legend>Bots</legend>
-      <label><input type="radio" name="difficulty" id="d-chill" value="chill"><span>Chill</span></label>
-      <label><input type="radio" name="difficulty" id="d-normal" value="normal" checked><span>Normal</span></label>
-      <label><input type="radio" name="difficulty" id="d-wild" value="wild"><span>Wild</span></label>
-    </fieldset>
-    <fieldset id="rounds">
-      <legend>Rounds</legend>
-      <label><input type="radio" name="rounds" value="mix" checked><span>Mix</span></label>
-      <label><input type="radio" name="rounds" value="races"><span>Races</span></label>
-      <label><input type="radio" name="rounds" value="battles"><span>Battles</span></label>
-    </fieldset>
-    <fieldset id="looks">
-      <legend>Race as</legend>
-      <label><input type="radio" name="look" value="ball"><span>Balls</span></label>
-      <label><input type="radio" name="look" value="car"><span>Cars</span></label>
-    </fieldset>
-    <ul class="keys">
-      <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</li>
-      <li><kbd>Space</kbd> Jump</li>
-      <li><kbd>1</kbd>to<kbd>5</kbd> Abilities</li>
-      <li><kbd>E</kbd> Box weapon</li>
-      <li><kbd>Tab</kbd> Hold for stats</li>
-      <li><kbd>Esc</kbd> Pause</li>
-    </ul>
+    <button class="go soft" id="to-settings" type="button">Settings</button>
+    <button class="go soft" id="to-help" type="button">How to play</button>
+  </nav>
+</section>
+
+<section id="settings" class="screen">
+  <form class="panel" id="settings-form">
+    <h2>Settings</h2>
+    <div class="settings">
+      <fieldset id="bots">
+        <legend>Bots</legend>
+        <label><input type="radio" name="difficulty" value="chill"><span>Chill</span></label>
+        <label><input type="radio" name="difficulty" value="normal" checked><span>Normal</span></label>
+        <label><input type="radio" name="difficulty" value="wild"><span>Wild</span></label>
+      </fieldset>
+      <fieldset id="rounds">
+        <legend>Rounds</legend>
+        <label><input type="radio" name="rounds" value="mix" checked><span>Mix</span></label>
+        <label><input type="radio" name="rounds" value="races"><span>Races</span></label>
+        <label><input type="radio" name="rounds" value="battles"><span>Battles</span></label>
+      </fieldset>
+      <fieldset id="looks">
+        <legend>Race as</legend>
+        <label><input type="radio" name="look" value="ball"><span>Balls</span></label>
+        <label><input type="radio" name="look" value="car"><span>Cars</span></label>
+      </fieldset>
+    </div>
+    <button class="go" id="settings-done">Done</button>
   </form>
+</section>
+
+<section id="help" class="screen">
+  <div class="panel">
+    <h2>How to play</h2>
+    <p>Race or battle in each round. Every place scores, and first to 50 points wins. Between rounds everyone drafts an upgrade, and last place picks first.</p>
+    <ul class="keys">
+      <li><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span> Move</li>
+      <li><span><kbd>Space</kbd></span> Jump</li>
+      <li><span><kbd>1</kbd>to<kbd>5</kbd></span> Abilities</li>
+      <li><span><kbd>E</kbd></span> Box weapon</li>
+      <li><span><kbd>Tab</kbd></span> Hold for stats</li>
+      <li><span><kbd>Esc</kbd></span> Pause</li>
+      <li><span><kbd>M</kbd></span> Sound on or off</li>
+    </ul>
+    <button class="go" id="help-done" type="button">Got it</button>
+  </div>
 </section>
 
 <section id="friends" class="screen">
@@ -71,18 +88,20 @@
     <button class="plain" id="copy" type="button"></button>
     <ol id="seats"></ol>
     <form id="lobby-form">
-      <fieldset id="lobby-bots">
-        <legend>Bots</legend>
-        <label><input type="radio" name="difficulty" value="chill"><span>Chill</span></label>
-        <label><input type="radio" name="difficulty" value="normal" checked><span>Normal</span></label>
-        <label><input type="radio" name="difficulty" value="wild"><span>Wild</span></label>
-      </fieldset>
-      <fieldset id="lobby-rounds">
-        <legend>Rounds</legend>
-        <label><input type="radio" name="lobby-rounds" value="mix" checked><span>Mix</span></label>
-        <label><input type="radio" name="lobby-rounds" value="races"><span>Races</span></label>
-        <label><input type="radio" name="lobby-rounds" value="battles"><span>Battles</span></label>
-      </fieldset>
+      <div class="settings">
+        <fieldset id="lobby-bots">
+          <legend>Bots</legend>
+          <label><input type="radio" name="difficulty" value="chill"><span>Chill</span></label>
+          <label><input type="radio" name="difficulty" value="normal" checked><span>Normal</span></label>
+          <label><input type="radio" name="difficulty" value="wild"><span>Wild</span></label>
+        </fieldset>
+        <fieldset id="lobby-rounds">
+          <legend>Rounds</legend>
+          <label><input type="radio" name="lobby-rounds" value="mix" checked><span>Mix</span></label>
+          <label><input type="radio" name="lobby-rounds" value="races"><span>Races</span></label>
+          <label><input type="radio" name="lobby-rounds" value="battles"><span>Battles</span></label>
+        </fieldset>
+      </div>
       <button class="go" id="start">Start the match</button>
     </form>
     <p class="status" id="lobby-status" role="status"></p>

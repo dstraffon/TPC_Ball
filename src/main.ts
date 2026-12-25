@@ -64,6 +64,29 @@ let stopTicker = () => {};
 /** Counts attempts to get online, so an abandoned one cannot finish later. */
 let attempt = 0;
 
+type Saved = 'name' | 'bots' | 'rounds';
+const store = {
+  get(key: Saved) {
+    try { return localStorage.getItem(`tpc-ball-${key}`) ?? ''; } catch { return ''; }
+  },
+  set(key: Saved, v: string) {
+    try { localStorage.setItem(`tpc-ball-${key}`, v); } catch { /* Private windows may refuse. */ }
+  },
+};
+
+/** Our own settings, from last time or from before a host's took over. */
+function loadSettings() {
+  const bots = store.get('bots');
+  const kind = store.get('rounds');
+  if (bots === 'chill' || bots === 'normal' || bots === 'wild') difficulty = bots;
+  if (kind === 'mix' || kind === 'races' || kind === 'battles') rounds = kind;
+  ui.difficulty(difficulty);
+  ui.rounds(rounds);
+}
+
+/** Screens with bots racing behind them. */
+const inMenus = () => ['title', 'settings', 'help', 'friends', 'lobby'].includes(screen);
+
 function show(s: Screen) {
   screen = s;
   ui.show(s);
@@ -109,6 +132,7 @@ function startMatch() {
 
 function toTitle() {
   leaveOnline();
+  loadSettings();
   setPaused(false);
   startDemo();
   show('title');
@@ -184,18 +208,9 @@ function next() {
 
 /* ---- Online, both sides ---- */
 
-const store = {
-  get name() {
-    try { return localStorage.getItem('tpc-ball-name') ?? ''; } catch { return ''; }
-  },
-  set name(v: string) {
-    try { localStorage.setItem('tpc-ball-name', v); } catch { /* Private windows may refuse. */ }
-  },
-};
-
 function openFriends(message = '', code = '') {
   ui.status(message);
-  ui.friends(store.name, code);
+  ui.friends(store.get('name'), code);
   show('friends');
 }
 
@@ -237,7 +252,7 @@ function applySeats(seats: Seat[]) {
 const botSeat = (i: number): Seat => ({ name: i ? RACERS[i].name : 'Host', human: false });
 
 async function host(name: string) {
-  store.name = name;
+  store.set('name', name);
   const mine = ++attempt;
   ui.status('Opening a lobby…', true);
   try {
@@ -329,7 +344,7 @@ function takeSeat(seat: number, who: Seat, note: string) {
 /* ---- Joining ---- */
 
 async function join(name: string, code: string) {
-  store.name = name;
+  store.set('name', name);
   const mine = ++attempt;
   ui.status(`Joining ${code}…`, true);
   try {
@@ -428,6 +443,10 @@ const keys = new Keys((code) => {
     toggleMute();
     return true;
   }
+  if (code === 'Escape' && (screen === 'settings' || screen === 'help')) {
+    show('title');
+    return true;
+  }
   const inMatch = screen === 'hud' || (online && (screen === 'results' || screen === 'draft' || screen === 'champion'));
   if ((code === 'Escape' || code === 'KeyP') && inMatch) {
     setPaused(!paused);
@@ -457,12 +476,12 @@ function toggleMute() {
   ui.muted(sound.muted);
 }
 
-ui.onPlay = (d) => {
+ui.onPlay = () => {
   sound.unlock();
-  difficulty = d;
   startMatch();
 };
 ui.onFriends = () => openFriends();
+ui.onMenu = show;
 ui.onHost = (name) => {
   sound.unlock();
   void host(name);
@@ -473,10 +492,13 @@ ui.onJoin = (name, code) => {
 };
 ui.onDifficulty = (d) => {
   difficulty = d;
+  store.set('bots', d);
+  ui.difficulty(d);
   syncAll('lobby');
 };
 ui.onRounds = (r) => {
   rounds = r;
+  store.set('rounds', r);
   ui.rounds(r);
   syncAll('lobby');
 };
@@ -503,7 +525,7 @@ addEventListener('hashchange', () => openInvite());
 /** Opens the friends screen when the page was reached through an invite link. */
 function openInvite() {
   const code = /^#join=(\w+)/.exec(location.hash);
-  if (code && !online && (screen === 'title' || screen === 'friends')) openFriends('', cleanCode(code[1]));
+  if (code && !online && inMenus()) openFriends('', cleanCode(code[1]));
 }
 
 /** In a battle it is worth knowing when a hit of ours took a life. */
@@ -632,7 +654,7 @@ function frame(dt: number, draw = true) {
       stepRace();
     }
     if (online?.role === 'guest' && screen === 'hud' && online.predictor && race === from && race.tick > 0) online.link.sendFast(online.predictor.packet());
-    if ((screen === 'title' || screen === 'friends' || screen === 'lobby') && race.over) startDemo();
+    if (inMenus() && race.over) startDemo();
     if (screen === 'draft' && match.picker() >= 0) {
       const bot = !humans.includes(match.picker());
       if (online || bot) pickT -= dt;

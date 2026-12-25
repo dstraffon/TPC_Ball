@@ -65,15 +65,17 @@ const hitIcon = (w: HitWith) => (w === 'bump' ? '' : icon(w));
 const HEART = '<svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 21C4 14 1 11 1 6.500C1 3 4 1 6.500 1C9 1 11 2.500 12 5C13 2.500 15 1 17.500 1C20 1 23 3 23 6.500C23 11 20 14 12 21Z"/></svg>';
 const hearts = (n: number) => `<span class="hearts" aria-label="${n} of ${LIVES} lives">${Array.from({ length: LIVES }, (_, i) => (i < n ? HEART : HEART.replace('<svg', '<svg class="gone"'))).join('')}</span>`;
 
-export type Screen = 'title' | 'friends' | 'lobby' | 'hud' | 'results' | 'draft' | 'champion';
+export type Screen = 'title' | 'settings' | 'help' | 'friends' | 'lobby' | 'hud' | 'results' | 'draft' | 'champion';
 
 export class UI {
-  onPlay: (d: Difficulty) => void = () => {};
+  onPlay: () => void = () => {};
   onNext: () => void = () => {};
   onPick: (id: UpgradeId) => void = () => {};
   onResume: () => void = () => {};
   onQuit: () => void = () => {};
   onFriends: () => void = () => {};
+  /** Moves between the title and its settings and help panels. */
+  onMenu: (s: 'title' | 'settings' | 'help') => void = () => {};
   onHost: (name: string) => void = () => {};
   onJoin: (name: string, code: string) => void = () => {};
   onStart: () => void = () => {};
@@ -94,11 +96,7 @@ export class UI {
   private comparing = false;
 
   constructor() {
-    for (const f of [$('play-form') as HTMLFormElement])
-      f.addEventListener('submit', (e) => {
-        e.preventDefault();
-        this.onPlay(new FormData(f).get('difficulty') as Difficulty);
-      });
+    $('play').addEventListener('click', () => this.onPlay());
     document.querySelectorAll<HTMLInputElement>('#looks input').forEach((r) => {
       r.checked = r.value === look();
       r.addEventListener('change', () => this.onLook(r.value));
@@ -116,6 +114,13 @@ export class UI {
       return '';
     };
     $('to-friends').addEventListener('click', () => this.onFriends());
+    $('to-settings').addEventListener('click', () => this.onMenu('settings'));
+    $('to-help').addEventListener('click', () => this.onMenu('help'));
+    $('help-done').addEventListener('click', () => this.onMenu('title'));
+    $('settings-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      this.onMenu('title');
+    });
     $('friends-back').addEventListener('click', () => this.onQuit());
     $('leave').addEventListener('click', () => this.onQuit());
     $('host').addEventListener('click', () => {
@@ -136,7 +141,7 @@ export class UI {
       e.preventDefault();
       this.onStart();
     });
-    $('lobby-bots').addEventListener('change', (e) => this.onDifficulty((e.target as HTMLInputElement).value as Difficulty));
+    for (const id of ['bots', 'lobby-bots']) $(id).addEventListener('change', (e) => this.onDifficulty((e.target as HTMLInputElement).value as Difficulty));
     for (const id of ['rounds', 'lobby-rounds']) $(id).addEventListener('change', (e) => this.onRounds((e.target as HTMLInputElement).value as Rounds));
     $('copy').addEventListener('click', () => this.copyInvite());
     $('results-next').addEventListener('click', () => this.onNext());
@@ -154,9 +159,10 @@ export class UI {
   }
 
   show(s: Screen) {
+    const from = document.body.dataset.screen;
     document.body.dataset.screen = s;
     if (s !== 'hud') this.big('');
-    const focus = { title: 'play', friends: ($('name') as HTMLInputElement).value ? 'code' : 'name', lobby: '', results: 'results-next', champion: 'champ-next', draft: '', hud: '' }[s];
+    const focus = { title: from === 'settings' || from === 'help' || from === 'friends' ? `to-${from}` : 'play', settings: 'settings-done', help: 'help-done', friends: ($('name') as HTMLInputElement).value ? 'code' : 'name', lobby: '', results: 'results-next', champion: 'champ-next', draft: '', hud: '' }[s];
     if (focus) $(focus).focus({ preventScroll: true });
     else (document.activeElement as HTMLElement | null)?.blur();
   }
@@ -170,22 +176,23 @@ export class UI {
     $('friends-status').textContent = text;
     for (const id of ['host', 'join', 'name', 'code']) ($(id) as HTMLInputElement).disabled = busy;
   }
-  /** Shows which rounds are chosen, on the title screen and in the lobby. */
+  /** Shows which bots are chosen, in the settings and in the lobby. */
+  difficulty(d: Difficulty) {
+    document.querySelectorAll<HTMLInputElement>('#bots input, #lobby-bots input').forEach((i) => (i.checked = i.value === d));
+  }
+  /** Shows which rounds are chosen, in the settings and in the lobby. */
   rounds(r: Rounds) {
     document.querySelectorAll<HTMLInputElement>('#rounds input, #lobby-rounds input').forEach((i) => (i.checked = i.value === r));
   }
   lobby(code: string, seats: Seat[], me: number, difficulty: Difficulty, rounds: Rounds) {
     this.rounds(rounds);
-    document.querySelectorAll<HTMLInputElement>('#lobby-rounds input').forEach((i) => (i.disabled = this.role === 'guest'));
+    this.difficulty(difficulty);
     const guest = this.role === 'guest';
+    document.querySelectorAll<HTMLInputElement>('#lobby-form input').forEach((i) => (i.disabled = guest));
     const n = seats.filter((s) => s.human).length;
     $('lobby-code').textContent = code;
     $('copy').textContent = this.invite(code) ? 'Copy invite link' : 'Copy code';
     html('seats', seats.map((s, i) => `<li class="${i === me ? 'me' : s.human ? '' : 'bot'}">${ball(i, 'lg')}<span>${esc(s.name)}</span><small>${i === 0 ? 'Host' : i === me ? 'You' : s.human ? 'Ready' : 'Bot'}</small></li>`).join(''));
-    document.querySelectorAll<HTMLInputElement>('#lobby-bots input').forEach((r) => {
-      r.checked = r.value === difficulty;
-      r.disabled = guest;
-    });
     $('start').hidden = guest;
     $('lobby-status').textContent = guest ? 'Waiting for the host to start.' : n === 1 ? 'Share the code. Friends show up here when they join.' : '';
   }

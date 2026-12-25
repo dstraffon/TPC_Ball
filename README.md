@@ -47,7 +47,7 @@ npm run build    # one self-contained file: dist/index.html
 
 ## Battles
 
-**Rounds** on the title screen and in the lobby picks a mix, only races or only battles. In a mix, rounds 2, 5 and 8 are battles.
+**Rounds** under **Settings** and in the lobby picks a mix, only races or only battles. In a mix, rounds 2, 5 and 8 are battles.
 
 - Everyone starts on one round platform with three lives. Get knocked off or popped and you lose one. Last one standing wins, and places score the same points as in a race.
 - There are five platforms: Pinball Table, The Blender, King of the Hill, The Doughnut and Geyser Gardens.
@@ -58,7 +58,7 @@ npm run build    # one self-contained file: dist/index.html
 
 ## Balls or cars
 
-**Race as** on the title screen swaps the balls for four little cars: a hot rod, a bakery van, a wind-up bubble car and a monster truck. Only the look changes. Cars race by the same rules, and in an online match everyone sees whichever they chose. `VITE_LOOK=car npm run build` makes a copy that starts with cars.
+**Race as** under **Settings** swaps the balls for four little cars: a hot rod, a bakery van, a wind-up bubble car and a monster truck. Only the look changes. Cars race by the same rules, and in an online match everyone sees whichever they chose. `VITE_LOOK=car npm run build` makes a copy that starts with cars.
 
 ## Play with friends
 
