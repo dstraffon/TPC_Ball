@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { Track, project } from '../sim/track';
-import { Vec3, clamp } from '../sim/vec';
+import { Track } from '../sim/track';
+import { Vec3 } from '../sim/vec';
 import { discard } from './discard';
 import { canvasTexture } from './scenery/kit';
 import { scenery } from './scenery';
@@ -56,7 +56,7 @@ export class Course {
   constructor(track: Track, theme: Theme) {
     this.road(track, theme);
     this.pads(track);
-    this.signs(track, theme);
+    this.checkpoints(track, theme);
     this.arches(track, theme);
     this.toys = new Toys(track, theme);
     this.group.add(this.toys.group);
@@ -94,8 +94,7 @@ export class Course {
       q.quad(at(a, -a.hw, 0), at(b, -b.hw, 0), at(b, -b.hw + EDGE, 0), at(a, -a.hw + EDGE, 0), edge);
       q.quad(at(a, a.hw - EDGE, 0), at(b, b.hw - EDGE, 0), at(b, b.hw, 0), at(a, a.hw, 0), edge);
       for (let k = 0; k < COLS; k++) {
-        // Shortcut roads stand out in the accent colours.
-        const base = a.strip ? (Math.floor(i / 3) % 2 ? warn : edge) : paved(theme, i, k) ? c0 : c1;
+        const base = paved(theme, i, k) ? c0 : c1;
         const color = gap && (gap.i0 - 1 - i) % 4 < 2 ? warn : base;
         q.quad(at(a, cell(a.hw, k), 0), at(b, cell(b.hw, k), 0), at(b, cell(b.hw, k + 1), 0), at(a, cell(a.hw, k + 1), 0), color);
       }
@@ -176,43 +175,24 @@ export class Course {
     }
   }
 
-  /** Marks each shortcut: arrows on the road leading to it, and rings along the flight. */
-  private signs(track: Track, theme: Theme) {
-    const q = new Quads();
-    const warn = new THREE.Color(theme.warn);
-    const spots: { p: Vec3; to: Vec3 }[] = [];
-    for (const c of track.shortcuts) {
-      const D = Math.hypot(c.b.x - c.a.x, c.b.z - c.a.z);
-      const [dx, dz] = [(c.b.x - c.a.x) / D, (c.b.z - c.a.z) / D];
-      const pad = track.pads.some((o) => o.kind === 'launch' && o.i1 === c.off);
-      // `project` only searches a few metres either way.
-      const base = pad ? c.off : project(track, c.off - 12, c.a).idx;
-      /** A point on the road, `d` metres along the line and `side` metres to its right. */
-      const on = (d: number, side: number) => {
-        const p = { x: c.a.x + dx * d - dz * side, y: c.a.y, z: c.a.z + dz * d + dx * side };
-        const pr = project(track, base + Math.round(d), p);
-        const s = track.samples[pr.idx];
-        const along = (p.x - s.p.x) * Math.sin(s.heading) + (p.z - s.p.z) * Math.cos(s.heading);
-        const [x, y, z] = at(s, clamp(pr.lat, 0.3 - s.hw, s.hw - 0.3), 0.06);
-        return [x + s.t.x * along, y + s.t.y * along, z + s.t.z * along];
-      };
-      for (const d of pad ? [-29, -22, -15, -8.5] : [-22, -15, -8, -1, 6]) {
-        for (const side of [-1, 1]) q.quad(on(d + 1.6, 0), on(d, side * 1.5), on(d + 0.9, side * 1.5), on(d + 2.5, 0), warn);
+  /** A glowing hoop over the road at every checkpoint. */
+  private checkpoints(track: Track, theme: Theme) {
+    const glow = new THREE.MeshBasicMaterial({ color: '#3dffb0' });
+    const post = new THREE.MeshPhongMaterial({ color: theme.edge, shininess: 80 });
+    for (const i of track.checkpoints) {
+      const s = track.samples[i];
+      const w = s.hw + 1;
+      const o = new THREE.Group();
+      o.add(new THREE.Mesh(new THREE.TorusGeometry(w, 0.32, 10, 40, Math.PI), glow));
+      for (const x of [-w, w]) {
+        const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.7, 2.6, 12), post);
+        foot.position.set(x, -0.6, 0);
+        o.add(foot);
       }
-      for (const k of [2, 5]) if (c.arc[k + 1]) spots.push({ p: c.arc[k], to: c.arc[k + 1] });
+      o.position.set(s.p.x, s.p.y + 0.6, s.p.z);
+      o.rotation.y = s.heading;
+      this.group.add(o);
     }
-    this.group.add(new THREE.Mesh(q.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
-    const rings = new THREE.InstancedMesh(new THREE.TorusGeometry(3.4, 0.32, 10, 36), new THREE.MeshPhongMaterial({ shininess: 80 }), spots.length);
-    const o = new THREE.Object3D();
-    spots.forEach(({ p, to }, i) => {
-      o.position.set(p.x, p.y, p.z);
-      o.lookAt(to.x, to.y, to.z);
-      o.updateMatrix();
-      rings.setMatrixAt(i, o.matrix);
-      rings.setColorAt(i, i % 2 ? new THREE.Color(theme.edge) : warn);
-    });
-    rings.frustumCulled = false;
-    this.group.add(rings);
   }
 
   private arches(track: Track, theme: Theme) {

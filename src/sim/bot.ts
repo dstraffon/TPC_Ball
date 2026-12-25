@@ -7,9 +7,9 @@ import { Loadout, UPGRADES, UpgradeId, draftEffect } from './upgrades';
 
 export type Difficulty = 'chill' | 'normal' | 'wild';
 const SKILL: Record<Difficulty, { pace: number; slip: number; think: number; daring: number }> = {
-  chill: { pace: 0.85, slip: 0.14, think: 1.6, daring: 0.25 },
-  normal: { pace: 0.93, slip: 0.09, think: 0.9, daring: 0.45 },
-  wild: { pace: 0.99, slip: 0.04, think: 0.45, daring: 0.7 },
+  chill: { pace: 0.85, slip: 0.14, think: 1.6, daring: 0.12 },
+  normal: { pace: 0.93, slip: 0.09, think: 0.9, daring: 0.28 },
+  wild: { pace: 0.99, slip: 0.04, think: 0.45, daring: 0.5 },
 };
 
 /** Drives one ball using only what a player could see: road, gaps and rivals. */
@@ -59,6 +59,9 @@ export class Bot {
     if (me.ride >= 0) {
       this.cut = this.gate = null;
       this.lastP = { x: me.p.x, z: me.p.z };
+      // Steer for the next hoop, more or less.
+      const hoop = race.track.rides[me.ride].hoops.find((h) => h.k > me.rideT * 30);
+      if (hoop && !this.careless) out.steer = clamp((hoop.lat + this.lane * 2 - me.rideLat) * 2, -1, 1) * (me.reversedT > 0 ? -1 : 1);
       return out;
     }
     const S = race.track.samples;
@@ -91,10 +94,14 @@ export class Bot {
     if (pad && me.grounded) lat = -Math.sign(pad.lat) * room * 0.6;
     this.pickGate(race, me);
     if (this.gate) {
-      // Look no further than the entrance, so the line stays true.
-      const to = this.gate.i0 + 1 - me.idx;
-      if (to > 0 && to < look) q = at(to);
-      lat = this.gate.lat;
+      // From the middle for a jump, or along the edge for a drop, then straight at the entrance.
+      const to = this.gate.i0 + 3 - me.idx;
+      const high = this.gate.up! > 0;
+      lat = high ? 0 : Math.sign(this.gate.lat) * (q.hw - 0.9);
+      if (to < (high ? 42 : 32)) {
+        q = at(Math.max(1, to));
+        lat = this.gate.lat;
+      }
     } else if (me.grounded) lat = this.dodged(race, me, lat, room, speed, dt);
     let aim = { x: q.p.x + q.r.x * lat, z: q.p.z + q.r.z * lat };
     const cut = this.cut;
@@ -124,8 +131,9 @@ export class Bot {
     const gap = nextGap(race.track, me.idx);
     const toGap = gap ? gap.i0 - me.s : Infinity;
     if (cut) {
-      const off = cut.jumpAt - along;
-      out.jump = cut.jumpAt >= 0 && off < 0 && off > -6 && me.grounded;
+      out.jump = me.grounded && cut.jumps.some((d) => along > d && along < d + 6);
+    } else if (this.gate) {
+      out.jump = this.gate.up! > 0 && Math.abs(me.lat) > S[me.idx].hw - 0.7;
     } else if (gap && toGap > 0 && toGap < 20 && (gap.kind === 'hop' || gap.kind === 'ramp')) {
       out.throttle = 1;
       if (this.judgedGap !== gap.i0) {
@@ -161,11 +169,11 @@ export class Bot {
   /** Lines up for a pipe or cannon at the side of the road, if this bot fancies it. */
   private pickGate(race: Race, me: Ball) {
     if (this.gate) {
-      if (me.idx > this.gate.i1 || me.idx < this.gate.i0 - 60) this.gate = null;
+      if (me.idx > this.gate.i1 || me.idx < this.gate.i0 - 70) this.gate = null;
       return;
     }
     if (this.cut || race.track.samples[me.idx].strip) return;
-    const next = race.track.gates.find((g) => g.halfWidth < 2 && g.rides.length === 1 && me.idx < g.i0 - 12 && me.idx > g.i0 - 45);
+    const next = race.track.gates.find((g) => g.up !== undefined && me.idx < g.i0 - 44 && me.idx > g.i0 - 60);
     if (!next || next === this.judgedGate) return;
     this.judgedGate = next;
     if (this.rng.chance(this.skill.daring)) this.gate = next;

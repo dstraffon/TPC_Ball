@@ -28,7 +28,7 @@ export function twisted(s: Stats, t: Twist): Stats {
     case 'turbo': return { ...s, topSpeed: s.topSpeed * 1.25, accel: s.accel * 1.3, turn: s.turn * 1.1 };
     case 'giant': return size(1.6);
     case 'tiny': return { ...size(0.6), accel: s.accel * 1.25, turn: s.turn * 1.15 };
-    case 'ice': return { ...s, grip: s.grip * 0.5 };
+    case 'ice': return { ...s, grip: s.grip * 0.58 };
     case 'moon': return { ...s, jump: s.jump * 1.55 };
     default: return s;
   }

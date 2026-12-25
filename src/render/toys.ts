@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Body, Hazard, Ride, WRECKER_LENGTH, bodyOf } from '../sim/toys';
+import { Body, GEYSER_HEIGHT, Hazard, Ride, WRECKER_LENGTH, bodyOf, turnOf } from '../sim/toys';
 import { Sample, Track } from '../sim/track';
 import { Vec3 } from '../sim/vec';
 import { canvasTexture } from './scenery/kit';
@@ -20,13 +20,14 @@ export class Toys {
     for (const [k, g] of track.gates.entries()) {
       const mystery = g.rides.length > 1;
       const ride = track.rides[g.rides[g.slot % g.rides.length]];
-      if (ride.kind === 'loop') this.loop(ride);
+      if (ride.kind === 'loop' || ride.kind === 'wall') this.loop(ride);
+      this.hoops(ride);
       if (ride.kind === 'cannon') this.cannon(ride, g.halfWidth > 90 ? 3.6 : 1.9);
       if (ride.kind === 'jump') this.rings(ride, 4.6);
-      if (ride.kind === 'cannon' || ride.kind === 'jump') this.target(track.samples[ride.s1]);
+      if (g.halfWidth > 90 && ['cannon', 'jump', 'dive'].includes(ride.kind)) this.target(track.samples[ride.s1]);
       if (ride.kind === 'tube') tubes.push({ ride, r: mystery ? 1.5 : 1.9, color: mystery ? '#ffe14d' : RAINBOW[k % RAINBOW.length] });
       if (mystery && g.slot === 0) this.mystery(track.samples[g.i0 + 2]);
-      if (!mystery && g.halfWidth < 90) this.arrows(g.i0, g.lat);
+      if (g.up !== undefined) this.star(track.samples[Math.max(0, g.i0 - (g.up > 0 ? 14 : 24))], Math.sign(g.lat));
     }
     this.tubes(tubes);
     for (const h of track.hazards) this.hazard(h);
@@ -45,6 +46,11 @@ export class Toys {
       } else if (m.h.kind === 'sweeper') {
         m.o.position.copy(vec(b.a).add(vec(b.b)).multiplyScalar(0.5));
         m.o.quaternion.setFromUnitVectors(Z, vec(b.a).sub(vec(b.b)).normalize());
+      } else if (m.h.kind === 'stomper') m.o.position.copy(vec(b.a));
+      else if (m.h.kind === 'geyser') {
+        // Bubbles just before it blows.
+        const u = turnOf(m.h, clock);
+        m.o.scale.y = u < 0.4 ? Math.min(1, u * 14, (0.4 - u) * 8) : u > 0.82 ? 0.05 + 0.04 * Math.sin(clock * 50) : 0.001;
       } else {
         m.o.position.copy(vec(b.a));
         m.o.scale.setScalar(b.r);
@@ -125,6 +131,32 @@ export class Toys {
     this.group.add(mesh);
   }
 
+  /** Boost hoops to steer through on the way. */
+  private hoops(ride: Ride) {
+    if (!ride.hoops.length) return;
+    const mesh = new THREE.InstancedMesh(new THREE.TorusGeometry(2.6, 0.34, 10, 32), new THREE.MeshBasicMaterial({ color: '#12d8ff' }), ride.hoops.length);
+    const m = new THREE.Matrix4();
+    ride.hoops.forEach((h, i) => {
+      const d = vec(ride.pts[h.k + 1]).sub(vec(ride.pts[h.k])).normalize();
+      const p = vec(ride.pts[h.k]).addScaledVector(vec(ride.side), h.lat);
+      mesh.setMatrixAt(i, m.compose(p, new THREE.Quaternion().setFromUnitVectors(Z, d), new THREE.Vector3(1, 1, 1)));
+    });
+    mesh.frustumCulled = false;
+    this.group.add(mesh);
+  }
+
+  /** The only hint of a hidden way in: a little star on the edge where you should leave the road. */
+  private star(s: Sample, side: number) {
+    const shape = new THREE.Shape(Array.from({ length: 10 }, (_, i) => {
+      const [a, r] = [(i * Math.PI) / 5, i % 2 ? 0.22 : 0.5];
+      return new THREE.Vector2(Math.sin(a) * r, Math.cos(a) * r);
+    }));
+    const o = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.12, bevelEnabled: false }), new THREE.MeshBasicMaterial({ color: '#ffe14d' }));
+    o.position.copy(vec(s.p)).addScaledVector(vec(s.r), side * (s.hw - 0.1)).addScaledVector(vec(s.n), 0.7);
+    o.rotation.y = s.heading;
+    this.group.add(o);
+  }
+
   /** Bullseye where a flight comes down. */
   private target(s: Sample) {
     const map = canvasTexture(128, 128, (c) => {
@@ -192,25 +224,6 @@ export class Toys {
     this.group.add(o);
   }
 
-  /** Arrows on the road up to a side entrance. */
-  private arrows(i0: number, lat: number) {
-    const S = this.track.samples;
-    const pos: number[] = [];
-    const at = (i: number, x: number) => {
-      const s = S[Math.max(0, i)];
-      const w = s.hw - 0.2;
-      return vec(s.p).addScaledVector(vec(s.r), Math.max(-w, Math.min(w, x))).addScaledVector(vec(s.n), 0.06);
-    };
-    for (const d of [5, 11, 17, 23, 29])
-      for (const k of [-1, 1]) {
-        const q = [at(i0 - d + 2, lat), at(i0 - d, lat + k * 1.4), at(i0 - d + 1, lat + k * 1.4), at(i0 - d + 3, lat)];
-        for (const j of [0, 1, 2, 0, 2, 3]) pos.push(q[j].x, q[j].y, q[j].z);
-      }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    this.group.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: this.theme.warn, side: THREE.DoubleSide })));
-  }
-
   private hazard(h: Hazard) {
     const s = this.track.samples[h.idx];
     const o = new THREE.Group();
@@ -229,7 +242,49 @@ export class Toys {
       this.group.add(o);
       return;
     }
-    if (h.kind === 'wrecker') {
+    if (h.kind === 'geyser') {
+      const vent = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.35, 8, 24).rotateX(Math.PI / 2), shiny('#ffffff'));
+      vent.position.copy(vec(s.p)).addScaledVector(vec(s.r), h.lat).addScaledVector(vec(s.n), 0.1);
+      this.group.add(vent);
+      const spray = new THREE.MeshBasicMaterial({ color: '#8ff0ff', transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false });
+      const jet = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.1, GEYSER_HEIGHT, 14, 1, true), spray);
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.7, GEYSER_HEIGHT, 10), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+      jet.position.y = core.position.y = GEYSER_HEIGHT / 2;
+      o.add(jet, core);
+      for (let k = 0; k < 7; k++) {
+        const puff = new THREE.Mesh(new THREE.SphereGeometry(1.1, 10, 8), new THREE.MeshLambertMaterial({ color: '#ffffff' }));
+        puff.position.set(Math.sin(k * 0.9) * 1.7, GEYSER_HEIGHT + (k % 2) * 0.6, Math.cos(k * 0.9) * 1.7);
+        o.add(puff);
+      }
+      o.position.copy(vent.position);
+    } else if (h.kind === 'stomper') {
+      const block = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 3.4, 20), shiny('#ff3b5c'));
+      block.position.y = 0;
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(1.92, 0.24, 8, 28).rotateX(Math.PI / 2), shiny('#ffe14d'));
+      rim.position.y = -1.4;
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 12, 12), shiny('#ffffff'));
+      rod.position.y = 7;
+      o.add(block, rim, rod);
+      const mark = new THREE.Mesh(new THREE.CircleGeometry(2, 28), new THREE.MeshBasicMaterial({ color: '#1a1030', transparent: true, opacity: 0.35, side: THREE.DoubleSide }));
+      mark.position.copy(vec(s.p)).addScaledVector(vec(s.r), h.lat).addScaledVector(vec(s.n), 0.07);
+      mark.quaternion.setFromUnitVectors(Z, vec(s.n));
+      this.group.add(mark);
+      if (h.lat < 0) {
+        const frame = new THREE.Group();
+        const wide = s.hw + 1;
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(wide * 2 + 1, 1.8, 2.4), shiny('#4a2bd6'));
+        beam.position.y = 16;
+        frame.add(beam);
+        for (const x of [-wide, wide]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.8, 20, 0.8), shiny(this.theme.edge));
+          post.position.set(x, 6, 0);
+          frame.add(post);
+        }
+        frame.position.copy(vec(s.p));
+        frame.rotation.y = s.heading;
+        this.group.add(frame);
+      }
+    } else if (h.kind === 'wrecker') {
       // Hangs from the pivot, which is the group's origin.
       const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, WRECKER_LENGTH, 6), shiny('#ffffff'));
       rope.position.y = -WRECKER_LENGTH / 2;

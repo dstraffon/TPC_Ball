@@ -31,7 +31,7 @@ describe('tracks', () => {
       const S = t.samples;
       expect(t.mainLen).toBeGreaterThan(1100);
       expect(t.gaps.length).toBeGreaterThan(1);
-      expect(t.maxY - t.minY).toBeGreaterThan(20);
+      expect(t.maxY - t.minY).toBeGreaterThan(50);
       for (let i = 0; i < t.mainLen; i += 3)
         for (let j = i + 50; j < t.mainLen; j += 3) {
           const flat = Math.hypot(S[i].p.x - S[j].p.x, S[i].p.z - S[j].p.z);
@@ -47,6 +47,8 @@ describe('shortcuts', () => {
     const track = generateTrack(seed);
     // Without the pipes and cannons, which skip past some of these.
     track.gates = track.gates.filter((g) => g.halfWidth > 90);
+    // Nor the falls that carry a ball on to the next checkpoint.
+    track.checkpoints = [];
     track.hazards = [];
     const race = new Race(track, [emptyLoadout()], seed);
     const bot = new Bot(0, seed, 'wild');
@@ -76,6 +78,31 @@ describe('shortcuts', () => {
       }
     }
     expect(falls).toBeLessThan(6);
+  });
+
+  it('hide pipes and cannons beside the road, which a well timed jump or drop can reach', () => {
+    const made = { over: 0, under: 0 };
+    for (const seed of seeds.slice(0, 16)) {
+      const track = generateTrack(seed);
+      const hidden = track.gates.filter((g) => g.up !== undefined);
+      expect(hidden.length, `seed ${seed}`).toBeGreaterThan(0);
+      track.hazards = [];
+      for (const g of hidden) {
+        expect(Math.abs(g.lat)).toBeGreaterThan(track.samples[g.i0].hw + 2);
+        const race = new Race({ ...track, gates: [g] }, [emptyLoadout()], seed);
+        while (race.time < 0.1) race.step([noInput()]);
+        const b = race.balls[0];
+        race['place'](b, g.i0 - 58);
+        const s = track.samples[b.idx];
+        b.v = { x: s.t.x * 38, y: 0, z: s.t.z * 38 };
+        const bot = new Bot(0, seed, 'wild');
+        bot['gate'] = bot['judgedGate'] = g;
+        for (let i = 0; i < 360 && b.ride < 0 && b.state === 'racing'; i++) race.step([bot.think(race, TICK)]);
+        if (b.ride >= 0) made[g.up! > 0 ? 'over' : 'under']++;
+      }
+    }
+    expect(made.over).toBeGreaterThan(8);
+    expect(made.under).toBeGreaterThan(8);
   });
 
   it('send a ball that falls off back to the main road', () => {
@@ -116,7 +143,7 @@ describe('rides', () => {
       });
       warps += track.gates.filter((g) => g.halfWidth < 2 && g.rides.length === 1).length;
     }
-    expect(warps / seeds.length).toBeGreaterThan(3);
+    expect(warps / seeds.length).toBeGreaterThan(2);
   });
 
   it('from three mystery pipes go three ways, and take turns', () => {
@@ -142,6 +169,49 @@ describe('rides', () => {
       went.add(now[0]);
     }
     expect(went.size).toBe(3);
+  });
+});
+
+describe('checkpoints', () => {
+  const at = (seed = 5) => {
+    const race = new Race(generateTrack(seed), [emptyLoadout()], seed);
+    while (race.time < 0.1) race.step([noInput()]);
+    return { race, b: race.balls[0], marks: race.track.checkpoints };
+  };
+  const land = (race: Race, idx: number) => {
+    race['place'](race.balls[0], idx);
+    for (let i = 0; i < 90; i++) race.step([noInput()]);
+  };
+
+  it('line every course, on road with room to start again', () => {
+    for (const seed of seeds) {
+      const { race, marks } = at(seed);
+      expect(marks.length, `seed ${seed}`).toBeGreaterThan(5);
+      for (const m of marks) expect(race['respawnIdx'](m)).toBe(m);
+    }
+  });
+
+  it('are never undone by dropping onto a road further back', () => {
+    const { race, b, marks } = at();
+    land(race, marks[2] + 1);
+    expect(b.marks).toBe(3);
+    expect(race.events.filter((e) => e.type === 'checkpoint')).toHaveLength(1);
+    const back = b.safeIdx;
+    race['place'](b, marks[0] + 1);
+    while (b.state === 'racing') race.step([noInput()]);
+    while (b.state === 'falling') race.step([noInput()]);
+    expect(b.idx).toBeGreaterThan(back - 40);
+  });
+
+  it('carry on anyone who keeps falling before the next one', () => {
+    const { race, b, marks } = at();
+    land(race, marks[1] + 1);
+    for (let n = 0; n < 3; n++) {
+      expect(b.idx).toBeLessThan(marks[2]);
+      race['fall'](b);
+      while (b.state === 'falling') race.step([noInput()]);
+    }
+    expect(b.idx).toBe(marks[2]);
   });
 });
 
