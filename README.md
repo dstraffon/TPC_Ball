@@ -2,7 +2,7 @@
 
 A party racing game. Four balls race along thin roads in the sky, and between races everyone drafts an upgrade. First to five wins takes the match.
 
-This is the first prototype: one human against three bots, in the browser.
+This is a browser prototype. Play alone against three bots, or with up to three friends using a lobby code.
 
 ## Run it
 
@@ -20,7 +20,7 @@ npm run build    # one self-contained file: dist/index.html
 | W A S D or arrows | Move |
 | Space | Jump |
 | 1 to 5 | Fire the ability on that key |
-| Esc or P | Pause |
+| Esc or P | Pause (online, the menu opens but the race goes on) |
 | M | Sound on or off |
 | Enter | Skip ahead once you have finished |
 
@@ -33,9 +33,24 @@ npm run build    # one self-contained file: dist/index.html
 - Picking an upgrade again makes it stronger. A sixth ability replaces your lowest-level one.
 - 25 seconds after the first finisher, everyone still racing is ranked by distance.
 
+## Play with friends
+
+1. Choose **Play with friends**, type a name and press **Host a lobby**.
+2. Send the four letter code, or the invite link, to your friends.
+3. Press **Start the match**. Bots fill empty seats.
+
+Anyone who joins mid-match takes over a bot, and a bot takes over for anyone who leaves. The host's browser runs the match, so it ends if the host leaves. Everyone needs the same version of the game.
+
+Browsers connect straight to the host. [PeerJS](https://peerjs.com)'s free public server introduces them and relays traffic for networks that block direct connections. To use your own [PeerServer](https://github.com/peers/peerjs-server) instead, for example while working offline:
+
+```sh
+npx peerjs --port 9000 --path /
+VITE_PEER_HOST=localhost:9000 npm run dev
+```
+
 ## Code
 
-`src/sim` holds the whole game with no rendering or browser code. It advances in fixed 1/120 s steps from one small input per player, so a multiplayer host could run it as it is.
+`src/sim` holds the whole game with no rendering or browser code. It advances in fixed 1/120 s steps from one small input per player, so the host of an online match runs exactly the same code.
 
 | File | What to change there |
 | --- | --- |
@@ -44,5 +59,8 @@ npm run build    # one self-contained file: dist/index.html
 | `src/sim/race.ts` | Physics, collisions, damage, respawns, abilities |
 | `src/sim/bot.ts` | Bot driving, difficulty and draft taste |
 | `src/sim/match.ts` | Wins needed and draft rules |
+| `src/net/sync.ts` | Prediction and correction, which hide lag |
+| `src/net/protocol.ts` | Messages between host and guests. Raise `VERSION` when they or the race rules change |
+| `src/net/room.ts` | Lobby codes and connections |
 | `src/render` | three.js view, camera, effects and colour themes |
 | `src/ui`, `src/style.css` | Menus, HUD and draft screen |

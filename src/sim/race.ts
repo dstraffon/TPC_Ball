@@ -88,6 +88,11 @@ const COUNTDOWN = 3;
 const FINISH_WINDOW = 25;
 const FALL_DEPTH = 15;
 const PULSE_RADIUS = 13;
+const STATES: readonly BallState[] = ['racing', 'falling', 'popped', 'finished'];
+const PACKED = [
+  'yaw', 'coyote', 'health', 'boostT', 'boostPower', 'pullT', 'pullPower', 'reversedT', 'shieldT', 'respawnT',
+  'idx', 's', 'lat', 'safeIdx', 'finishTime', 'lastHitBy', 'lastHitT', 'falls',
+] as const satisfies readonly (keyof Ball)[];
 export const PULL_RADIUS = 24;
 
 export class Race {
@@ -95,6 +100,8 @@ export class Race {
   missiles: Missile[] = [];
   events: RaceEvent[] = [];
   time = -COUNTDOWN;
+  /** Steps taken so far. Online, this is the clock everyone agrees on. */
+  tick = 0;
   /** Seconds until stragglers are cut off, once someone has finished. */
   closing = Infinity;
   over = false;
@@ -122,6 +129,49 @@ export class Race {
         finishTime: Infinity, lastHitBy: -1, lastHitT: -99, falls: 0,
       } satisfies Ball;
     });
+  }
+
+  /** Everything that changes during a race as plain numbers, for sending to other players. */
+  pack(): number[] {
+    const out = [this.tick, this.time, this.closing, this.over ? 1 : 0, this.missileId, this.missiles.length, this.contacts.size];
+    for (const b of this.balls) {
+      out.push(STATES.indexOf(b.state), b.grounded ? 1 : 0, b.jumpHeld ? 1 : 0, b.p.x, b.p.y, b.p.z, b.v.x, b.v.y, b.v.z);
+      for (const k of PACKED) out.push(b[k]);
+      out.push(...b.cooldowns);
+    }
+    for (const m of this.missiles) out.push(m.id, m.owner, m.target, m.p.x, m.p.y, m.p.z, m.v.x, m.v.y, m.v.z, m.idx, m.dir, m.ttl, m.power);
+    for (const [k, t] of this.contacts) out.push(k, t);
+    return out;
+  }
+
+  /** Puts a race with the same track and loadouts into a state made by `pack`. */
+  unpack(data: ArrayLike<number>) {
+    let i = 0;
+    const next = () => data[i++];
+    const vec = () => v3(next(), next(), next());
+    this.tick = next();
+    this.time = next();
+    this.closing = next();
+    this.over = next() === 1;
+    this.missileId = next();
+    const missiles = next();
+    const contacts = next();
+    for (const b of this.balls) {
+      b.state = STATES[next()];
+      b.grounded = next() === 1;
+      b.jumpHeld = next() === 1;
+      b.p = vec();
+      b.v = vec();
+      for (const k of PACKED) b[k] = next();
+      for (let c = 0; c < b.cooldowns.length; c++) b.cooldowns[c] = next();
+      b.prev = { ...b.p };
+      b.prevYaw = b.yaw;
+    }
+    this.missiles = Array.from({ length: missiles }, () => {
+      const [id, owner, target, p, v] = [next(), next(), next(), vec(), vec()];
+      return { id, owner, target, p, prev: { ...p }, v, idx: next(), dir: next() as 1 | -1, ttl: next(), power: next() };
+    });
+    this.contacts = new Map(Array.from({ length: contacts }, () => [next(), next()]));
   }
 
   /** Racer ids from first to last. */
@@ -155,6 +205,7 @@ export class Race {
   step(inputs: Input[]) {
     const dt = TICK;
     const before = this.time;
+    this.tick++;
     this.time += dt;
     if (this.time < 0) {
       const n = Math.ceil(-this.time);

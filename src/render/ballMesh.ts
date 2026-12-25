@@ -97,6 +97,11 @@ class Tag {
     this.sprite.renderOrder = 5;
     this.sprite.scale.set(3.4, 1.17, 1);
   }
+  rename(name: string) {
+    if (name === this.r.name) return;
+    this.r = { ...this.r, name };
+    this.shown = -1;
+  }
   draw(frac: number) {
     const v = Math.round(frac * 40);
     if (v === this.shown) return;
@@ -108,9 +113,9 @@ class Tag {
     c.lineJoin = 'round';
     c.lineWidth = 9;
     c.strokeStyle = '#1a1030';
-    c.strokeText(this.r.name, 128, 40);
+    c.strokeText(this.r.name, 128, 40, 240);
     c.fillStyle = '#ffffff';
-    c.fillText(this.r.name, 128, 40);
+    c.fillText(this.r.name, 128, 40, 240);
     c.fillStyle = '#1a1030';
     c.beginPath();
     c.roundRect(48, 56, 160, 24, 12);

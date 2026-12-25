@@ -23,6 +23,16 @@ export interface Draft {
   picks: UpgradeId[];
 }
 
+/** A match as plain data, for sending to other players. */
+export interface MatchData {
+  seed: number;
+  round: number;
+  wins: number[];
+  loadouts: Loadout[];
+  lastOrder: number[];
+  draft: Draft | null;
+}
+
 /** Everything that carries over between races. */
 export class Match {
   wins: number[];
@@ -36,6 +46,21 @@ export class Match {
     this.rng = new Rng(seed);
     this.wins = Array(players).fill(0);
     this.loadouts = Array.from({ length: players }, emptyLoadout);
+  }
+
+  save(): MatchData {
+    const { seed, round, wins, loadouts, lastOrder, draft } = this;
+    return { seed, round, wins, loadouts, lastOrder, draft };
+  }
+
+  static load(d: MatchData): Match {
+    const m = new Match(d.wins.length, d.seed);
+    m.round = d.round;
+    m.wins = d.wins;
+    m.loadouts = d.loadouts;
+    m.lastOrder = d.lastOrder;
+    m.draft = d.draft;
+    return m;
   }
 
   trackSeed(): number {

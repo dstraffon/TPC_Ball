@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>TPC Ball</title>
-<meta name="claude:search" content="A 3D party racing game played with a keyboard. Roll a ball along thin candy-coloured roads in the sky against three computer rivals, then draft an upgrade between races. First to five wins. Bold, whimsical look with a giant ball pit below; similar to kart racers and marble rolling games.">
+<meta name="claude:search" content="A 3D party racing game played with a keyboard. Roll a ball along thin candy-coloured roads in the sky against computer rivals or friends with a lobby code, then draft an upgrade between races. First to five wins. Bold, whimsical look with a giant ball pit below; similar to kart racers and marble rolling games.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 </head>
 <body data-screen="title">
@@ -17,6 +17,7 @@
   </div>
   <form id="play-form">
     <button class="go" id="play">Play</button>
+    <button class="go alt" id="to-friends" type="button">Play with friends</button>
     <fieldset>
       <legend>Bots</legend>
       <label><input type="radio" name="difficulty" id="d-chill" value="chill"><span>Chill</span></label>
@@ -30,6 +31,44 @@
       <li><kbd>Esc</kbd> Pause</li>
     </ul>
   </form>
+</section>
+
+<section id="friends" class="screen">
+  <div class="panel">
+    <h2>Play with friends</h2>
+    <p>Up to four players. Bots fill any empty seats.</p>
+    <form id="friends-form">
+      <label class="field">Your name<input type="text" id="name" maxlength="12" autocomplete="off" spellcheck="false" required></label>
+      <div class="choice">
+        <button class="go" id="host" type="button">Host a lobby</button>
+        <span>or</span>
+        <label class="field">Lobby code<input type="text" id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+        <button class="go alt" id="join">Join</button>
+      </div>
+    </form>
+    <p class="status" id="friends-status" role="status"></p>
+    <button class="plain" id="friends-back" type="button">Back</button>
+  </div>
+</section>
+
+<section id="lobby" class="screen">
+  <div class="panel">
+    <p>Lobby code</p>
+    <h2 id="lobby-code"></h2>
+    <button class="plain" id="copy" type="button"></button>
+    <ol id="seats"></ol>
+    <form id="lobby-form">
+      <fieldset id="lobby-bots">
+        <legend>Bots</legend>
+        <label><input type="radio" name="difficulty" value="chill"><span>Chill</span></label>
+        <label><input type="radio" name="difficulty" value="normal" checked><span>Normal</span></label>
+        <label><input type="radio" name="difficulty" value="wild"><span>Wild</span></label>
+      </fieldset>
+      <button class="go" id="start">Start the match</button>
+    </form>
+    <p class="status" id="lobby-status" role="status"></p>
+    <button class="plain" id="leave" type="button">Leave lobby</button>
+  </div>
 </section>
 
 <section id="hud" class="screen">
@@ -50,7 +89,7 @@
 </section>
 
 <section id="draft" class="screen">
-  <header><div><h2 id="draft-title"></h2><p id="draft-sub"></p></div><ol id="draft-order"></ol></header>
+  <header><div><h2><span id="draft-title"></span> <span id="draft-clock" hidden></span></h2><p id="draft-sub"></p></div><ol id="draft-order"></ol></header>
   <div id="cards"></div>
   <div class="bottom"><div id="build"></div><button class="go" id="draft-next" hidden>Next race</button></div>
 </section>
@@ -60,7 +99,7 @@
 </section>
 
 <div id="pause" hidden>
-  <h2>Paused</h2>
+  <h2 id="pause-title">Paused</h2>
   <ul class="keys">
     <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</li><li><kbd>Space</kbd> Jump</li><li><kbd>1</kbd>to<kbd>5</kbd> Abilities</li>
   </ul>
