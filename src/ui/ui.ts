@@ -3,8 +3,8 @@ import { Seat, cleanName } from '../net/protocol';
 import { CODE_LENGTH, cleanCode } from '../net/room';
 import { Difficulty } from '../sim/bot';
 import { Match, POINTS, POINTS_TO_WIN } from '../sim/match';
-import { Ball, HITS, HitWith, Race, RaceEvent } from '../sim/race';
-import { TWISTS, Twist } from '../sim/twist';
+import { Ball, HitWith, Race, RaceEvent } from '../sim/race';
+import { TWISTS, Twist, twisted } from '../sim/twist';
 import { PASSIVE_IDS, Stats, UPGRADES, UpgradeId, draftEffect, emptyLoadout, statsFor } from '../sim/upgrades';
 import { icon } from './icons';
 
@@ -27,31 +27,30 @@ const time = (t: number) => (t < Infinity ? `${t.toFixed(1)} s` : 'Did not finis
 
 /** Race speeds are in metres a second. */
 const kmh = (v: number) => Math.round(v * 3.6);
-/** Where the speedometer's needle runs out of dial. */
+/** The speed that fills the speedometer. */
 const DIAL = 360;
-const dialTurn = (k: number) => -135 + 270 * Math.min(1, k / DIAL);
 
 const BASE = statsFor(emptyLoadout());
-/** Rows of the stats panel. Each is a number where more is better. */
-const STAT_ROWS: [string, (s: Stats) => number][] = [
+/** Columns of the stats table. Each is a number where more is better. */
+const STAT_COLS: [string, (s: Stats) => number][] = [
   ['Top speed', (s) => s.topSpeed],
   ['Acceleration', (s) => s.accel],
   ['Turning', (s) => s.turn],
-  ['Jump height', (s) => s.jump ** 2],
+  ['Jump', (s) => s.jump ** 2],
   ['Weight', (s) => s.mass],
   ['Health', (s) => s.maxHealth],
   ['Recharge', (s) => 1 / s.cooldown],
 ];
-/** What happened, told to the ball it happened to, and by the ball that did it. `$` is the other one. */
-const TOLD: Record<HitWith, [toMe: string, byMe: string, thing: string]> = {
-  bump: ['$ rammed you', 'You rammed $', 'bump'],
-  missile: ['$ hit you with a missile', 'Your missile hit $', 'missile'],
-  pull: ['$ caught you in Gravity Pull', 'Your Gravity Pull caught $', 'Gravity Pull'],
-  pulse: ['$ blasted you with Pulse', 'Your Pulse blasted $', 'Pulse'],
-  reverse: ['$ reversed your controls', 'You reversed $’s controls', 'Reverse Controls'],
-  freeze: ['$ froze you with Freeze Ray', 'You froze $', 'Freeze Ray'],
-  goo: ['You rolled into $’s goo', '$ rolled into your goo', 'goo'],
-  swap: ['$ swapped places with you', 'You swapped places with $', 'Swap Places'],
+/** What a rival did to you. The icon beside it says with what. */
+const DID: Record<HitWith, string> = {
+  bump: 'bumped you',
+  missile: 'hit you',
+  pull: 'pulled you in',
+  pulse: 'blasted you',
+  reverse: 'reversed your controls',
+  freeze: 'froze you',
+  goo: 'gooed you',
+  swap: 'swapped places with you',
 };
 const hitIcon = (w: HitWith) => (w === 'bump' ? '' : icon(w));
 
@@ -75,8 +74,11 @@ export class UI {
   onMute: () => void = () => {};
   private bigT = 0;
   private slotCount = -1;
-  /** Whose numbers the stats panel shows. */
-  private watched = 0;
+  /** The one line of text during a race, and how long it has left. */
+  private said = '';
+  private saidT = 0;
+  /** The stats table is held open. */
+  private comparing = false;
 
   constructor() {
     for (const f of [$('play-form') as HTMLFormElement])
@@ -177,6 +179,7 @@ export class UI {
   }
 
   paused(on: boolean) {
+    this.compare(false);
     $('pause-title').textContent = this.role === 'solo' ? 'Paused' : 'The race goes on!';
     $('quit').textContent = this.role === 'solo' ? 'Quit to title' : 'Leave the match';
     $('pause').hidden = !on;
@@ -197,145 +200,99 @@ export class UI {
   }
 
   /** Names the environment and this race's twist while the countdown runs. */
-  where(place: string, twist: Twist) {
-    this.shout(place, twist === 'none' ? '' : `${TWISTS[twist].name}: ${TWISTS[twist].blurb}`);
-  }
-  /** A line across the top of the race for a few seconds. */
-  shout(text: string, small = '') {
+  where(place: string, twist: Twist, round: number) {
+    const rule = twist === 'none' ? '' : `${TWISTS[twist].name}: ${TWISTS[twist].blurb}`;
     const e = $('where').cloneNode() as HTMLElement;
-    e.textContent = text;
-    if (small) e.append(Object.assign(document.createElement('small'), { textContent: small }));
+    e.textContent = place;
+    if (rule) e.append(Object.assign(document.createElement('small'), { textContent: rule }));
     // A fresh element starts its animation again.
     $('where').replaceWith(e);
+    $('pause-race').textContent = [`Race ${round}`, place, rule].filter(Boolean).join(' · ');
   }
 
-  /** Plain text for the feed. */
-  note = (text: string) => this.feed(esc(text));
-  feed(parts: string) {
+  /** People joining and leaving. Nothing else gets a pop-up of its own. */
+  note(text: string) {
     const li = document.createElement('li');
-    li.innerHTML = parts;
+    li.textContent = text;
     const f = $('feed');
     f.append(li);
-    while (f.children.length > 4) f.firstChild!.remove();
+    while (f.children.length > 2) f.firstChild!.remove();
     setTimeout(() => li.remove(), 4000);
   }
-  /** What a hit was made with, for the end of a sentence. */
-  using = (w: HitWith) => (w === 'bump' ? '' : ` with ${TOLD[w][2]}`);
 
-  /** Tells the player about something they did or had done to them. */
-  private tell(cls: string, w: HitWith, text: string, damage = 0) {
-    const li = document.createElement('li');
-    li.className = cls;
-    li.innerHTML = `${hitIcon(w)}<span>${text}</span>${damage >= 1 ? `<b>−${Math.round(damage)}</b>` : ''}`;
-    const list = $('hits');
-    list.append(li);
-    while (list.children.length > 3) list.firstChild!.remove();
-    setTimeout(() => li.remove(), 3200);
+  /** Shows a line above the abilities. There is only ever one: a newer one takes its place. */
+  say(markup: string, seconds = 2) {
+    this.said = markup;
+    this.saidT = seconds;
   }
+  /** Tells the player who just hit them, and with what. What they did to others shows on the road. */
   hit(e: Extract<RaceEvent, { type: 'hit' }>, me: number) {
-    const told = TOLD[e.with];
-    if (e.target !== me && e.by !== me) {
-      if (e.with !== 'bump') this.feed(`${this.name(e.by)}${hitIcon(e.with)}${this.name(e.target)}${e.blocked ? ' blocked' : ''}`);
-      return;
-    }
-    // Rubbing shoulders happens all the time; only report a real knock.
-    if (e.with === 'bump' && (e.blocked || e.damage < 5)) return;
-    const mine = e.target === me;
-    const other = this.name(mine ? e.by : e.target);
-    if (e.blocked) this.tell('block', e.with, mine ? `Your bubble blocked ${other}’s ${told[2]}` : `${other}’s bubble blocked your ${told[2]}`);
-    else this.tell(mine ? 'ouch' : 'nice', e.with, told[mine ? 0 : 1].replace('$', () => other), e.damage);
+    // Balls rub shoulders all the time, and you can see and hear it.
+    if (e.target !== me || e.by === me || e.blocked || e.with === 'bump') return;
+    this.say(`${hitIcon(e.with)}${this.name(e.by)} ${DID[e.with]}`);
   }
-  missed() {
-    this.tell('miss', 'missile', 'Your missile missed');
+  /** Someone sent us off the road or popped us. */
+  out(e: Extract<RaceEvent, { type: 'pop' | 'fall' }>, me: number) {
+    if (e.ball !== me || e.by < 0 || e.by === me) return;
+    this.say(`${hitIcon(e.with)}${this.name(e.by)} ${e.type === 'pop' ? 'popped you' : 'knocked you off'}`, 2.5);
   }
 
-  /** Clears messages from the last race and goes back to our own stats. */
-  newRace(me: number) {
-    this.needle = this.peak = 0;
-    this.dialMarks();
-    this.watched = me;
-    $('hits').textContent = '';
+  /** Clears messages from the last race. */
+  newRace() {
+    this.needle = 0;
+    this.saidT = 0;
+    this.compare(false);
     $('feed').textContent = '';
     this.marks([]);
   }
-  watchNext() {
-    this.watched = (this.watched + 1) % this.names.length;
-  }
-  private dialMarks() {
-    $('speedo-ticks').innerHTML = Array.from({ length: 10 }, (_, i) => `<path d="M100 8V${i % 3 ? 16 : 24}" transform="rotate(${dialTurn(i * 40)} 100 100)"/>`).join('');
-  }
+
   private needle = 0;
-  private peak = 0;
   private speedo(b: Ball, dt: number) {
-    const v = b.state === 'racing' || b.state === 'finished' ? Math.hypot(b.v.x, b.v.y, b.v.z) * 3.6 : 0;
+    const v = b.state === 'racing' || b.state === 'finished' ? kmh(Math.hypot(b.v.x, b.v.y, b.v.z)) : 0;
     this.needle += (v - this.needle) * Math.min(1, dt * 12);
-    this.peak = Math.max(this.peak, this.needle);
     $('speedo-num').textContent = String(Math.round(this.needle));
-    $('speedo-needle').setAttribute('transform', `rotate(${dialTurn(this.needle).toFixed(1)} 100 100)`);
-    $('speedo-peak').setAttribute('transform', `rotate(${dialTurn(this.peak).toFixed(1)} 100 100) translate(0 5)`);
     $('speedo-fill').style.strokeDasharray = `${Math.min(100, (this.needle / DIAL) * 100).toFixed(1)} 200`;
-    const box = $('speedo');
-    box.classList.toggle('fast', this.needle > 170);
-    box.classList.toggle('mad', this.needle > 230);
   }
 
-  private stats(race: Race, me: number) {
-    const b = race.balls[this.watched];
-    const l = b.loadout;
-    const s = b.stats;
-    const speed = b.state === 'racing' || b.state === 'finished' ? Math.hypot(b.v.x, b.v.y, b.v.z) : 0;
-    const left = (t: number) => ` ${Math.ceil(t)} s`;
-    const now: [string, string][] = [];
-    if (b.state === 'racing') {
-      if (b.bubbleT > 0) now.push(['good', 'Shielded' + left(b.bubbleT)]);
-      if (b.boostT > 0) now.push(['good', 'Boosted' + left(b.boostT)]);
-      if (race.inSlipstream(b)) now.push(['good', 'Slipstream']);
-      if (b.slowT > 0) now.push(['bad', 'Slowed' + left(b.slowT)]);
-      if (b.reversedT > 0) now.push(['bad', 'Reversed' + left(b.reversedT)]);
-    }
-    const extras = PASSIVE_IDS.filter((id) => l.passives[id] && ['armor', 'spikes', 'regen', 'slipstream', 'airjump'].includes(id));
-    // Our own abilities are already along the bottom.
-    const chips = [...(this.watched === me ? [] : l.actives.map((a) => [a.id, a.level] as const)), ...extras.map((id) => [id, l.passives[id]] as const)];
-    html('stats', `<header>${ball(b.id, 'lg')}<b>${this.watched === me ? 'Your ball' : esc(this.names[b.id])}</b><kbd>Tab</kbd></header>
-      <p class="speed"><strong>${kmh(speed)}</strong> km/h<small>top ${kmh(race.topSpeedOf(b))}</small></p>
-      <div class="now">${now.map(([c, t]) => `<span class="${c}">${t}</span>`).join('')}</div>
-      <dl>${STAT_ROWS.map(([label, of]) => {
-        const k = of(s) / of(BASE);
-        const pct = Math.round((k - 1) * 100);
-        return `<div class="${pct ? 'up' : ''}"><dt>${label}</dt><dd>${pct ? `+${pct}%` : 'Base'}</dd><i style="--v:${Math.min(1, k / 2.5).toFixed(3)}"></i></div>`;
-      }).join('')}</dl>
-      ${chips.length ? `<ul>${chips.map(([id, n]) => `<li>${icon(id)}${UPGRADES[id].name}${n > 1 ? ` ${n}` : ''}</li>`).join('')}</ul>` : ''}`);
+  /** Opens or closes the table of everyone's stats and upgrades. */
+  compare(open: boolean) {
+    this.comparing = open;
+    $('compare').hidden = !open;
+  }
+  private table(race: Race, me: number) {
+    const base = twisted(BASE, race.twist);
+    html('compare', `<table><thead><tr><th></th>${STAT_COLS.map(([label]) => `<th scope="col">${label}</th>`).join('')}</tr></thead>
+      ${race.order().map((i) => {
+        const { stats, loadout } = race.balls[i];
+        const cells = STAT_COLS.map(([, of]) => {
+          const pct = Math.round((of(stats) / of(base) - 1) * 100);
+          return pct ? `<td class="up">${pct > 0 ? '+' : ''}${pct}%</td>` : '<td>·</td>';
+        });
+        const has = [...loadout.actives.map((a) => [a.id, a.level] as const), ...PASSIVE_IDS.filter((id) => loadout.passives[id]).map((id) => [id, loadout.passives[id]] as const)];
+        return `<tbody class="${i === me ? 'me' : ''}"><tr><th scope="row">${this.name(i)}</th>${cells.join('')}</tr>
+          <tr><td colspan="${STAT_COLS.length + 1}">${has.map(([id, n]) => `<span title="${UPGRADES[id].name}">${icon(id)}${n > 1 ? n : ''}</span>`).join('') || 'No upgrades yet'}</td></tr></tbody>`;
+      }).join('')}</table>`);
   }
 
-  /** Markers over the rivals our ready abilities are aimed at. */
-  marks(list: { id: number; x: number; y: number; r: number; keys: number[]; missile: boolean }[]) {
+  /** Rings around the rivals our ready abilities are aimed at. Red means our missile is on its way there. */
+  marks(list: { x: number; y: number; r: number; missile: boolean }[]) {
     const box = $('marks');
-    while (box.children.length < list.length) box.append(document.createElement('div'));
+    while (box.children.length < list.length) box.append(document.createElement('i'));
     [...box.children].forEach((e, i) => {
       const el = e as HTMLElement;
       const m = list[i];
       el.hidden = !m;
       if (!m) return;
-      const size = Math.max(34, m.r * 2.7);
       el.className = m.missile ? 'locked' : '';
-      el.style.cssText = `transform:translate(${m.x.toFixed(1)}px,${m.y.toFixed(1)}px);--size:${size.toFixed(0)}px`;
-      const inner = `<i></i><span>${m.missile ? icon('missile') : ''}${m.keys.map((k) => `<kbd>${k}</kbd>`).join('')}</span>`;
-      if (el.dataset.h !== inner) {
-        el.dataset.h = inner;
-        el.innerHTML = inner;
-      }
+      el.style.cssText = `transform:translate(${m.x.toFixed(1)}px,${m.y.toFixed(1)}px) translate(-50%,-50%);width:${Math.max(30, m.r * 2.7).toFixed(0)}px`;
     });
   }
 
-  /** The line above an ability saying who it would reach. */
-  private aimLine(race: Race, b: Ball, slot: number): string {
-    const id = b.loadout.actives[slot].id;
-    if (!['missile', 'reverse', 'freeze', 'swap', 'pulse', 'pull'].includes(id)) return '';
+  /** Who an ability would reach, as dots in their colours. An arrow means they are behind. */
+  private aimDots(race: Race, b: Ball, slot: number): string {
     const at = race.aim(b.id, slot);
-    if (!at.length) return '<span class="none">No target</span>';
-    if (id === 'pulse' || id === 'pull') return `<span>${at.map((i) => ball(i)).join('')}${at.length === 1 ? esc(this.names[at[0]]) : ` ${at.length} balls`}</span>`;
-    const back = race.balls[at[0]].s < b.s;
-    return `<span>${ball(at[0])}<b>${esc(this.names[at[0]])}</b>${back ? '<u title="Behind you"></u>' : ''}</span>`;
+    const back = at.length === 1 && race.balls[at[0]].s < b.s;
+    return at.map((i) => ball(i)).join('') + (back ? '<u></u>' : '');
   }
 
   name = (i: number) => `${ball(i)}<b>${esc(this.names[i] ?? '')}</b>`;
@@ -346,9 +303,8 @@ export class UI {
     const order = race.order();
     const place = order.indexOf(me);
     html('place', ORD[place]);
-    html('round', `Race ${match.round}${race.twist === 'none' ? '' : `<span>${TWISTS[race.twist].name}</span>`}`);
     const scores = match.scores();
-    html('board', order.map((i) => `<li class="${i === me ? 'me' : ''}">${ball(i)}<span>${esc(this.names[i])}</span>${score(scores[i], i)}</li>`).join(''));
+    html('board', order.map((i) => `<li class="${i === me ? 'me' : ''}">${ball(i)}<span>${esc(this.names[i])}</span><b>${scores[i]}</b></li>`).join(''));
     for (const o of race.balls) {
       const dot = $('course').children[o.id + 1] as HTMLElement;
       dot.classList.toggle('me', o.id === me);
@@ -359,7 +315,7 @@ export class UI {
     const bar = $('health-fill');
     bar.style.width = `${frac * 100}%`;
     bar.classList.toggle('low', frac < 0.35);
-    $('health-num').textContent = String(Math.ceil(b.health));
+    $('health').setAttribute('aria-label', `Health ${Math.ceil(b.health)} of ${b.stats.maxHealth}`);
 
     const acts = b.loadout.actives;
     const key = acts.map((a) => a.id + a.level).join();
@@ -367,35 +323,33 @@ export class UI {
       $('slots').dataset.k = key;
       this.slotCount = acts.length;
       $('slots').innerHTML = acts
-        .map((a, i) => `<li><div class="aim" id="aim-${i}"></div><div class="key"><kbd>${i + 1}</kbd>${icon(a.id)}<span>${UPGRADES[a.id].name}${a.level > 1 ? ` ${a.level}` : ''}</span><em></em><u></u></div></li>`)
+        .map((a, i) => `<li><div class="aim" id="aim-${i}"></div><span>${UPGRADES[a.id].name}</span><div class="key">${icon(a.id)}<em></em></div><kbd>${i + 1}</kbd></li>`)
         .join('');
     }
     acts.forEach((_, i) => {
       const li = $('slots').children[i] as HTMLElement;
       const left = b.cooldowns[i];
       li.classList.toggle('ready', left <= 0);
-      li.style.setProperty('--left', String(left / race.cooldownOf(b, i)));
-      html(`aim-${i}`, this.aimLine(race, b, i));
-      li.querySelector('.key u')!.textContent = left > 0 ? String(Math.ceil(left)) : '';
+      html(`aim-${i}`, this.aimDots(race, b, i));
+      li.querySelector('em')!.textContent = left > 0 ? String(Math.ceil(left)) : '';
     });
 
-    this.stats(race, me);
+    // Which key is which, until the race starts.
+    $('slots').classList.toggle('named', race.time < 0);
     this.speedo(b, dt);
+    if (this.comparing) this.table(race, me);
 
-    const chasing = race.missiles.find((m) => m.target === me && m.owner !== me);
-    const by = race.time - b.lastHitT < 5 && b.lastHitBy >= 0 && b.lastHitBy !== me ? this.names[b.lastHitBy] : '';
-    const alert =
-      b.state === 'racing' && b.reversedT > 0 ? 'Controls reversed!'
-      : b.state === 'racing' && b.slowT > 0 ? (b.lastHitWith === HITS.indexOf('goo') ? 'Stuck in goo!' : 'Frozen!')
-      : b.state === 'racing' && chasing ? `${this.names[chasing.owner]}’s missile is chasing you!`
-      : b.state === 'falling' ? (by ? `Knocked off by ${by}!` : 'Overboard!')
-      : b.state === 'popped' ? (by ? `Popped by ${by}!` : 'Popped!')
-      : race.closing < Infinity && !race.over && b.state !== 'finished' ? `Finish within ${Math.ceil(race.closing)} s`
+    this.saidT -= dt;
+    const chasing = b.state === 'racing' && race.missiles.find((m) => m.target === me && m.owner !== me);
+    const helpless = b.state === 'racing' && (b.reversedT > 0 || b.slowT > 0);
+    html('line',
+      chasing ? `${icon('missile')}${this.name(chasing.owner)} incoming!`
+      : this.said && (this.saidT > 0 || helpless) ? this.said
       : b.state === 'finished' && !race.over ? (this.role === 'solo' ? 'Press Enter to skip ahead' : 'Waiting for the others')
-      : match.round === 1 && race.time > 0 && race.time < 7 ? 'Steer with A and D. Jump the striped edges with Space.'
-      : '';
-    $('alert').textContent = alert;
-    $('alert').classList.toggle('danger', b.state === 'racing' && (b.reversedT > 0 || b.slowT > 0 || !!chasing));
+      : race.closing < 10 && !race.over && b.state !== 'finished' ? `${Math.ceil(race.closing)} s left to finish`
+      : match.round === 1 && race.time > 0 && race.time < 6 ? 'Jump the striped edges with Space'
+      : '');
+    if (this.saidT <= 0 && !helpless) this.said = '';
   }
 
   /** A button that moves everyone on. Only the host can press it. */

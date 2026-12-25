@@ -83,9 +83,9 @@ function startRace() {
   focus = me;
   const theme = pickTheme(match.seed, match.round);
   view.load(race, theme, focus, ui.names);
-  ui.where(theme.name, race.twist);
+  ui.where(theme.name, race.twist, match.round);
   keys.clear();
-  ui.newRace(focus);
+  ui.newRace();
   if (online?.role === 'host') {
     online.raceId++;
     for (const g of online.guests) g.input = new RemoteInput();
@@ -426,7 +426,7 @@ const keys = new Keys((code) => {
     return true;
   }
   if (code === 'Tab' && screen === 'hud' && !paused) {
-    ui.watchNext();
+    ui.compare(true);
     return true;
   }
   if (code === 'Enter' && screen === 'hud' && !online && !paused && race.balls[me].state === 'finished') {
@@ -440,6 +440,9 @@ const keys = new Keys((code) => {
   }
   return false;
 });
+
+addEventListener('keyup', (e) => e.code === 'Tab' && ui.compare(false));
+addEventListener('blur', () => ui.compare(false));
 
 function toggleMute() {
   sound.muted = !sound.muted;
@@ -489,7 +492,6 @@ function openInvite() {
 function onEvent(e: RaceEvent) {
   view.onEvent(e, race, focus);
   if (screen !== 'hud') return;
-  const n = ui.name;
   switch (e.type) {
     case 'count': ui.big(String(e.n)); sound.count(); break;
     case 'go': ui.big('Go!', 0.8); sound.go(); break;
@@ -497,20 +499,14 @@ function onEvent(e: RaceEvent) {
     case 'land': if (e.ball === me) sound.land(); break;
     case 'pad': if (e.ball === me) e.kind === 'boost' ? sound.boost() : sound.bounce(); break;
     case 'ride':
-      if (e.ball !== me) {
-        if (e.mystery && e.skip < 0) ui.feed(`${n(e.ball)} picked the wrong pipe`);
-        break;
-      }
+      if (e.ball !== me) break;
       if (e.kind === 'cannon') sound.cannon(); else if (e.kind === 'tube') sound.pipe(); else sound.loop();
-      if (e.mystery) ui.shout(e.skip > 40 ? 'Lucky pipe!' : e.skip < 0 ? 'Wrong way!' : 'Dud pipe!');
+      if (e.mystery) ui.say(e.skip > 40 ? 'Lucky pipe!' : e.skip < 0 ? 'Wrong way!' : 'Dud pipe!');
       break;
     case 'checkpoint': if (e.ball === me) sound.checkpoint(); break;
     case 'bonk': if (e.ball === me) sound.bonk(); break;
     case 'bump': if (e.a === me || e.b === me) sound.bump(e.power); break;
-    case 'boom':
-      if (e.target === me || e.owner === me) sound.boom();
-      if (e.target < 0 && e.owner === me) ui.missed();
-      break;
+    case 'boom': if (e.target === me || e.owner === me) sound.boom(); break;
     case 'hit':
       ui.hit(e, me);
       if (e.target !== me && e.by !== me) break;
@@ -521,16 +517,15 @@ function onEvent(e: RaceEvent) {
       else if (e.with === 'reverse') sound.reverse();
       break;
     case 'pop':
-      ui.feed(e.by >= 0 ? `${n(e.by)} popped ${n(e.ball)}${ui.using(e.with)}` : `${n(e.ball)} popped`);
+      ui.out(e, me);
       sound.boom();
       break;
     case 'fall':
-      ui.feed(e.by >= 0 ? `${n(e.by)} knocked off ${n(e.ball)}${ui.using(e.with)}` : `${n(e.ball)} fell off`);
+      ui.out(e, me);
       if (e.ball === me) sound.fall();
       break;
     case 'use': {
       const near = e.ball === me || e.target === me;
-      if (e.ability === 'missile' && e.target >= 0) ui.feed(`${n(e.ball)} fired at ${n(e.target)}`);
       if (!near && e.ability !== 'pulse' && e.ability !== 'pull') break;
       ({ boost: () => sound.boost(), superjump: () => sound.bounce(), missile: () => sound.missile(), pull: () => sound.pull(), pulse: () => sound.pulse(), shield: () => sound.shield(), goo: () => sound.goo() } as Partial<Record<ActiveId, () => void>>)[e.ability]?.(); // The rest are heard when they land.
       break;
@@ -573,14 +568,14 @@ function stepRace() {
 /** Rivals to mark on screen: those our charged abilities would reach, and those our missiles are after. */
 function targets() {
   const b = race.balls[me];
-  const keysFor = race.balls.map(() => [] as number[]);
+  const aimedAt = new Set<number>();
   b.loadout.actives.forEach((_, slot) => {
-    if (b.cooldowns[slot] <= 0) for (const t of race.aim(me, slot)) keysFor[t].push(slot + 1);
+    if (race.time > 0 && b.cooldowns[slot] <= 0) for (const t of race.aim(me, slot)) aimedAt.add(t);
   });
   return race.balls.flatMap((_, id) => {
     const missile = race.missiles.some((m) => m.owner === me && m.target === id);
-    const at = keysFor[id].length || missile ? view.onScreen(id) : null;
-    return at ? [{ id, ...at, keys: keysFor[id], missile }] : [];
+    const at = aimedAt.has(id) || missile ? view.onScreen(id) : null;
+    return at ? [{ ...at, missile }] : [];
   });
 }
 
