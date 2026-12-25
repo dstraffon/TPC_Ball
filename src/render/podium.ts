@@ -113,6 +113,8 @@ export class Podium {
       ball.group.visible = ball.tag!.sprite.visible = fall < 1;
       ball.group.position.set(s.x, y, s.z);
       ball.group.rotation.y = this.calm ? 0 : Math.sin(this.t * 1.3 + place * 2) * 0.5;
+      // Cars are best seen from the front corner.
+      if (ball.car) ball.group.rotation.y += 0.45;
       ball.tag!.sprite.position.set(s.x, y + 2.9, s.z);
       ball.tag!.drawName();
       const spin = ball.hat.getObjectByName('spin');

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { look } from '../look';
 import { Racer } from '../racers';
+import { Car } from './car';
 import { Rig } from './gadgets';
 
 function pattern(r: Racer): THREE.Texture {
@@ -138,7 +140,9 @@ class Tag {
 
 export class BallMesh {
   group = new THREE.Group();
-  shell: THREE.Mesh;
+  /** What rolls: the painted ball. Null when it is a car. */
+  shell: THREE.Mesh | null = null;
+  car: Car | null = null;
   hat: THREE.Group;
   shield: THREE.Mesh;
   /** Bubble Shield. */
@@ -155,22 +159,26 @@ export class BallMesh {
   scale = 1;
 
   constructor(public racer: Racer, showTag: boolean, calm = false) {
-    this.rig = new Rig(calm);
-    this.shell = new THREE.Mesh(
-      new THREE.SphereGeometry(1, 36, 24),
-      new THREE.MeshPhongMaterial({ map: pattern(racer), shininess: 90, specular: 0x888888 }),
-    );
+    if (look() === 'car') this.car = new Car(racer, calm);
+    else
+      this.shell = new THREE.Mesh(
+        new THREE.SphereGeometry(1, 36, 24),
+        new THREE.MeshPhongMaterial({ map: pattern(racer), shininess: 90, specular: 0x888888 }),
+      );
+    // Cars stick out further than balls do, so whatever wraps around them is bigger.
+    const room = this.car ? 1.3 : 1;
+    this.rig = new Rig(calm, room);
     this.hat = hat(racer);
     this.shield = new THREE.Mesh(
-      new THREE.SphereGeometry(1.25, 24, 16),
+      new THREE.SphereGeometry(1.25 * room, 24, 16),
       new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35, depthWrite: false }),
     );
     this.bubble = new THREE.Mesh(
-      new THREE.SphereGeometry(1.5, 28, 18),
+      new THREE.SphereGeometry(1.5 * room, 28, 18),
       new THREE.MeshPhongMaterial({ color: '#3fd4ff', emissive: '#1a7bff', emissiveIntensity: 0.35, transparent: true, opacity: 0.3, shininess: 120, depthWrite: false }),
     );
     this.ice = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(1.3, 0),
+      new THREE.IcosahedronGeometry(1.3 * room, 0),
       new THREE.MeshPhongMaterial({ color: '#d8f7ff', transparent: true, opacity: 0.6, flatShading: true, shininess: 140, depthWrite: false }),
     );
     this.bubble.visible = this.ice.visible = false;
@@ -184,7 +192,7 @@ export class BallMesh {
       new THREE.CircleGeometry(1, 24),
       new THREE.MeshBasicMaterial({ color: '#14082e', transparent: true, opacity: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
     );
-    this.group.add(this.shell, this.hat, this.shield, this.bubble, this.ice, this.dizzy, this.rig.group);
+    this.group.add(this.car?.group ?? this.shell!, this.hat, this.shield, this.bubble, this.ice, this.dizzy, this.rig.group);
     this.tag = showTag ? new Tag(racer) : null;
   }
 }

@@ -44,6 +44,10 @@ npm run build    # one self-contained file: dist/index.html
 - During a race there is one line of text at a time, above the abilities. It tells you who hit you and with what. Falling off or popping also gets you a big "You got Squee'd!".
 - 25 seconds after the first finisher, everyone still racing is ranked by distance.
 
+## Balls or cars
+
+**Race as** on the title screen swaps the balls for four little cars: a hot rod, a bakery van, a wind-up bubble car and a monster truck. Only the look changes. Cars race by the same rules, and in an online match everyone sees whichever they chose. `VITE_LOOK=car npm run build` makes a copy that starts with cars.
+
 ## Play with friends
 
 1. Choose **Play with friends**, type a name and press **Host a lobby**.
@@ -78,6 +82,7 @@ VITE_PEER_HOST=localhost:9000 npm run dev
 | `src/render/theme.ts` | Environments: names, colours, light, and the order they come up in |
 | `src/render/scenery` | What each environment is built from, one file each. `kit.ts` has the shared tools |
 | `src/render` | three.js view, camera, effects. `podium.ts` is the champions screen |
+| `src/render/car.ts` | The four cars, their paint, wheels and springs. `src/look.ts` switches between balls and cars |
 | `src/render/gadgets.ts` | The contraption that pops out of a ball for each active ability. For show only, and it should match the icon |
 | `src/ui/icons.ts` | The character and colour for each upgrade |
 | `src/ui`, `src/style.css` | Menus, HUD and draft screen |

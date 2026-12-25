@@ -95,6 +95,18 @@ export class View {
     this.fill.groundColor.set(theme.fill[1]);
     this.fill.intensity = theme.fill[2];
     this.scene.add(this.course.group, this.dome);
+    this.addRacers(race, focus, names);
+    this.snap = true;
+  }
+
+  /** Redraws the racers after a change between balls and cars. */
+  restyle(race: Race, focus: number, names: readonly string[]) {
+    if (this.stage) return;
+    this.dropRacers();
+    this.addRacers(race, focus, names);
+  }
+
+  private addRacers(race: Race, focus: number, names: readonly string[]) {
     this.balls = race.balls.map((b) => {
       const m = new BallMesh({ ...RACERS[b.id], name: names[b.id] }, b.id !== focus, this.calm);
       m.scale = b.stats.radius;
@@ -102,7 +114,18 @@ export class View {
       if (m.tag) this.scene.add(m.tag.sprite);
       return m;
     });
-    this.snap = true;
+  }
+  private dropRacers() {
+    for (const b of this.balls) {
+      this.scene.remove(b.group, b.shadow);
+      discard(b.group);
+      discard(b.shadow);
+      if (b.tag) {
+        this.scene.remove(b.tag.sprite);
+        discard(b.tag.sprite);
+      }
+    }
+    this.balls = [];
   }
 
   /** Swaps the race for the champions screen until the next `load`. `standings` is best first. */
@@ -132,15 +155,7 @@ export class View {
       this.dome.geometry.dispose();
       this.dome.material.dispose();
     }
-    for (const b of this.balls) {
-      this.scene.remove(b.group, b.shadow);
-      discard(b.group);
-      discard(b.shadow);
-      if (b.tag) {
-        this.scene.remove(b.tag.sprite);
-        discard(b.tag.sprite);
-      }
-    }
+    this.dropRacers();
     for (const m of this.missiles.values()) {
       this.scene.remove(m);
       discard(m);
@@ -153,7 +168,6 @@ export class View {
     this.goos.clear();
     for (const r of this.rings) this.scene.remove(r.mesh);
     this.rings = [];
-    this.balls = [];
   }
 
   /** A bot and a person can swap a seat mid-race. */
@@ -261,15 +275,29 @@ export class View {
       m.scale += (b.stats.radius - m.scale) * Math.min(1, dt * 6);
       m.group.scale.setScalar(m.scale);
       const dist = Math.hypot(dx, dz);
-      if (dist > 0.0001 && dist < 4) {
+      if (m.shell && dist > 0.0001 && dist < 4) {
         const axis = new THREE.Vector3(dz, 0, -dx).normalize();
         m.shell.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, dist / b.stats.radius));
       }
-      m.group.quaternion.slerp(this.lean(race, b), Math.min(1, dt * 14));
-      m.hat.rotation.y = m.rig.group.rotation.y = lerp(b.prevYaw, b.yaw, alpha);
+      const road = m.group.visible ? roadBelow(race.track, { x, y, z }) : null;
+      let yaw = lerp(b.prevYaw, b.yaw, alpha);
+      if (m.car) {
+        const q = this.stance(race, b, yaw, road);
+        // Along the path on a wall or loop, whichever way it was facing when it drove in.
+        if (b.ride >= 0) {
+          const f = new THREE.Vector3(b.v.x, b.v.y, b.v.z).applyQuaternion(q.clone().invert());
+          if (Math.hypot(f.x, f.z) > 1) yaw = Math.atan2(f.x, f.z);
+        }
+        // No lag on a ride, and a touch higher, or the wheels cut into the tightest loops.
+        m.group.quaternion.slerp(q, Math.min(1, dt * (b.ride >= 0 ? 60 : 14)));
+        if (b.ride >= 0) m.group.position.add(new THREE.Vector3(0, 0.16, 0).applyQuaternion(q));
+        m.car.update(dt, b, yaw);
+        m.hat.rotation.copy(m.car.sway);
+      } else m.group.quaternion.slerp(this.lean(race, b), Math.min(1, dt * 14));
+      m.hat.rotation.y = m.rig.group.rotation.y = yaw;
       if (b.state === 'popped') m.rig.clear();
       m.rig.update(dt, b, (to) => this.bearing(i, to));
-      m.hat.position.y = m.rig.lift;
+      m.hat.position.y = m.rig.lift + (m.car?.dip ?? 0);
       const spin = m.hat.getObjectByName('spin');
       if (spin) spin.rotation.y += dt * (3 + Math.hypot(b.v.x, b.v.z));
       m.shield.visible = b.shieldT > 0 && (b.shieldT > 0.6 || Math.sin(b.shieldT * 40) > 0);
@@ -284,7 +312,6 @@ export class View {
       m.dizzy.rotation.y -= dt * 6;
       if (b.boostT > 0 && b.state === 'racing') this.trail(x, y, z, b.v);
 
-      const road = m.group.visible ? roadBelow(race.track, { x, y, z }) : null;
       m.shadow.visible = !!road;
       if (road) {
         const h = Math.max(0, road.d - b.stats.radius);
@@ -402,6 +429,17 @@ export class View {
     const side = new THREE.Vector3(r.side.x, r.side.y, r.side.z);
     const n = side.clone().cross(new THREE.Vector3(b.v.x, b.v.y, b.v.z));
     return n.lengthSq() ? q.setFromAxisAngle(side, Math.atan2(n.dot(side.clone().cross(Y)), n.y)) : q;
+  }
+
+  /** How a car sits: flat on the road, or nose first along its flight. */
+  private stance(race: Race, b: Race['balls'][number], yaw: number, road: ReturnType<typeof roadBelow>): THREE.Quaternion {
+    const q = new THREE.Quaternion();
+    const kind = race.track.rides[b.ride]?.kind;
+    if (kind === 'wall' || kind === 'loop') return this.lean(race, b);
+    if (!kind && road && road.d < b.stats.radius + 1) return q.setFromUnitVectors(Y, new THREE.Vector3(road.n.x, road.n.y, road.n.z).normalize());
+    const climb = Math.atan2(b.v.y, Math.max(6, Math.hypot(b.v.x, b.v.z)));
+    const left = kind ? new THREE.Vector3(b.v.z, 0, -b.v.x) : new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+    return left.lengthSq() ? q.setFromAxisAngle(left.normalize(), -climb * (kind ? 1 : 0.65)) : q;
   }
 
   private trail(x: number, y: number, z: number, v: { x: number; y: number; z: number }) {

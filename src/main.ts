@@ -5,6 +5,7 @@ import '@fontsource/baloo-2/latin-800.css';
 import './style.css';
 import { Sound } from './audio';
 import { Keys } from './keys';
+import { setLook } from './look';
 import { RACERS } from './racers';
 import { pickTheme } from './render/theme';
 import { View } from './render/view';
@@ -64,6 +65,7 @@ function show(s: Screen) {
   ui.show(s);
 }
 
+const demoNames = RACERS.map((r, i) => (i ? r.name : 'Jellybean'));
 /** Bots race on their own behind the menus. */
 function startDemo() {
   const seed = freshSeed();
@@ -71,7 +73,7 @@ function startDemo() {
   race.time = -0.01; // No countdown.
   bots = RACERS.map((_, i) => new Bot(i, seed, difficulty));
   focus = 1 + (seed % (PLAYERS - 1));
-  view.load(race, pickTheme(seed, 1), -1, RACERS.map((r, i) => (i ? r.name : 'Jellybean')));
+  view.load(race, pickTheme(seed, 1), -1, demoNames);
 }
 
 const newBot = (seat: number) => new Bot(seat, match.trackSeed(), difficulty, humans);
@@ -468,6 +470,10 @@ ui.onDifficulty = (d) => {
   syncAll('lobby');
 };
 ui.onStart = () => online?.role === 'host' && startMatch();
+ui.onLook = (l) => {
+  setLook(l);
+  view.restyle(race, -1, demoNames);
+};
 ui.onNext = next;
 ui.onPick = pickMine;
 ui.onResume = () => setPaused(false);

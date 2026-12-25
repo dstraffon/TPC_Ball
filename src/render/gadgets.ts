@@ -398,7 +398,8 @@ export class Rig {
   lift = 0;
   private live: Live[] = [];
 
-  constructor(private calm: boolean) {}
+  /** `room` makes space for things that stand all around, for bodies longer than a ball. */
+  constructor(private calm: boolean, private room = 1) {}
 
   /** `color` is the paint, usually the racer's own. `target` is a ball to aim at, or -1. */
   use(id: ActiveId, color: string, target: number) {
@@ -436,7 +437,7 @@ export class Rig {
         return false;
       }
       const size = g.gone >= 0 ? 1 - g.gone / POP_OUT : spring(Math.min(1, g.t / POP_IN));
-      g.group.scale.setScalar(Math.max(0.01, size));
+      g.group.scale.setScalar(Math.max(0.01, size * (g.spot === 'around' ? this.room : 1)));
       const aim = g.target >= 0 ? find(g.target) : null;
       g.update(g.t, dt, aim);
       lift = Math.max(lift, g.lift * size);
