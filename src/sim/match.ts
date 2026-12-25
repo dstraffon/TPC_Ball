@@ -8,6 +8,10 @@ export const POINTS = [10, 7, 4, 2];
 /** The match ends after the race in which someone gets this far. */
 export const POINTS_TO_WIN = 50;
 export const DRAFT_SIZE = 5;
+/** What a match is made of. In a mix, every third round is a battle, starting with the second. */
+export const ROUNDS = ['mix', 'races', 'battles'] as const;
+export type Rounds = (typeof ROUNDS)[number];
+export const battleIn = (rounds: Rounds, round: number) => rounds === 'battles' || (rounds === 'mix' && round % 3 === 2);
 
 /** Five different upgrades with at least two of each type. */
 export function rollDraft(rng: Rng): UpgradeId[] {
@@ -30,6 +34,7 @@ export interface Draft {
 export interface MatchData {
   seed: number;
   round: number;
+  rounds: Rounds;
   /** The finishing order of every race so far. Scores follow from it. */
   history: number[][];
   loadouts: Loadout[];
@@ -44,23 +49,28 @@ export class Match {
   draft: Draft | null = null;
   private rng: Rng;
 
-  constructor(public players: number, public seed: number) {
+  constructor(public players: number, public seed: number, public rounds: Rounds = 'mix') {
     this.rng = new Rng(seed);
     this.loadouts = Array.from({ length: players }, emptyLoadout);
   }
 
   save(): MatchData {
-    const { seed, round, history, loadouts, draft } = this;
-    return { seed, round, history, loadouts, draft };
+    const { seed, round, rounds, history, loadouts, draft } = this;
+    return { seed, round, rounds, history, loadouts, draft };
   }
 
   static load(d: MatchData): Match {
-    const m = new Match(d.loadouts.length, d.seed);
+    const m = new Match(d.loadouts.length, d.seed, d.rounds);
     m.round = d.round;
     m.history = d.history;
     m.loadouts = d.loadouts;
     m.draft = d.draft;
     return m;
+  }
+
+  /** Whether this round, or another one, is a battle. */
+  isBattle(round = this.round): boolean {
+    return battleIn(this.rounds, round);
   }
 
   trackSeed(): number {

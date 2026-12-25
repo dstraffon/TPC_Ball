@@ -1,4 +1,5 @@
 import { UpgradeId } from '../sim/upgrades';
+import { WeaponId } from '../sim/weapons';
 
 /*
  * Every upgrade is a little character, drawn on a 64 by 64 grid in flat colours
@@ -28,7 +29,7 @@ const spiky = (x: number, y: number, n: number, out: number, inn: number) =>
   }).join('L')}Z`;
 
 /** [background, drawing] */
-const ART: Record<UpgradeId, [tint: string, art: string]> = {
+const ART: Record<UpgradeId | WeaponId, [tint: string, art: string]> = {
   // A ball with a rocket booster strapped on.
   boost: ['#ffd21f', `
     ${lines('M2 12H12M4 22H10', '#fff')}
@@ -226,15 +227,42 @@ const ART: Record<UpgradeId, [tint: string, art: string]> = {
     <path d="M9 19C12 22 15 24 18 25M55 19C52 22 49 24 46 25" fill="none" stroke-width="2.500"/>
     <circle cx="32" cy="28" r="15" fill="#1fc4ff"/>
     ${eyes(32, 25, 4.5, 11, [0, -1])}<path d="M27 32H37C36 38 28 38 27 32Z" fill="${INK}" stroke-width="2"/>`],
+  // Three firework rockets, ready to go.
+  rockets: ['#ffd21f', `
+    ${[[13, 8], [51, 8], [32, 0]].map(([x, y]) => `<g transform="translate(${x} ${y})">
+      <path d="M-6 44L0 60L6 44Z" fill="#ff7a00"/><path d="M-7 34L-12 46H12L7 34Z" fill="#1a7bff"/>
+      <path d="M-7 16H7V44H-7Z" fill="#fff"/><path d="M-9 17C-7 8 -3 4 0 2C3 4 7 8 9 17Z" fill="#ff2f3a"/><path d="M-7 27H7V34H-7Z" fill="#ff2f3a" stroke-width="2"/></g>`).join('')}
+    ${eyes(32, 21, 3, 7, [0, -0.5])}`],
+  // A boxing glove that looks forward to this.
+  glove: ['#39c6ff', `
+    <path d="M4 50L12 40L10 54L20 44L18 58L26 48" fill="none" stroke-width="8"/><path d="M4 50L12 40L10 54L20 44L18 58L26 48" fill="none" stroke="#dfe6f5" stroke-width="3.500"/>
+    <path d="M22 34L38 52L30 60L14 42Z" fill="#fff"/>
+    <path d="M22 34C14 22 22 4 40 4C56 4 62 18 58 30C55 40 46 46 38 52Z" fill="#ff2f3a"/>
+    <path d="M24 36C20 28 24 20 31 22C38 24 40 32 34 38" fill="#ff2f3a"/>
+    ${eyes(44, 18, 4.5, 12, [1, -0.5])}<path d="M41 27Q47 32 52 26" fill="none"/>${shine('M30 13C32 10 35 8 38 8')}`],
+  // Two cherries with one short fuse.
+  bomb: ['#b6f05a', `
+    <path d="M18 38C20 22 30 12 44 8M46 40C46 26 45 16 44 8" fill="none" stroke-width="7"/><path d="M18 38C20 22 30 12 44 8M46 40C46 26 45 16 44 8" fill="none" stroke="#2f8f3a" stroke-width="3"/>
+    <path d="M44 9C34 -1 22 2 18 8C26 14 36 14 44 9Z" fill="#3cc24a"/>
+    ${plain(spiky(52, 8, 7, 10, 5), '#ffb300')}
+    <circle cx="18" cy="45" r="15" fill="#e0182f"/><circle cx="46" cy="47" r="15" fill="#e0182f"/>
+    ${eyes(18, 43, 4, 11)}<path d="M13 52L23 51" fill="none"/>${eyes(46, 45, 4, 11)}${smile(46, 52, 9, 3)}`],
+  // A very small ball feeling very big.
+  mega: ['#ff8fd8', `
+    ${lines('M6 16L12 22M58 16L52 22M4 38H10M60 38H54', '#fff')}
+    <circle cx="32" cy="34" r="24" fill="#7b2ff2"/>
+    ${plain('M32 12L42 23H36.500V28H27.500V23H22Z', '#ffe14d')}
+    ${eyes(32, 36, 5.5, 16, [0, -1])}<path d="M22 45H42C40 55 24 55 22 45Z" fill="#fff" stroke-width="2.500"/><path d="M27 45V51M32 45V52M37 45V51" fill="none" stroke-width="2"/>
+    ${shine('M13 32C14 25 17 20 21 17')}`],
 };
 
 const svg = (cls: string, body: string) =>
   `<svg class="${cls}" viewBox="0 0 64 64" aria-hidden="true" stroke="${INK}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">${body}</svg>`;
 
 /** The background colour that goes with an upgrade's drawing. */
-export const tint = (id: UpgradeId) => ART[id][0];
+export const tint = (id: UpgradeId | WeaponId) => ART[id][0];
 /** The drawing on its own, with nothing behind it. */
-export const figure = (id: UpgradeId) => svg('figure', ART[id][1]);
+export const figure = (id: UpgradeId | WeaponId) => svg('figure', ART[id][1]);
 /** The drawing on its own coloured tile. */
-export const icon = (id: UpgradeId) =>
+export const icon = (id: UpgradeId | WeaponId) =>
   svg('icon', `<rect width="64" height="64" rx="15" fill="${ART[id][0]}" stroke="none"/><g transform="translate(5.8 5.8) scale(.82)">${ART[id][1]}</g>`);

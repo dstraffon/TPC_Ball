@@ -3,10 +3,13 @@ import { RACERS } from '../racers';
 import { Seat, cleanName } from '../net/protocol';
 import { CODE_LENGTH, cleanCode } from '../net/room';
 import { Difficulty } from '../sim/bot';
-import { Match, POINTS, POINTS_TO_WIN } from '../sim/match';
-import { Ball, HitWith, Race, RaceEvent } from '../sim/race';
+import { DROPS, WARNING } from '../sim/arena';
+import { Battle, LIVES, isBattle } from '../sim/battle';
+import { Match, POINTS, POINTS_TO_WIN, Rounds } from '../sim/match';
+import { Ball, HitWith, Race, RaceEvent, WEAPON_SLOT } from '../sim/race';
 import { TWISTS, Twist, twisted } from '../sim/twist';
 import { PASSIVE_IDS, Stats, UPGRADES, UpgradeId, draftEffect, emptyLoadout, statsFor } from '../sim/upgrades';
+import { WEAPONS, WeaponId } from '../sim/weapons';
 import { figure, icon, tint } from './icons';
 import { racer } from './racer';
 
@@ -53,8 +56,14 @@ const DID: Record<HitWith, string> = {
   freeze: 'froze you',
   goo: 'gooed you',
   swap: 'swapped places with you',
+  rockets: 'hit you with a rocket',
+  glove: 'punched you',
+  bomb: 'blew you up',
 };
 const hitIcon = (w: HitWith) => (w === 'bump' ? '' : icon(w));
+
+const HEART = '<svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 21C4 14 1 11 1 6.500C1 3 4 1 6.500 1C9 1 11 2.500 12 5C13 2.500 15 1 17.500 1C20 1 23 3 23 6.500C23 11 20 14 12 21Z"/></svg>';
+const hearts = (n: number) => `<span class="hearts" aria-label="${n} of ${LIVES} lives">${Array.from({ length: LIVES }, (_, i) => (i < n ? HEART : HEART.replace('<svg', '<svg class="gone"'))).join('')}</span>`;
 
 export type Screen = 'title' | 'friends' | 'lobby' | 'hud' | 'results' | 'draft' | 'champion';
 
@@ -69,6 +78,7 @@ export class UI {
   onJoin: (name: string, code: string) => void = () => {};
   onStart: () => void = () => {};
   onDifficulty: (d: Difficulty) => void = () => {};
+  onRounds: (r: Rounds) => void = () => {};
   /** By seat. */
   names: string[] = RACERS.map((r) => r.name);
   /** Guests watch the host move things along. */
@@ -127,6 +137,7 @@ export class UI {
       this.onStart();
     });
     $('lobby-bots').addEventListener('change', (e) => this.onDifficulty((e.target as HTMLInputElement).value as Difficulty));
+    for (const id of ['rounds', 'lobby-rounds']) $(id).addEventListener('change', (e) => this.onRounds((e.target as HTMLInputElement).value as Rounds));
     $('copy').addEventListener('click', () => this.copyInvite());
     $('results-next').addEventListener('click', () => this.onNext());
     $('draft-next').addEventListener('click', () => this.onNext());
@@ -159,7 +170,13 @@ export class UI {
     $('friends-status').textContent = text;
     for (const id of ['host', 'join', 'name', 'code']) ($(id) as HTMLInputElement).disabled = busy;
   }
-  lobby(code: string, seats: Seat[], me: number, difficulty: Difficulty) {
+  /** Shows which rounds are chosen, on the title screen and in the lobby. */
+  rounds(r: Rounds) {
+    document.querySelectorAll<HTMLInputElement>('#rounds input, #lobby-rounds input').forEach((i) => (i.checked = i.value === r));
+  }
+  lobby(code: string, seats: Seat[], me: number, difficulty: Difficulty, rounds: Rounds) {
+    this.rounds(rounds);
+    document.querySelectorAll<HTMLInputElement>('#lobby-rounds input').forEach((i) => (i.disabled = this.role === 'guest'));
     const guest = this.role === 'guest';
     const n = seats.filter((s) => s.human).length;
     $('lobby-code').textContent = code;
@@ -187,7 +204,7 @@ export class UI {
 
   paused(on: boolean) {
     this.compare(false);
-    $('pause-title').textContent = this.role === 'solo' ? 'Paused' : 'The race goes on!';
+    $('pause-title').textContent = this.role === 'solo' ? 'Paused' : 'The game goes on!';
     $('quit').textContent = this.role === 'solo' ? 'Quit to title' : 'Leave the match';
     $('pause').hidden = !on;
     if (on) $('resume').focus();
@@ -208,14 +225,15 @@ export class UI {
   }
 
   /** Names the environment and this race's twist while the countdown runs. */
-  where(place: string, twist: Twist, round: number) {
-    const rule = twist === 'none' ? '' : worded(`${TWISTS[twist].name}: ${TWISTS[twist].blurb}`);
+  where(place: string, twist: Twist, round: number, battle = false) {
+    document.body.classList.toggle('battle', battle);
+    const rule = battle ? 'Battle! Knock everyone off. Three lives each.' : twist === 'none' ? '' : worded(`${TWISTS[twist].name}: ${TWISTS[twist].blurb}`);
     const e = $('where').cloneNode() as HTMLElement;
     e.textContent = place;
     if (rule) e.append(Object.assign(document.createElement('small'), { textContent: rule }));
     // A fresh element starts its animation again.
     $('where').replaceWith(e);
-    $('pause-race').textContent = [`Race ${round}`, place, rule].filter(Boolean).join(' · ');
+    $('pause-race').textContent = [`Round ${round}`, place, rule].filter(Boolean).join(' · ');
   }
 
   /** People joining and leaving. Nothing else gets a pop-up of its own. */
@@ -312,10 +330,12 @@ export class UI {
     const b = race.balls[me];
     const order = race.order();
     const place = order.indexOf(me);
-    html('place', ORD[place]);
+    const battle = isBattle(race) ? race : null;
+    html('place', battle ? (b.lives > 0 ? hearts(b.lives) : ORD[place]) : ORD[place]);
     const scores = match.scores();
-    html('board', order.map((i) => `<li class="${i === me ? 'me' : ''}">${ball(i)}<span>${esc(this.names[i])}</span><b>${scores[i]}</b></li>`).join(''));
-    for (const o of race.balls) {
+    // In a battle the list keeps still, and lives matter more than points.
+    html('board', (battle ? race.balls.map((o) => o.id) : order).map((i) => `<li class="${i === me ? 'me' : ''}${battle && race.balls[i].lives <= 0 ? ' gone' : ''}">${ball(i)}<span>${esc(this.names[i])}</span>${battle ? hearts(race.balls[i].lives) : `<b>${scores[i]}</b>`}</li>`).join(''));
+    if (!battle) for (const o of race.balls) {
       const dot = $('course').children[o.id + 1] as HTMLElement;
       dot.classList.toggle('me', o.id === me);
       dot.style.left = `${race.progress(o.id) * 100}%`;
@@ -328,13 +348,18 @@ export class UI {
     $('health').setAttribute('aria-label', `Health ${Math.ceil(b.health)} of ${b.stats.maxHealth}`);
 
     const acts = b.loadout.actives;
-    const key = acts.map((a) => a.id + a.level).join();
+    const weapon = battle && WEAPONS[b.weapon];
+    const key = acts.map((a) => a.id + a.level).join() + (weapon ? weapon.id : '');
     if ($('slots').dataset.k !== key || this.slotCount !== acts.length) {
       $('slots').dataset.k = key;
       this.slotCount = acts.length;
       $('slots').innerHTML = acts
         .map((a, i) => `<li><div class="aim" id="aim-${i}"></div><span>${worded(UPGRADES[a.id].name)}</span><div class="key">${icon(a.id)}<em></em></div><kbd>${i + 1}</kbd></li>`)
-        .join('');
+        .join('') + (weapon ? `<li class="ready weapon"><div class="aim" id="aim-${WEAPON_SLOT}"></div><span>${weapon.name}</span><div class="key">${icon(weapon.id)}<strong id="ammo"></strong></div><kbd>E</kbd></li>` : '');
+    }
+    if (weapon) {
+      html(`aim-${WEAPON_SLOT}`, this.aimDots(race, b, WEAPON_SLOT));
+      html('ammo', b.ammo > 1 ? `×${b.ammo}` : '');
     }
     acts.forEach((_, i) => {
       const li = $('slots').children[i] as HTMLElement;
@@ -356,10 +381,34 @@ export class UI {
       chasing ? `${icon('missile')}${this.name(chasing.owner)} incoming!`
       : this.said && (this.saidT > 0 || helpless) ? this.said
       : b.state === 'finished' && !race.over ? (this.role === 'solo' ? 'Press Enter to skip ahead' : 'Waiting for the others')
+      : battle ? this.battleLine(battle, b)
       : race.closing < 10 && !race.over && b.state !== 'finished' ? `${Math.ceil(race.closing)} s left to finish`
       : match.round === 1 && race.time > 0 && race.time < 6 ? 'Jump the striped edges with Space'
       : '');
     if (this.saidT <= 0 && !helpless) this.said = '';
+  }
+
+  /** What there is to say in a battle when nobody has just hit you. */
+  private battleLine(race: Battle, b: Ball): string {
+    if (race.closing < Infinity || race.over) return '';
+    if (b.state === 'out') return this.role === 'solo' ? 'Press Enter to skip ahead' : '';
+    const drop = DROPS.find((t) => t > race.time);
+    if (drop && drop - race.time < WARNING) return 'The rim is about to fall. Get to the middle!';
+    if (b.weapon >= 0 && !this.armed) return 'Fire it with E';
+    return race.time > 0 && race.time < 5 && !this.armed ? 'Grab a yellow box for a weapon' : '';
+  }
+  /** Whether this player has fired a box weapon yet. Once is enough to know how. */
+  private armed = false;
+  fired() {
+    this.armed = true;
+  }
+  /** What came out of a box. */
+  got(w: WeaponId) {
+    this.say(`${icon(w)}<b>${WEAPONS.find((d) => d.id === w)!.name}</b>${this.armed ? '' : ' Press E'}`, 1.8);
+  }
+  /** We sent someone off the platform. */
+  scored(victim: number, last: boolean) {
+    this.say(`You ${last ? 'finished off' : 'got'} ${this.name(victim)}!`, 1.8);
   }
 
   /** A button that moves everyone on. Only the host can press it. */
@@ -370,14 +419,17 @@ export class UI {
   }
 
   results(times: readonly number[], match: Match, me: number) {
+    const battle = match.isBattle(match.history.length);
+    const kind = battle ? 'battle' : 'race';
+    const fate = (t: number) => (t < Infinity ? `Out after ${Math.round(t)} s` : 'Still standing');
     const order = match.lastOrder;
     const scores = match.scores();
-    $('results-title').textContent = order[0] === me ? 'You win the race!' : `${this.names[order[0]]} wins the race`;
+    $('results-title').textContent = order[0] === me ? `You win the ${kind}!` : `${this.names[order[0]]} wins the ${kind}`;
     const lead = match.standings()[0];
     const champ = match.champion();
     $('results-sub').textContent = champ >= 0 ? `${lead === me ? 'You have' : `${this.names[lead]} has`} ${scores[lead]} points. That decides the match!`
       : `${lead === me ? 'You lead' : `${this.names[lead]} leads`} with ${scores[lead]} points. First to ${POINTS_TO_WIN} wins the match.`;
-    html('results-list', order.map((i, k) => `<li class="${i === me ? 'me' : ''}"><strong>${ORD[k]}</strong>${ball(i, 'lg')}<span>${esc(this.names[i])}</span><small>${time(times[i])}</small><em>+${POINTS[k]}</em>${score(scores[i], i)}</li>`).join(''));
+    html('results-list', order.map((i, k) => `<li class="${i === me ? 'me' : ''}"><strong>${ORD[k]}</strong>${ball(i, 'lg')}<span>${esc(this.names[i])}</span><small>${battle ? fate(times[i]) : time(times[i])}</small><em>+${POINTS[k]}</em>${score(scores[i], i)}</li>`).join(''));
     this.nextButton('results-next', champ >= 0 ? 'See the champion' : 'Go to the draft');
   }
 
@@ -415,7 +467,7 @@ export class UI {
       `<li title="${worded(UPGRADES[id].name)}${n > 1 ? `, level ${n}` : ''}">${icon(id)}${key ? `<kbd>${key}</kbd>` : ''}${n > 1 ? `<b>×${n}</b>` : ''}</li>`;
     const have = [...l.actives.map((a, i) => tile(a.id, a.level, i + 1)), ...PASSIVE_IDS.filter((id) => l.passives[id]).map((id) => tile(id, l.passives[id]))];
     html('build', have.length ? `<b>Your upgrades</b><ul>${have.join('')}</ul>` : '');
-    this.nextButton('draft-next', 'Next race');
+    this.nextButton('draft-next', match.isBattle(match.round + 1) ? 'Next: a battle!' : 'Next: a race');
     $('draft-next').hidden = !done;
     if (done) $('draft-next').focus();
     this.hand(d.picks[latest]);
@@ -458,13 +510,13 @@ export class UI {
     $('champ-title').textContent = champ === me ? 'You are the champion!' : `${this.names[champ]} takes the match`;
     const scores = match.scores();
     const races = match.history.length;
-    $('champ-sub').textContent = `${scores[champ]} points in ${races} races. Here is how every race paid out.`;
+    $('champ-sub').textContent = `${scores[champ]} points in ${races} rounds. Here is how every round paid out.`;
     const loot = (i: number) => {
       const l = match.loadouts[i];
       const ids = [...l.actives.map((a) => a.id), ...Object.entries(l.passives).filter(([, n]) => n).map(([id]) => id as UpgradeId)];
       return ids.map((id) => `<span title="${worded(UPGRADES[id].name)}">${icon(id)}</span>`).join('');
     };
-    html('champ-table', `<thead><tr><th scope="col" colspan="2">Player</th>${match.history.map((_, r) => `<th scope="col"><abbr title="Race ${r + 1}">${r + 1}</abbr></th>`).join('')}<th scope="col">Total</th></tr></thead>
+    html('champ-table', `<thead><tr><th scope="col" colspan="2">Player</th>${match.history.map((_, r) => `<th scope="col"><abbr title="${match.isBattle(r + 1) ? 'Battle' : 'Race'}, round ${r + 1}">${r + 1}</abbr></th>`).join('')}<th scope="col">Total</th></tr></thead>
       <tbody>${match.standings().map((i, k) => `<tr class="${i === me ? 'me' : ''}"><td>${ORD[k]}</td><th scope="row"><div>${ball(i, 'lg')}<span>${esc(this.names[i])}<small class="loot">${loot(i)}</small></span></div></th>${match.history.map((o) => {
         const place = o.indexOf(i);
         return `<td class="${place ? '' : 'won'}" title="${ORD[place]}">${POINTS[place]}</td>`;

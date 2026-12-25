@@ -13,9 +13,12 @@ import { FromGuest, FromHost, Phase, Seat, Sync, VERSION, checkSync, cleanName }
 import { Link, Room, cleanCode, hostRoom, joinRoom } from './net/room';
 import { Predictor, RemoteInput, SNAPSHOT_EVERY, snapshot } from './net/sync';
 import { startTicker } from './net/ticker';
+import { makeArena } from './sim/arena';
+import { Battle, isBattle } from './sim/battle';
+import { BattleBot } from './sim/battleBot';
 import { Bot, Difficulty, botDraft } from './sim/bot';
-import { Match } from './sim/match';
-import { Race, RaceEvent, TICK, noInput } from './sim/race';
+import { Match, Rounds } from './sim/match';
+import { Race, RaceEvent, TICK, WEAPON_SLOT, noInput } from './sim/race';
 import { Rng } from './sim/rng';
 import { generateTrack } from './sim/track';
 import { twistFor } from './sim/twist';
@@ -33,9 +36,10 @@ const view = new View(document.getElementById('view') as HTMLCanvasElement);
 
 let screen: Screen = 'title';
 let difficulty: Difficulty = 'normal';
+let rounds: Rounds = 'mix';
 let match = new Match(PLAYERS, 1);
 let race: Race;
-let bots: (Bot | null)[] = [];
+let bots: (Bot | BattleBot | null)[] = [];
 let focus = 1;
 /** The menu is open. Alone, that also stops the race. */
 let paused = false;
@@ -76,16 +80,17 @@ function startDemo() {
   view.load(race, pickTheme(seed, 1), -1, demoNames);
 }
 
-const newBot = (seat: number) => new Bot(seat, match.trackSeed(), difficulty, humans);
+const newBot = (seat: number) => match.isBattle() ? new BattleBot(seat, match.trackSeed(), difficulty) : new Bot(seat, match.trackSeed(), difficulty, humans);
 
 function startRace() {
   const seed = match.trackSeed();
-  race = new Race(generateTrack(seed), match.loadouts, seed, twistFor(seed, match.round));
+  const arena = match.isBattle() ? makeArena(seed) : null;
+  race = arena ? new Battle(arena, match.loadouts, seed) : new Race(generateTrack(seed), match.loadouts, seed, twistFor(seed, match.round));
   bots = RACERS.map((_, i) => (online?.role === 'guest' || humans.includes(i) ? null : newBot(i)));
   focus = me;
   const theme = pickTheme(match.seed, match.round);
   view.load(race, theme, focus, ui.names);
-  ui.where(theme.name, race.twist, match.round);
+  ui.where(arena ? `${arena.name}, ${theme.name}` : theme.name, race.twist, match.round, !!arena);
   keys.clear();
   ui.newRace();
   if (online?.role === 'host') {
@@ -96,7 +101,7 @@ function startRace() {
 }
 
 function startMatch() {
-  match = new Match(PLAYERS, freshSeed());
+  match = new Match(PLAYERS, freshSeed(), rounds);
   draftRng = new Rng(match.seed + 1);
   startRace();
   syncAll('race');
@@ -256,14 +261,14 @@ function toLobby() {
 function syncAll(phase: Phase) {
   if (online?.role !== 'host') return;
   online.phase = phase;
-  if (phase === 'lobby') ui.lobby(online.room.code, online.seats, me, difficulty);
+  if (phase === 'lobby') ui.lobby(online.room.code, online.seats, me, difficulty, rounds);
   for (const g of online.guests) syncTo(g);
 }
 
 function syncTo(g: Guest) {
   if (online?.role !== 'host') return;
   g.link.send({
-    t: 'sync', phase: online.phase, you: g.seat, seats: online.seats, difficulty, raceId: online.raceId,
+    t: 'sync', phase: online.phase, you: g.seat, seats: online.seats, difficulty, rounds, raceId: online.raceId,
     match: match.save(), times: finishTimes().map((t) => (t < Infinity ? t : null)), pickLeft: pickT,
   } satisfies Sync);
 }
@@ -373,6 +378,7 @@ function follow(s: Sync) {
   const picked = match.draft?.picks.length ?? 0;
   me = s.you;
   difficulty = s.difficulty;
+  rounds = s.rounds;
   applySeats(s.seats);
   match = Match.load(s.match);
   pickT = s.pickLeft;
@@ -390,7 +396,7 @@ function follow(s: Sync) {
   const fresh = screen !== s.phase;
   if (s.phase === 'lobby') {
     if (fresh) startDemo();
-    ui.lobby(online.room.code, s.seats, me, s.difficulty);
+    ui.lobby(online.room.code, s.seats, me, s.difficulty, rounds);
   } else {
     // Joining between races: there is no race to show behind the results yet.
     if (s.phase === 'results') ui.results(times, match, me);
@@ -431,7 +437,7 @@ const keys = new Keys((code) => {
     ui.compare(true);
     return true;
   }
-  if (code === 'Enter' && screen === 'hud' && !online && !paused && race.balls[me].state === 'finished') {
+  if (code === 'Enter' && screen === 'hud' && !online && !paused && (race.balls[me].state === 'finished' || race.balls[me].state === 'out')) {
     race.closing = 0;
     return true;
   }
@@ -469,6 +475,11 @@ ui.onDifficulty = (d) => {
   difficulty = d;
   syncAll('lobby');
 };
+ui.onRounds = (r) => {
+  rounds = r;
+  ui.rounds(r);
+  syncAll('lobby');
+};
 ui.onStart = () => online?.role === 'host' && startMatch();
 ui.onLook = (l) => {
   setLook(l);
@@ -493,6 +504,11 @@ addEventListener('hashchange', () => openInvite());
 function openInvite() {
   const code = /^#join=(\w+)/.exec(location.hash);
   if (code && !online && (screen === 'title' || screen === 'friends')) openFriends('', cleanCode(code[1]));
+}
+
+/** In a battle it is worth knowing when a hit of ours took a life. */
+function credit(e: Extract<RaceEvent, { type: 'pop' | 'fall' }>) {
+  if (isBattle(race) && e.by === me && e.ball !== me) ui.scored(e.ball, race.balls[e.ball].lives <= 0);
 }
 
 function onEvent(e: RaceEvent) {
@@ -524,10 +540,12 @@ function onEvent(e: RaceEvent) {
       break;
     case 'pop':
       ui.out(e, me);
+      credit(e);
       sound.boom();
       break;
     case 'fall':
       ui.out(e, me);
+      credit(e);
       if (e.ball === me) sound.fall();
       break;
     case 'use': {
@@ -538,10 +556,25 @@ function onEvent(e: RaceEvent) {
     }
     case 'finish':
       if (e.ball === me) {
-        ui.big(['1st!', '2nd!', '3rd', '4th'][e.place - 1], 2.5);
+        ui.big(isBattle(race) ? 'Last one standing!' : ['1st!', '2nd!', '3rd', '4th'][e.place - 1], 2.5);
         sound.fanfare();
       }
       break;
+    case 'box':
+      if (e.ball !== me) break;
+      ui.got(e.weapon);
+      sound.box();
+      break;
+    case 'weapon': {
+      if (e.ball === me) ui.fired();
+      const { p } = race.balls[me];
+      const q = race.balls[e.ball].p;
+      if (e.ball !== me && Math.hypot(p.x - q.x, p.z - q.z) > 14) break;
+      ({ rockets: () => sound.missile(), glove: () => sound.punch(), bomb: () => sound.toss(), mega: () => sound.mega() })[e.weapon]();
+      break;
+    }
+    case 'blast': sound.boom(); break;
+    case 'crumble': sound.rumble(); break;
     case 'over': if (online?.role !== 'guest') endRace(); break;
   }
 }
@@ -561,6 +594,7 @@ function stepRace() {
   race.step(inputs);
   // With every person home, do not make them wait for the bots.
   if (hosting && humans.every((i) => race.balls[i].state === 'finished')) race.closing = Math.min(race.closing, 3);
+  if (hosting && humans.every((i) => race.balls[i].state === 'out')) race.closing = Math.min(race.closing, 12);
   const events = race.events;
   race.events = [];
   if (hosting) {
@@ -574,7 +608,7 @@ function stepRace() {
 /** Rivals to mark on screen: those our charged abilities would reach, and those our missiles are after. */
 function targets() {
   const b = race.balls[me];
-  const aimedAt = new Set<number>();
+  const aimedAt = new Set<number>(race.time > 0 ? race.aim(me, WEAPON_SLOT) : []);
   b.loadout.actives.forEach((_, slot) => {
     if (race.time > 0 && b.cooldowns[slot] <= 0) for (const t of race.aim(me, slot)) aimedAt.add(t);
   });

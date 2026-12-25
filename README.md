@@ -1,6 +1,6 @@
 # TPC Ball
 
-A party racing game. Four balls race along thin roads in the sky, and between races everyone drafts an upgrade. Every finishing place scores points, and the first to 50 takes the match.
+A party racing game. Four balls race along thin roads in the sky, fight it out on crumbling platforms, and draft an upgrade between rounds. Every finishing place scores points, and the first to 50 takes the match.
 
 This is a browser prototype. Play alone against three bots, or with up to three friends using a lobby code.
 
@@ -20,6 +20,7 @@ npm run build    # one self-contained file: dist/index.html
 | W A S D or arrows | Move |
 | Space | Jump |
 | 1 to 5 | Fire the ability on that key |
+| E | Fire the weapon from a box, in battles |
 | Tab (hold) | Compare everyone's stats and upgrades |
 | Esc or P | Pause (online, the menu opens but the race goes on) |
 | M | Sound on or off |
@@ -43,6 +44,17 @@ npm run build    # one self-contained file: dist/index.html
 - The dots above each ability are the rivals it would reach now, in their colours. An arrow means they are behind you. On the road, the same rivals have a ring around them, which turns red while your missile is after them.
 - During a race there is one line of text at a time, above the abilities. It tells you who hit you and with what. Falling off or popping also gets you a big "You got Squee'd!".
 - 25 seconds after the first finisher, everyone still racing is ranked by distance.
+
+## Battles
+
+**Rounds** on the title screen and in the lobby picks a mix, only races or only battles. In a mix, rounds 2, 5 and 8 are battles.
+
+- Everyone starts on one round platform with three lives. Get knocked off or popped and you lose one. Last one standing wins, and places score the same points as in a race.
+- There are five platforms: Pinball Table, The Blender, King of the Hill, The Doughnut and Geyser Gardens.
+- Ramming hurts the one who gets rammed. The more damage you have taken, the further you fly.
+- Drafted abilities work here too. They go for the nearest rival, favouring whoever is in front of you.
+- Yellow boxes drop from the sky. Drive into one for a weapon and fire it with E: three rockets, two punches from a boxing glove, two cherry bombs, or six seconds of being enormous.
+- The outer ring blinks and falls away after 32, 50 and 68 seconds. After 110 seconds, whoever has the most lives wins.
 
 ## Balls or cars
 
@@ -74,14 +86,19 @@ VITE_PEER_HOST=localhost:9000 npm run dev
 | `src/sim/toys.ts` | Loops, walls, dives, cannons and pipes, and the things that swing, spin, stomp and roll |
 | `src/sim/twist.ts` | The twist each race can have |
 | `src/sim/race.ts` | Physics, collisions, damage, respawns, abilities |
+| `src/sim/battle.ts` | Battle rules: lives, knock-backs, boxes and what weapons do. A battle is a race with the road taken out |
+| `src/sim/arena.ts` | The platforms, their obstacles, and when rings fall |
+| `src/sim/weapons.ts` | What comes out of the boxes |
+| `src/sim/battleBot.ts` | How bots fight |
 | `src/sim/bot.ts` | Bot driving, difficulty and draft taste |
-| `src/sim/match.ts` | Points for each place, the winning score and draft rules |
+| `src/sim/match.ts` | Which rounds are battles, points for each place, the winning score and draft rules |
 | `src/net/sync.ts` | Prediction and correction, which hide lag |
 | `src/net/protocol.ts` | Messages between host and guests. Raise `VERSION` when they or the race rules change |
 | `src/net/room.ts` | Lobby codes and connections |
 | `src/render/theme.ts` | Environments: names, colours, light, and the order they come up in |
 | `src/render/scenery` | What each environment is built from, one file each. `kit.ts` has the shared tools |
 | `src/render` | three.js view, camera, effects. `podium.ts` is the champions screen |
+| `src/render/arena.ts` | Battle platforms, boxes, bombs and the glove |
 | `src/render/car.ts` | The four cars, their paint, wheels and springs. `src/look.ts` switches between balls and cars |
 | `src/render/gadgets.ts` | The contraption that pops out of a ball for each active ability. For show only, and it should match the icon |
 | `src/ui/icons.ts` | The character and colour for each upgrade |

@@ -14,6 +14,8 @@ const Y = new THREE.Vector3(0, 1, 0);
 export class Toys {
   group = new THREE.Group();
   private hatches: { g: Gate; o: THREE.Object3D }[] = [];
+  /** Everything belonging to one hazard, its stand included. */
+  readonly homes: { h: Hazard; o: THREE.Object3D }[] = [];
   private moving: { h: Hazard; o: THREE.Object3D }[] = [];
 
   constructor(private track: Track, private theme: Theme) {
@@ -243,6 +245,9 @@ export class Toys {
 
   private hazard(h: Hazard) {
     const s = this.track.samples[h.idx];
+    const home = new THREE.Group();
+    this.homes.push({ h, o: home });
+    this.group.add(home);
     const o = new THREE.Group();
     const shiny = (color: string) => new THREE.MeshPhongMaterial({ color, shininess: 90 });
     if (h.kind === 'bumper') {
@@ -256,13 +261,13 @@ export class Toys {
       o.add(base, ring, cap);
       o.position.copy(vec(s.p)).addScaledVector(vec(s.r), h.lat);
       o.quaternion.setFromUnitVectors(Y, vec(s.n));
-      this.group.add(o);
+      home.add(o);
       return;
     }
     if (h.kind === 'geyser') {
       const vent = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.35, 8, 24).rotateX(Math.PI / 2), shiny('#ffffff'));
       vent.position.copy(vec(s.p)).addScaledVector(vec(s.r), h.lat).addScaledVector(vec(s.n), 0.1);
-      this.group.add(vent);
+      home.add(vent);
       const spray = new THREE.MeshBasicMaterial({ color: '#8ff0ff', transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false });
       const jet = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.1, GEYSER_HEIGHT, 14, 1, true), spray);
       const core = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.7, GEYSER_HEIGHT, 10), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
@@ -285,7 +290,7 @@ export class Toys {
       const mark = new THREE.Mesh(new THREE.CircleGeometry(2, 28), new THREE.MeshBasicMaterial({ color: '#1a1030', transparent: true, opacity: 0.35, side: THREE.DoubleSide }));
       mark.position.copy(vec(s.p)).addScaledVector(vec(s.r), h.lat).addScaledVector(vec(s.n), 0.07);
       mark.quaternion.setFromUnitVectors(Z, vec(s.n));
-      this.group.add(mark);
+      home.add(mark);
       if (h.lat < 0) {
         const frame = new THREE.Group();
         const wide = s.hw + 1;
@@ -299,7 +304,7 @@ export class Toys {
         }
         frame.position.copy(vec(s.p));
         frame.rotation.y = s.heading;
-        this.group.add(frame);
+        home.add(frame);
       }
     } else if (h.kind === 'wrecker') {
       // Hangs from the pivot, which is the group's origin.
@@ -322,7 +327,7 @@ export class Toys {
       }
       frame.position.copy(vec(s.p));
       frame.rotation.y = s.heading;
-      this.group.add(frame);
+      home.add(frame);
     } else if (h.kind === 'sweeper') {
       const L = (s.hw - 0.4) * 2;
       const map = canvasTexture(128, 16, (c) => {
@@ -346,6 +351,6 @@ export class Toys {
       o.add(new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16).rotateZ(Math.PI / 2), new THREE.MeshPhongMaterial({ map, shininess: 90 })));
     }
     this.moving.push({ h, o });
-    this.group.add(o);
+    home.add(o);
   }
 }

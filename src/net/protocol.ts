@@ -1,10 +1,10 @@
 import { Difficulty } from '../sim/bot';
-import { MatchData } from '../sim/match';
+import { MatchData, ROUNDS, Rounds } from '../sim/match';
 import { RaceEvent } from '../sim/race';
 import { UPGRADES } from '../sim/upgrades';
 
 /** Raise this whenever the messages or the race rules change, so mismatched copies refuse to mix. */
-export const VERSION = 8;
+export const VERSION = 9;
 export const NAME_LENGTH = 12;
 
 export type Phase = 'lobby' | 'race' | 'results' | 'draft' | 'champion';
@@ -20,6 +20,8 @@ export interface Sync {
   you: number;
   seats: Seat[];
   difficulty: Difficulty;
+  /** What the next match will be made of. */
+  rounds: Rounds;
   raceId: number;
   match: MatchData;
   /** Finishing times, or null for did not finish. */
@@ -40,8 +42,8 @@ export function checkSync(s: Sync): Sync {
   const upgrade = (id: string) => Object.hasOwn(UPGRADES, id);
   const m = s.match;
   const ok =
-    s.seats.length === 4 && seat(s.you) && num(s.raceId) && num(s.pickLeft) &&
-    num(m.seed) && num(m.round) && m.history.length <= 50 && m.history.every((o) => o.length === 4 && o.every(seat) && new Set(o).size === 4) &&
+    s.seats.length === 4 && seat(s.you) && num(s.raceId) && num(s.pickLeft) && ROUNDS.includes(s.rounds) &&
+    num(m.seed) && num(m.round) && ROUNDS.includes(m.rounds) && m.history.length <= 50 && m.history.every((o) => o.length === 4 && o.every(seat) && new Set(o).size === 4) &&
     s.times.every((t) => t === null || num(t)) && m.loadouts.length === 4 &&
     m.loadouts.every((l) => l.actives.length <= 5 && l.actives.every((a) => upgrade(a.id) && num(a.level)) && Object.entries(l.passives).every(([k, n]) => upgrade(k) && num(n))) &&
     (!m.draft || (m.draft.options.every(upgrade) && m.draft.picks.every(upgrade) && m.draft.order.every(seat)));
