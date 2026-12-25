@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RACERS } from '../racers';
 import { BallMesh } from './ballMesh';
+import { discard } from './discard';
 import { Theme } from './theme';
 
 /** Best first: where each place stands, how tall its block is and when its ball lands. The title in style.css waits for the last one. */
@@ -90,14 +91,8 @@ export class Podium {
   }
 
   dispose() {
-    this.group.traverse((o) => {
-      const m = o as THREE.Mesh;
-      // Sprites all share one geometry.
-      if (!(o instanceof THREE.Sprite)) m.geometry?.dispose();
-      const mat = m.material as THREE.MeshPhongMaterial | undefined;
-      mat?.map?.dispose();
-      mat?.dispose();
-    });
+    discard(this.group);
+    for (const b of this.balls) discard(b.shadow);
   }
 
   /** Moves everyone on and returns the balls that touched down just now. */
