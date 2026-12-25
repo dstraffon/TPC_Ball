@@ -154,14 +154,14 @@ const KNOCK: Record<HazardKind, number> = { bumper: 17, wrecker: 26, sweeper: 12
 const GUSH = 27;
 /** Fall this often without reaching a checkpoint and you are carried on to it. */
 const MERCY = 3;
-/** The most metres of road a lucky drop onto a lower deck can skip. */
-const LUCK = 350;
 const PULSE_RADIUS = 13;
 const SWAP_REACH = 60;
 export const GOO_RADIUS = 1.9;
 const GOO_LIFE = 25;
 /** Puddles one ball can have out at once. */
 const GOO_LIMIT = 2;
+/** The most metres of road a lucky drop onto a lower deck can skip. */
+const LUCK = 350;
 const SLIPSTREAM_REACH = 16;
 const STATES: readonly BallState[] = ['racing', 'falling', 'popped', 'finished', 'out'];
 type NumberKey = { [K in keyof Ball]: Ball[K] extends number ? K : never }[keyof Ball];
