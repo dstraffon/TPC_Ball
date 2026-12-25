@@ -75,5 +75,6 @@ VITE_PEER_HOST=localhost:9000 npm run dev
 | `src/render/theme.ts` | Environments: names, colours, light, and the order they come up in |
 | `src/render/scenery` | What each environment is built from, one file each. `kit.ts` has the shared tools |
 | `src/render` | three.js view, camera, effects. `podium.ts` is the champions screen |
+| `src/render/gadgets.ts` | The contraption that pops out of a ball for each active ability. For show only, and it should match the icon |
 | `src/ui/icons.ts` | The character and colour for each upgrade |
 | `src/ui`, `src/style.css` | Menus, HUD and draft screen |
