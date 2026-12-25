@@ -633,6 +633,10 @@ export class View {
         want.x -= r.side.x * out * 17;
         want.z -= r.side.z * out * 17;
         look.copy(p);
+      } else if (r.kind === 'hole') {
+        // Straight above, so the road it fell from is never in the way.
+        want.copy(p).addScaledVector(f, -2.5).addScaledVector(up, 10 + size * 2);
+        look.copy(p).addScaledVector(f, 1.5);
       } else {
         want.y -= clamp(b.v.y, -60, 40) * 0.13;
         look.y += clamp(b.v.y, -60, 40) * 0.1;

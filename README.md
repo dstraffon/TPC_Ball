@@ -30,6 +30,8 @@ npm run build    # one self-contained file: dist/index.html
 
 - Every race is on a new random course that goes up a mountain and down it twice, usually well over 100 m from bottom to top. You ride straight up walls, wind up stacks of loops, bounce on giant trampolines and get fired out of cannons, then plunge down cliffs, skydive, slide or jump off a ski ramp.
 - In between, the course is out to get you: geysers, stompers, pinball bumpers, wrecking balls, spinning bars, jelly and beach balls rolling the wrong way.
+- Flat out is not always the way. Every course has three slow stretches out of hairpins, street corners, quick flicks, a corkscrew tower and trapdoors, with red arrow boards outside the sharp bends. Some also have a road full of holes or walls to weave through.
+- A hole with a green rim is the way on: drop through it to the road below. A hole with a red rim is not.
 - Steer on walls, loops and skydives too. Blue hoops give a boost.
 - Mystery pipes block the whole road. One saves you a few seconds, one barely gets you past, and one goes back. They keep swapping.
 - Shortcuts are hidden and nothing points to them. Up to three pipes and cannons hang beside the road: a small gold star on the edge marks where to jump out to one, or roll off and drop to one below. A red hatch keeps shutting them, so time it. Each saves a second or two. There is also a thin bridge above a detour (a tiny purple pad throws you up), a thin road below a bend, and a spiral with a gap in its rail or another tiny pad. Thin roads have a hole to jump and a wrecking ball on guard. Fall off one and you restart from where you left the main road.
@@ -43,7 +45,7 @@ npm run build    # one self-contained file: dist/index.html
 - Picking an upgrade again makes it stronger. A sixth ability replaces your lowest-level one.
 - The dots above each ability are the rivals it would reach now, in their colours. An arrow means they are behind you. On the road, the same rivals have a ring around them, which turns red while your missile is after them.
 - During a race there is one line of text at a time, above the abilities. It tells you who hit you and with what. Falling off or popping also gets you a big "You got Squee'd!".
-- 25 seconds after the first finisher, everyone still racing is ranked by distance.
+- 30 seconds after the first finisher, everyone still racing is ranked by distance.
 
 ## Battles
 

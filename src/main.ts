@@ -575,7 +575,7 @@ function onEvent(e: RaceEvent) {
     case 'pad': if (e.ball === me) e.kind === 'boost' ? sound.boost() : sound.bounce(); break;
     case 'ride':
       if (e.ball !== me) break;
-      if (e.kind === 'cannon') sound.cannon(); else if (e.kind === 'tube') sound.pipe(); else sound.loop();
+      if (e.kind === 'cannon') sound.cannon(); else if (e.kind === 'tube' || e.kind === 'hole') sound.pipe(); else sound.loop();
       if (e.mystery) ui.say(e.skip > 40 ? 'Lucky pipe!' : e.skip < 0 ? 'Wrong way!' : 'Dud pipe!');
       break;
     case 'checkpoint': if (e.ball === me) sound.checkpoint(); break;

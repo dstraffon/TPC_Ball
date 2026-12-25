@@ -8,9 +8,9 @@ import { Vec3, clamp, dot, len, lerp, smooth, v3 } from './vec';
  * copy of a race agrees without sending anything.
  */
 
-export type RideKind = 'loop' | 'wall' | 'cannon' | 'jump' | 'dive' | 'tube';
+export type RideKind = 'loop' | 'wall' | 'cannon' | 'jump' | 'dive' | 'tube' | 'hole';
 /** How far to either side a ball can steer on a ride. Pipes and barrels hold it still. */
-export const RIDE_ROOM: Record<RideKind, number> = { loop: 2.8, wall: 2.8, jump: 3, dive: 5, cannon: 0, tube: 0 };
+export const RIDE_ROOM: Record<RideKind, number> = { loop: 2.8, wall: 2.8, jump: 3, dive: 5, cannon: 0, tube: 0, hole: 1.5 };
 /** Seconds between two points of a ride. */
 export const RIDE_STEP = 1 / 30;
 export interface Ride {
@@ -172,6 +172,16 @@ export function wallPath(p: Vec3, heading: number, h: number): Vec3[] {
     const y = R * (1 - Math.cos(a)) + clamp(d - arc, 0, flat) + R * Math.sin(b);
     return v3(p.x + f.x * z, p.y + 1 + Math.sign(h) * y, p.z + f.z * z);
   }, 62);
+}
+
+/** Straight down through a hole at `p`. */
+export function holePath(p: Vec3, drop: number): Vec3[] {
+  const [v, g] = [14, 30];
+  const n = Math.ceil((Math.sqrt(v * v + 2 * g * drop) - v) / g / RIDE_STEP);
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const t = i * RIDE_STEP;
+    return v3(p.x, p.y + 1 - Math.min(drop, v * t + (g / 2) * t * t), p.z);
+  });
 }
 
 /** Off the edge at `p` and down through open sky to `q`. */
