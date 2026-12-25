@@ -76,6 +76,7 @@ export class Sound {
   pipe() { this.hiss(2600, 1.4, 0.45); this.tone('sine', 220, 1100, 0.8, 0.4); }
   loop() { this.tone('sine', 300, 900, 0.5, 0.4); this.tone('sine', 900, 400, 0.6, 0.35, 0.5); }
   bonk() { this.tone('triangle', 700, 180, 0.22, 0.8); this.tone('sine', 160, 60, 0.2, 0.7); }
+  checkpoint() { this.tone('sine', 880, 880, 0.1, 0.3); this.tone('sine', 1175, 1175, 0.2, 0.3, 0.09); }
   fall() { this.tone('sine', 700, 90, 0.8, 0.45); }
   pick() { this.tone('triangle', 520, 780, 0.12, 0.5); }
   fanfare() { [523, 659, 784, 1047].forEach((f, i) => this.tone('square', f, f, i === 3 ? 0.6 : 0.16, 0.3, i * 0.13)); }

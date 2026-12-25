@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RACERS } from '../racers';
 import { GOO_RADIUS, PULL_RADIUS, Race, RaceEvent, TICK } from '../sim/race';
 import { roadBelow } from '../sim/track';
-import { Vec3, lerp, wrapAngle } from '../sim/vec';
+import { Vec3, clamp, lerp, wrapAngle } from '../sim/vec';
 import { BallMesh } from './ballMesh';
 import { Course } from './course';
 import { discard } from './discard';
@@ -10,6 +10,7 @@ import { Podium } from './podium';
 import { sky } from './sky';
 import { ENVIRONMENTS, Theme } from './theme';
 
+const Y = new THREE.Vector3(0, 1, 0);
 const CONFETTI = ['#ff3b2f', '#ffe14d', '#2bb8ff', '#ff7ac8', '#5ee0b0', '#ffffff'];
 const MAX_BITS = 500;
 
@@ -439,18 +440,46 @@ export class View {
     const want = p.clone().addScaledVector(f, -back).addScaledVector(up, 4.6 + size * 2);
     const look = p.clone().addScaledVector(f, 6).addScaledVector(up, 1.2);
     if (orbit) look.copy(p);
+    // On a wall the road is the floor, wherever it points. In a dive or a climb, look where the ball is heading.
+    let tilt: THREE.Vector3 | null = null;
+    let keen = 1;
+    if (b.ride >= 0 && !orbit) {
+      const r = race.track.rides[b.ride];
+      const t = new THREE.Vector3(b.v.x, b.v.y, b.v.z);
+      const last = r.pts[r.pts.length - 1];
+      // The tallest loops are ridden like a wall. Spinning round a stack of small ones would only make you dizzy.
+      const tall = r.kind === 'loop' && Math.abs(last.y - r.pts[0].y) < 1 && r.pts[r.pts.length >> 1].y - last.y > 40;
+      if (r.kind !== 'loop' || tall) keen = 2.5;
+      if ((r.kind === 'wall' || tall) && t.lengthSq() && !this.calm) {
+        t.normalize();
+        tilt = new THREE.Vector3(r.side.x, r.side.y, r.side.z).cross(t);
+        want.copy(p).addScaledVector(t, -back * 0.9).addScaledVector(tilt, 4.6 + size * 2);
+        look.copy(p).addScaledVector(t, 6).addScaledVector(tilt, 1.2);
+      } else if (last.y - r.pts[0].y > 10 && r.kind === 'loop') {
+        // Watch a climbing stack of loops from outside.
+        const out = Math.sign((last.x - r.pts[0].x) * r.side.x + (last.z - r.pts[0].z) * r.side.z);
+        want.copy(p).addScaledVector(f, -13).addScaledVector(up, 5);
+        want.x -= r.side.x * out * 17;
+        want.z -= r.side.z * out * 17;
+        look.copy(p);
+      } else if (r.kind !== 'loop') {
+        want.y -= clamp(b.v.y, -60, 40) * 0.13;
+        look.y += clamp(b.v.y, -60, 40) * 0.1;
+      }
+    }
     if (this.snap) {
       this.camPos.copy(want);
       this.camLook.copy(look);
     } else if (!down) {
-      this.camPos.x += (want.x - this.camPos.x) * Math.min(1, dt * 14);
-      this.camPos.z += (want.z - this.camPos.z) * Math.min(1, dt * 14);
-      this.camPos.y += (want.y - this.camPos.y) * Math.min(1, dt * 7);
-      this.camLook.lerp(look, Math.min(1, dt * 14));
+      this.camPos.x += (want.x - this.camPos.x) * Math.min(1, dt * 14 * keen);
+      this.camPos.z += (want.z - this.camPos.z) * Math.min(1, dt * 14 * keen);
+      this.camPos.y += (want.y - this.camPos.y) * Math.min(1, dt * 7 * keen);
+      this.camLook.lerp(look, Math.min(1, dt * 14 * keen));
     } else this.camLook.lerp(p, Math.min(1, dt * 5));
     this.snap = false;
 
     this.camera.position.copy(this.camPos);
+    this.camera.up.lerp(tilt ?? Y, Math.min(1, dt * 9)).normalize();
     if (this.shake > 0 && !this.calm) {
       this.camera.position.x += (Math.random() - 0.5) * this.shake;
       this.camera.position.y += (Math.random() - 0.5) * this.shake;

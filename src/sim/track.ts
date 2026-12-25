@@ -1,5 +1,5 @@
 import { Rng } from './rng';
-import { Gate, Hazard, HazardKind, Ride, loopPath, rightOf, shotPath, tubePath } from './toys';
+import { Gate, Hazard, HazardKind, Ride, WALL_DEPTH, divePath, loopPath, rightOf, shotPath, tubePath, wallPath } from './toys';
 import { Vec3, clamp, lerp, smooth, wrapAngle } from './vec';
 
 /**
@@ -54,12 +54,10 @@ export interface Shortcut {
   /** Every shortcut is a straight line: hold this course from `a` to `b`. */
   a: Vec3;
   b: Vec3;
-  /** Metres along that line at which to jump, or -1 if a pad does it for you. */
-  jumpAt: number;
+  /** Metres along that line at which to jump. */
+  jumps: number[];
   /** Slower than this and you fall short. */
   minSpeed: number;
-  /** The flight at racing speed, for signs and for keeping the air clear. */
-  arc: Vec3[];
 }
 
 export type GapKind = 'hop' | 'ramp' | 'drop' | 'bounce' | 'ride';
@@ -84,7 +82,8 @@ export interface Pad {
 export type PieceKind =
   | 'straight' | 'curve' | 'sbend' | 'climb' | 'dive' | 'hills'
   | 'narrow' | 'hop' | 'ramp' | 'drop' | 'stairs' | 'bounce' | ShortcutKind
-  | 'loops' | 'cannon' | 'skijump' | 'mystery' | 'pinball' | 'wreckers' | 'sweepers' | 'boulders' | 'jelly';
+  | 'loops' | 'cannon' | 'skijump' | 'mystery' | 'pinball' | 'wreckers' | 'sweepers' | 'boulders' | 'jelly'
+  | 'wallup' | 'coil' | 'giants' | 'megaloop' | 'cliff' | 'skydive' | 'helter' | 'geysers' | 'stompers';
 
 export interface Track {
   seed: number;
@@ -99,6 +98,8 @@ export interface Track {
   gaps: Gap[];
   pads: Pad[];
   pieces: PieceKind[];
+  /** Main road samples. Nobody who has passed one is sent back behind it. */
+  checkpoints: number[];
   startIdx: number;
   finishIdx: number;
   minY: number;
@@ -141,7 +142,11 @@ interface Draft {
   a: Vec3;
   b: Vec3;
   hw: number;
-  boosts: number[];
+  boost: number;
+  /** A break in the road to jump, and a wrecking ball that guards it, in metres from the start. */
+  hole: [number, number];
+  guard: number;
+  phase: number;
   s0: number;
   s1: number;
 }
@@ -213,7 +218,7 @@ class Builder {
   }
 
   /** Open air up to `to`, crossed on a ride that starts on the last few metres of road. */
-  ride(ride: Omit<Ride, 's0' | 's1' | 'yaw' | 'side'>, to: Vec3) {
+  ride(ride: Omit<Ride, 's0' | 's1' | 'yaw' | 'side' | 'hoops'>, to: Vec3, hoops: Ride['hoops'] = []) {
     const { x, y, z, heading } = this.cur;
     const i0 = this.samples.length;
     const n = Math.max(8, Math.round(Math.hypot(to.x - x, to.z - z)));
@@ -225,7 +230,7 @@ class Builder {
     this.cur = { ...to, heading };
     this.gaps.push({ i0, i1: i0 + n, kind: 'ride' });
     this.gates.push({ i0: i0 - 5, i1: i0 + 3, lat: 0, halfWidth: 99, rides: [this.rides.length], slot: 0 });
-    this.rides.push({ ...ride, side: rightOf(heading), s0: i0, s1: i0 + n, yaw: heading });
+    this.rides.push({ ...ride, hoops, side: rightOf(heading), s0: i0, s1: i0 + n, yaw: heading });
   }
 
   mark() {
@@ -283,10 +288,11 @@ function addPiece(b: Builder, kind: PieceKind, rng: Rng) {
     b.pads.push({ kind: 'boost', i0: start + at, i1: start + at + 5, lat, halfWidth: 1.5, up: 0, forward: 0 });
   /** A small pad at one side of the road, ending at sample `end`. */
   const launch = (end: number, up: number, target: Vec3, endY: number) => {
-    const lat = rng.sign() * 2.4;
+    // Tucked right against the edge, and barely wider than a ball.
+    const lat = rng.sign() * (S[end].hw - 1.1);
     const a = pointAt(S[end], lat);
     const yaw = Math.atan2(target.x - a.x, target.z - a.z);
-    b.pads.push({ kind: 'launch', i0: end - 5, i1: end, lat, halfWidth: 1.2, up, forward: 0, yaw });
+    b.pads.push({ kind: 'launch', i0: end - 5, i1: end, lat, halfWidth: 0.8, up, forward: 0, yaw });
     return { a, yaw, arc: flight(a, yaw, up, endY) };
   };
   const hazard = (kind: HazardKind, idx: number, lat: number, speed = 0) => {
@@ -313,14 +319,17 @@ function addPiece(b: Builder, kind: PieceKind, rng: Rng) {
     b.emit(40, { hw: 4.8 });
     return end;
   };
-  /** A thin straight road over open air, from `d` metres along the line a-b. */
+  /** A thin straight road over open air, from `d` metres along the line a-b. Returns where to jump on it. */
   const strip = (a: Vec3, to: Vec3, d: number, y0: number, y1: number, hw: number, s0: number, s1: number) => {
     const D = Math.hypot(to.x - a.x, to.z - a.z);
     const u = d / D;
     const p0 = { x: lerp(a.x, to.x, u), y: y0, z: lerp(a.z, to.z, u) };
     const p1 = { ...to, y: y1 };
-    b.strips.push({ a: p0, b: p1, hw, boosts: [Math.round((D - d) * 0.62)], s0, s1 });
+    const L = D - d;
+    const hole = Math.round(L * 0.5);
+    b.strips.push({ a: p0, b: p1, hw, boost: Math.round(L * 0.27), hole: [hole, hole + 13], guard: Math.round(L * 0.83), phase: rng.range(0, 6), s0, s1 });
     for (let k = 0; k <= 1; k += 3 / (D - d)) reserve([{ x: lerp(p0.x, p1.x, k), y: lerp(p0.y, p1.y, k), z: lerp(p0.z, p1.z, k) }]);
+    return d + hole - 3;
   };
 
   switch (kind) {
@@ -422,9 +431,9 @@ function addPiece(b: Builder, kind: PieceKind, rng: Rng) {
       const y0 = S[e].p.y + 6;
       const to = pointAt(S[x]);
       const { a, arc } = launch(e, 23, to, y0);
-      strip(a, to, 34, y0, to.y + 4.5, 2.2, e + 20, x);
+      const hop = strip(a, to, 34, y0, to.y + 4.5, 1.7, e + 20, x);
       reserve(arc);
-      b.shortcuts.push({ kind, from: start + 8, off: e, to: x + 12, a, b: to, jumpAt: -1, minSpeed: 28, arc });
+      b.shortcuts.push({ kind, from: start + 8, off: e, to: x + 12, a, b: to, jumps: [hop], minSpeed: 28 });
       break;
     }
     case 'leap': {
@@ -437,14 +446,14 @@ function addPiece(b: Builder, kind: PieceKind, rng: Rng) {
       const to = pointAt(S[x]);
       const y0 = a.y - 7.5;
       const edge = off - e;
-      strip(a, to, edge + 30, y0, to.y + 4, 2.3, off + 20, x);
+      const hop = strip(a, to, edge + 30, y0, to.y + 4, 1.8, off + 20, x);
       const u = { ...a, y: S[off].p.y };
       const yaw = Math.atan2(to.x - a.x, to.z - a.z);
       u.x += Math.sin(yaw) * edge;
       u.z += Math.cos(yaw) * edge;
       const arc = flight(u, yaw, 11.5, y0);
       reserve(arc);
-      b.shortcuts.push({ kind, from: start + 8, off, to: x + 12, a, b: to, jumpAt: edge - 3, minSpeed: 28, arc });
+      b.shortcuts.push({ kind, from: start + 8, off, to: x + 12, a, b: to, jumps: [edge - 3, hop], minSpeed: 28 });
       break;
     }
     case 'plunge':
@@ -465,7 +474,7 @@ function addPiece(b: Builder, kind: PieceKind, rng: Rng) {
         const to = pointAt(S[x + 20]);
         const { a, arc } = launch(e - 44, Math.sqrt(2 * GRAVITY * (h + 2.6)), to, to.y);
         reserve(arc);
-        b.shortcuts.push({ kind, from: start + 4, off: e - 44, to: x + 20, a, b: to, jumpAt: -1, minSpeed: 28, arc });
+        b.shortcuts.push({ kind, from: start + 4, off: e - 44, to: x + 20, a, b: to, jumps: [], minSpeed: 28 });
       } else {
         const off = straightOff(S, e);
         for (let i = e; i < off + 8; i++) S[i].railL = S[i].railR = false;
@@ -477,7 +486,7 @@ function addPiece(b: Builder, kind: PieceKind, rng: Rng) {
         u.z = a.z + Math.cos(S[e].heading) * edge;
         const arc = flight(u, S[e].heading, 0, S[x].p.y);
         reserve(arc);
-        b.shortcuts.push({ kind, from: start + 4, off, to: x + 58, a, b: to, jumpAt: -1, minSpeed: 12, arc });
+        b.shortcuts.push({ kind, from: start + 4, off, to: x + 58, a, b: to, jumps: [], minSpeed: 12 });
       }
       break;
     }
@@ -495,6 +504,88 @@ function addPiece(b: Builder, kind: PieceKind, rng: Rng) {
       reserve(pts);
       break;
     }
+    case 'megaloop':
+    case 'coil': {
+      // One loop as tall as a tower, or a stack of them that winds its way up.
+      const coil = kind === 'coil';
+      b.emit(26, { hw: 4.6 });
+      const turns = coil ? rng.int(3, 4) : 1;
+      const R = coil ? rng.range(10, 12) : rng.range(27, 34);
+      const climb = coil ? rng.range(15, 19) : 0;
+      const [ahead, across] = [coil ? 4 : 16, rng.sign() * (coil ? 9.5 : 11)];
+      const c = b.cur;
+      const pts = loopPath(c, c.heading, R, turns, ahead, across, climb);
+      const f = pointAt({ p: c, heading: c.heading }, across * turns);
+      const to = { x: f.x + Math.sin(c.heading) * ahead * turns, y: c.y + climb * turns, z: f.z + Math.cos(c.heading) * ahead * turns };
+      b.ride({ kind: 'loop', pts, spread: 1 }, to);
+      b.emit(38, { hw: 4.6 });
+      reserve(pts.filter((_, i) => i % 3 === 0));
+      break;
+    }
+    case 'wallup':
+    case 'cliff': {
+      const up = kind === 'wallup';
+      b.emit(26, { hw: 4.6 });
+      const c = b.cur;
+      const h = up ? rng.range(60, 85) : -rng.range(70, 100);
+      const pts = wallPath(c, c.heading, h);
+      const to = { x: c.x + Math.sin(c.heading) * WALL_DEPTH, y: c.y + h, z: c.z + Math.cos(c.heading) * WALL_DEPTH };
+      const hoops = [0.35, 0.52, 0.69].map((u) => ({ k: Math.round(u * pts.length), lat: rng.range(-2.4, 2.4) }));
+      b.ride({ kind: 'wall', pts, spread: 1 }, to, hoops);
+      b.emit(50, { hw: 4.8 });
+      reserve(pts.filter((_, i) => i % 3 === 0));
+      break;
+    }
+    case 'skydive': {
+      b.emit(26, { hw: 4.6 });
+      const c = b.cur;
+      const D = rng.range(66, 84);
+      const to = { x: c.x + Math.sin(c.heading) * D, y: c.y - rng.range(90, 125), z: c.z + Math.cos(c.heading) * D };
+      const pts = divePath(c, to);
+      const hoops = [0.24, 0.4, 0.56, 0.72, 0.86].map((u) => ({ k: Math.round(u * pts.length), lat: rng.range(-4.6, 4.6) }));
+      b.ride({ kind: 'dive', pts, spread: 1 }, to, hoops);
+      b.emit(66, { hw: 6.8 });
+      reserve(pts.filter((_, i) => i % 3 === 0));
+      break;
+    }
+    case 'giants': {
+      // Trampolines the size of houses.
+      b.emit(20);
+      const n = rng.int(2, 3);
+      for (let j = 0; j < n; j++) {
+        const [L, forward] = [58, 38];
+        const h = rng.range(23, 30);
+        const t = L / forward;
+        const i = b.samples.length;
+        b.pads.push({ kind: 'bounce', i0: i - 6, i1: i, lat: 0, halfWidth: 9, up: (h + 2.5) / t + (GRAVITY / 2) * t, forward });
+        b.gap(L, h, 'bounce');
+        b.emit(48, { hw: 5.4 });
+      }
+      break;
+    }
+    case 'helter': {
+      // A slide that winds outwards as it drops. Nothing stops you leaping from one ring to the next.
+      b.emit(30, { hw: 4.6 });
+      const dir = rng.sign();
+      const r0 = 20;
+      const grow = 2.7;
+      const L = Math.round(((r0 + grow * Math.PI * 2 * rng.range(1.25, 1.6)) ** 2 - r0 ** 2) / (2 * grow));
+      const ease = (u: number) => smooth(Math.min(1, u * 12, (1 - u) * 12));
+      b.emit(L, { k: (u) => (dir * ease(u)) / Math.sqrt(r0 ** 2 + 2 * grow * u * L), slope: (u) => -0.105 * ease(u), hw: 5 });
+      boost(30, 0);
+      b.emit(20, { hw: 4.6 });
+      break;
+    }
+    case 'geysers': {
+      const L = 104;
+      b.emit(L, { hw: 6, slope: rise(rng.range(4, 10), L) });
+      for (let k = 0; k < 7; k++) hazard('geyser', start + 20 + k * 11, [-3.4, 0.6, 3.4][k % 3] + rng.range(-0.8, 0.8), rng.range(2.2, 3));
+      break;
+    }
+    case 'stompers':
+      b.emit(98, { hw: 5.4 });
+      for (let k = 0; k < 6; k++) hazard('stomper', start + 20 + Math.floor(k / 2) * 27, k % 2 ? 2.7 : -2.7, rng.range(2.4, 3.2));
+      break;
     case 'cannon':
     case 'skijump': {
       const cannon = kind === 'cannon';
@@ -521,7 +612,8 @@ function addPiece(b: Builder, kind: PieceKind, rng: Rng) {
       break;
     case 'pinball': {
       const L = 96;
-      b.emit(L, { hw: 8.5, slope: rise(-rng.range(8, 14), L) });
+      // Walled in, like the real thing.
+      b.emit(L, { hw: 8.5, slope: rise(-rng.range(8, 14), L), rail: 'both' });
       const placed: { i: number; lat: number }[] = [];
       for (let tries = 0; tries < 80 && placed.length < 13; tries++) {
         const p = { i: start + rng.int(22, L - 16), lat: rng.range(-7, 7) };
@@ -541,7 +633,7 @@ function addPiece(b: Builder, kind: PieceKind, rng: Rng) {
       break;
     case 'boulders': {
       const L = 110;
-      b.emit(L, { hw: 6.6, slope: rise(rng.range(10, 16), L) });
+      b.emit(L, { hw: 6.6, slope: rise(rng.range(10, 16), L), rail: 'both' });
       const speed = rng.range(13, 18);
       for (let k = 0; k < 4; k++) {
         const h = hazard('boulder', start + L - 4, [-3.6, 3.6, 0][k % 3] + rng.range(-0.5, 0.5), speed);
@@ -589,10 +681,12 @@ function addStrips(b: Builder, grid: Map<string, number[]>): Strip[] {
         p: { x: d.a.x + dx * u, y: d.a.y + slope * i, z: d.a.z + dz * u },
         heading: Math.atan2(dx, dz), slope, k: 0,
         t: { x: 0, y: 0, z: 0 }, r: { x: 0, y: 0, z: 0 }, n: { x: 0, y: 0, z: 0 },
-        hw: d.hw, gap: i < 0 || i > n, railL: false, railR: false, strip: strips.length,
+        hw: d.hw, gap: i < 0 || i > n || (i > d.hole[0] && i < d.hole[1]), railL: false, railR: false, strip: strips.length,
       });
     }
-    for (const at of d.boosts) b.pads.push({ kind: 'boost', i0: i0 + at, i1: i0 + at + 5, lat: 0, halfWidth: 1.3, up: 0, forward: 0 });
+    const guard = i0 + 1 + d.guard;
+    b.hazards.push({ kind: 'wrecker', idx: guard, to: guard, lat: 0, speed: 2.1, phase: d.phase });
+    b.pads.push({ kind: 'boost', i0: i0 + d.boost, i1: i0 + d.boost + 5, lat: 0, halfWidth: 1.3, up: 0, forward: 0 });
     strips.push({ i0, i1: S.length, s0: d.s0, s1: d.s1 });
     addToGrid(grid, S, i0);
   }
@@ -636,20 +730,16 @@ function forNear(grid: Map<string, number[]>, x: number, z: number, reach: numbe
     for (let b = -reach; b <= reach; b++) grid.get(cellKey(cx + a, cz + b))?.forEach(f);
 }
 
-/** Mostly madness, with shortcuts spread through it and a few plain pieces to breathe in between. */
+/** Up a mountain and down it, twice over, with madness and shortcuts in between. */
 function planPieces(rng: Rng): PieceKind[] {
   const cuts = rng.shuffle<PieceKind>(['bridge', 'leap', rng.chance(0.55) ? 'plunge' : 'skylift']);
-  const wild = rng.shuffle<PieceKind>(['loops', 'cannon', 'skijump', 'mystery', 'pinball', 'wreckers', 'sweepers', 'boulders', 'jelly']);
-  // Loops and a big flight on every course.
-  const top = ['loops', rng.pick(['cannon', 'skijump'])];
-  wild.sort((a, b) => Number(top.includes(b)) - Number(top.includes(a)));
-  const plain: PieceKind[] = ['hop', 'ramp', 'drop', 'bounce', 'dive', 'stairs', 'curve', 'curve', 'sbend', 'climb', 'hills', 'narrow'];
-  const rest = rng.shuffle([...wild.slice(0, 6), ...rng.shuffle(plain).slice(0, 4)]);
-  const out: PieceKind[] = [];
-  rest.forEach((p, i) => {
-    out.push(p);
-    if (i % 4 === 1) out.push(cuts[(i - 1) / 4]);
-  });
+  const ups = rng.shuffle<PieceKind>(['wallup', 'coil', 'giants', 'cannon']);
+  const downs = rng.shuffle<PieceKind>(['cliff', 'skydive', 'helter', 'skijump']);
+  const wild = rng.shuffle<PieceKind>(['loops', 'megaloop', 'mystery', 'pinball', 'wreckers', 'sweepers', 'boulders', 'jelly', 'geysers', 'stompers']);
+  const plain = rng.shuffle<PieceKind>(['hop', 'ramp', 'stairs', 'curve', 'curve', 'sbend', 'narrow', 'hills', 'dive']);
+  const out = [wild[0], ups[0], cuts[0], wild[1], downs[0], plain[0], ups[1], wild[2], cuts[1], wild[3], downs[1], plain[1], cuts[2]];
+  // Sometimes one last plunge to the line.
+  if (rng.chance(0.5)) out.push(downs[2]);
   return out;
 }
 
@@ -664,8 +754,9 @@ function addWarps(b: Builder, seed: number) {
     return true;
   };
   const quiet = (i: number, j: number) => !b.hazards.some((h) => h.to < j && h.idx > i) && !b.pads.some((p) => p.kind !== 'boost' && p.i0 < j && p.i1 > i);
-  const add = (from: number, lat: number, to: number, kind: 'tube' | 'cannon'): number => {
+  const add = (from: number, lat: number, to: number, kind: 'tube' | 'cannon', up = 0): number => {
     const p = pointAt(S[from], lat);
+    p.y += up;
     const q = pointAt(S[to]);
     // Pipes end in mid-air, so they never block the road they lead to.
     if (kind === 'tube') q.y += 5;
@@ -679,7 +770,7 @@ function addWarps(b: Builder, seed: number) {
       if (!S.some((s, i) => i % 4 === 0 && hits(s.p)) && !inAir.some((o, i) => i % 2 === 0 && hits(o))) break;
     }
     inAir.push(...pts);
-    b.rides.push({ kind, pts, side: rightOf(S[from].heading), spread: 0, s0: from, s1: to, yaw: S[to].heading });
+    b.rides.push({ kind, pts, hoops: [], side: rightOf(S[from].heading), spread: 0, s0: from, s1: to, yaw: S[to].heading });
     return b.rides.length - 1;
   };
   /** The best place to come out between `lo` and `hi`: far along the course but close by. */
@@ -704,21 +795,36 @@ function addWarps(b: Builder, seed: number) {
     for (let k = 0; k < 3; k++) b.gates.push({ i0: m - 2, i1: m + 3, lat: (k - 1) * 10.5, halfWidth: k === 1 ? 1.5 : 9, rides, slot: k });
   }
 
+  // The rest are secrets. They hang off the side of the road, where only a jump or a well aimed drop gets you in.
   const used = b.mysteries.slice();
-  const spots = rng.shuffle(Array.from({ length: Math.floor((last - 60) / 7) }, (_, i) => 60 + i * 7));
+  const spots = rng.shuffle(Array.from({ length: Math.floor((last - 70) / 5) }, (_, i) => 70 + i * 5));
   let made = 0;
   for (const i of spots) {
-    if (made >= 5) break;
-    if (used.some((u) => Math.abs(u - i) < 130) || S[i].hw < 3.7 || !clear(i - 34, 40) || !quiet(i - 40, i + 6)) continue;
+    if (made >= 4) break;
+    if (used.some((u) => Math.abs(u - i) < 110) || !clear(i - 46, 52) || !quiet(i - 50, i + 6)) continue;
     if (b.shortcuts.some((c) => i > c.from - 6 && i < c.off + 12)) continue;
-    const to = exit(i, 150, 480);
+    const to = exit(i, 170, 560);
     if (to < 0) continue;
-    const lat = rng.sign() * (S[i].hw - 1.7);
-    const id = add(i, lat, to, made % 2 ? 'cannon' : 'tube');
-    b.gates.push({ i0: i - 2, i1: i + 3, lat, halfWidth: 1.7, rides: [id], slot: 0 });
+    const up = made % 2 ? -4.2 : 2.8;
+    const lat = rng.sign() * (S[i].hw + 3.2);
+    const mouth = pointAt(S[i], lat);
+    if (S.some((s, j) => Math.abs(j - i) > 24 && Math.abs(s.p.y - S[i].p.y) < 11 && (s.p.x - mouth.x) ** 2 + (s.p.z - mouth.z) ** 2 < 144)) continue;
+    b.gates.push({ i0: i - 3, i1: i + 4, lat, halfWidth: 1.9, up, rides: [add(i, lat, to, made > 1 ? 'cannon' : 'tube', up - 1.2)], slot: 0 });
     used.push(i);
     made++;
   }
+}
+
+/** A checkpoint about every 170 m, on straight road with room to get going again. */
+function checkpoints(b: Builder): number[] {
+  const S = b.samples;
+  const out: number[] = [];
+  for (let i = 170; i < S.length - 120; i++) {
+    if (S[i].strip || i - (out[out.length - 1] ?? 0) < 170 || Math.abs(S[i].k) > 0.01 || Math.abs(S[i].slope) > 0.25) continue;
+    if (b.gaps.some((g) => i > g.i0 - 36 && i < g.i1 + 8) || b.hazards.some((h) => i > h.to - 8 && i < h.idx + 8)) continue;
+    out.push(i);
+  }
+  return out;
 }
 
 export function generateTrack(seed: number): Track {
@@ -761,6 +867,7 @@ export function generateTrack(seed: number): Track {
 function finishTrack(seed: number, b: Builder, grid: Map<string, number[]>): Track {
   const mainLen = b.samples.length;
   addWarps(b, seed);
+  const marks = checkpoints(b);
   const strips = addStrips(b, grid);
   const s = b.samples;
   // Ease width changes so the road tapers instead of stepping.
@@ -791,7 +898,7 @@ function finishTrack(seed: number, b: Builder, grid: Map<string, number[]>): Tra
   }
   return {
     seed, samples: s, gaps: b.gaps, pads: b.pads, pieces: b.pieces, mainLen, strips, shortcuts: b.shortcuts,
-    rides: b.rides, gates: b.gates, hazards: b.hazards,
+    rides: b.rides, gates: b.gates, hazards: b.hazards, checkpoints: marks,
     startIdx: 14, finishIdx: mainLen - 44, minY, maxY, grid,
   };
 }

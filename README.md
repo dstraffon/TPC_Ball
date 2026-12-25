@@ -27,9 +27,12 @@ npm run build    # one self-contained file: dist/index.html
 
 ## Rules
 
-- Every race is on a new random course, and the course is out to get you: rainbow loops, giant cannons, ski jumps, jelly, pinball bumpers, wrecking balls, spinning bars and beach balls rolling the wrong way.
+- Every race is on a new random course that goes up a mountain and down it twice, usually well over 100 m from bottom to top. You ride straight up walls, wind up stacks of loops, bounce on giant trampolines and get fired out of cannons, then plunge down cliffs, skydive, slide or jump off a ski ramp.
+- In between, the course is out to get you: geysers, stompers, pinball bumpers, wrecking balls, spinning bars, jelly and beach balls rolling the wrong way.
+- Steer on walls, loops and skydives too. Blue hoops give a boost.
 - Mystery pipes block the whole road. One goes a long way ahead, one barely gets you past, and one goes back. They keep swapping.
-- Shortcuts are everywhere: up to five pipes and small cannons at the side of the road, plus a high bridge, a leap off a bend, and a spiral you can drop past or be launched up. Arrows on the road lead to them. Fall off a shortcut road and you restart from where you left the main one.
+- Shortcuts are hidden and nothing points to them. Up to four pipes and cannons hang beside the road: a small gold star on the edge marks where to jump out to one, or roll off and drop to one below. There is also a thin bridge above a detour (a tiny purple pad throws you up), a thin road below a bend, and a spiral with a gap in its rail or another tiny pad. Thin roads have a hole to jump and a wrecking ball on guard. Fall off one and you restart from where you left the main road.
+- Green hoops are checkpoints. Once past one, a fall never puts you back before it, apart from a few metres of run-up. Only the wrong mystery pipe can. Fall three times without reaching the next one and you are carried on to it.
 - From the second race on, each race has a twist, such as giant balls, slippery roads or turbo speed.
 - A match visits every environment before one comes back: candyland, jungle, desert, neon city, Atlantis, snowy peaks and a volcano.
 - Fall off, and you are put back on the road after a delay. You are moved back if you need a run-up.
@@ -64,7 +67,7 @@ VITE_PEER_HOST=localhost:9000 npm run dev
 | --- | --- |
 | `src/sim/upgrades.ts` | Upgrades, base speed, jump, health and cooldowns |
 | `src/sim/track.ts` | Course pieces and how they are mixed |
-| `src/sim/toys.ts` | Loops, cannons and pipes, and the things that swing, spin and roll |
+| `src/sim/toys.ts` | Loops, walls, dives, cannons and pipes, and the things that swing, spin, stomp and roll |
 | `src/sim/twist.ts` | The twist each race can have |
 | `src/sim/race.ts` | Physics, collisions, damage, respawns, abilities |
 | `src/sim/bot.ts` | Bot driving, difficulty and draft taste |

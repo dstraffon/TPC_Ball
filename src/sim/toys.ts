@@ -8,7 +8,9 @@ import { Vec3, clamp, dot, len, lerp, smooth, v3 } from './vec';
  * copy of a race agrees without sending anything.
  */
 
-export type RideKind = 'loop' | 'cannon' | 'jump' | 'tube';
+export type RideKind = 'loop' | 'wall' | 'cannon' | 'jump' | 'dive' | 'tube';
+/** How far to either side a ball can steer on a ride. Pipes and barrels hold it still. */
+export const RIDE_ROOM: Record<RideKind, number> = { loop: 2.8, wall: 2.8, jump: 3, dive: 5, cannon: 0, tube: 0 };
 /** Seconds between two points of a ride. */
 export const RIDE_STEP = 1 / 30;
 export interface Ride {
@@ -23,6 +25,8 @@ export interface Ride {
   s1: number;
   /** Which way the ball faces as it comes out. */
   yaw: number;
+  /** Hoops that give a boost: which point they stand at, and how far to the side. */
+  hoops: { k: number; lat: number }[];
 }
 
 /** A stretch of road that sends whoever touches it on a ride. */
@@ -31,16 +35,18 @@ export interface Gate {
   i1: number;
   lat: number;
   halfWidth: number;
+  /** Hidden entrances hang beside the road, this far above or below it. */
+  up?: number;
   /** Indices into `Track.rides`. With more than one, they take turns. */
   rides: number[];
   /** Mystery pipes stand side by side and are never on the same ride. */
   slot: number;
 }
 
-export type HazardKind = 'bumper' | 'wrecker' | 'sweeper' | 'boulder';
+export type HazardKind = 'bumper' | 'wrecker' | 'sweeper' | 'boulder' | 'geyser' | 'stomper';
 export interface Hazard {
   kind: HazardKind;
-  /** Main road sample it stands on, and for boulders the one it rolls to. */
+  /** Sample it stands on, and for boulders the one it rolls to. */
   idx: number;
   to: number;
   lat: number;
@@ -55,9 +61,13 @@ export interface Body {
   r: number;
 }
 export const WRECKER_LENGTH = 15;
+export const GEYSER_HEIGHT = 11;
 
 const spot = (s: Sample, lat: number, up: number): Vec3 =>
   v3(s.p.x + s.r.x * lat + s.n.x * up, s.p.y + s.r.y * lat + s.n.y * up, s.p.z + s.r.z * lat + s.n.z * up);
+
+/** How far through its cycle a geyser or stomper is, from 0 to 1. */
+export const turnOf = (h: Hazard, time: number) => (((h.phase + time * h.speed) / (Math.PI * 2)) % 1 + 1) % 1;
 
 /** Where a hazard is at `time`. */
 export function bodyOf(S: Sample[], h: Hazard, time: number): Body {
@@ -75,6 +85,16 @@ export function bodyOf(S: Sample[], h: Hazard, time: number): Body {
       const [x, z] = [Math.sin(a) * arm, Math.cos(a) * arm];
       const end = (k: number) => v3(s.p.x + (s.r.x * x + s.t.x * z) * k, s.p.y + 0.8 + (s.r.y * x + s.t.y * z) * k, s.p.z + (s.r.z * x + s.t.z * z) * k);
       return { a: end(1), b: end(-1), r: 0.5 };
+    }
+    case 'geyser': {
+      const on = turnOf(h, time) < 0.4;
+      return { a: spot(s, h.lat, 0), b: spot(s, h.lat, on ? GEYSER_HEIGHT : 0), r: on ? 1.7 : 0.01 };
+    }
+    case 'stomper': {
+      // Hangs, slams, rests, and winds back up.
+      const u = turnOf(h, time);
+      const up = 0.3 + 8 * (u < 0.45 ? 1 : u < 0.52 ? 1 - ((u - 0.45) / 0.07) ** 2 : u < 0.72 ? 0 : (u - 0.72) / 0.28);
+      return { a: spot(s, h.lat, up + 1.8), b: spot(s, h.lat, up + 5), r: 1.8 };
     }
     case 'boulder': {
       const span = h.idx - h.to;
@@ -121,15 +141,40 @@ function paced(curve: (u: number) => Vec3, speed: number): Vec3[] {
   return out;
 }
 
-/** `turns` loops side by side, each `ahead` further on and `across` further over. */
-export function loopPath(p: Vec3, heading: number, R: number, turns: number, ahead: number, across: number): Vec3[] {
+/** `turns` loops side by side, each `ahead` further on, `across` further over and `climb` higher. */
+export function loopPath(p: Vec3, heading: number, R: number, turns: number, ahead: number, across: number, climb = 0): Vec3[] {
   const f = forward(heading);
   const r = rightOf(heading);
   return paced((u) => {
     const a = u * turns * Math.PI * 2;
     const z = R * Math.sin(a) + ahead * turns * u;
     const x = across * turns * u;
-    return v3(p.x + f.x * z + r.x * x, p.y + 1 + R * (1 - Math.cos(a)), p.z + f.z * z + r.z * x);
+    return v3(p.x + f.x * z + r.x * x, p.y + 1 + R * (1 - Math.cos(a)) + climb * turns * u, p.z + f.z * z + r.z * x);
+  }, 50);
+}
+
+/** How far forward a wall ride comes out. */
+export const WALL_DEPTH = 26;
+/** Straight up a wall and over the top, or over a cliff edge and straight down it. `h` is at least WALL_DEPTH. */
+export function wallPath(p: Vec3, heading: number, h: number): Vec3[] {
+  const f = forward(heading);
+  const R = WALL_DEPTH / 2;
+  const [arc, flat] = [(Math.PI / 2) * R, Math.abs(h) - 2 * R];
+  return paced((u) => {
+    const d = u * (2 * arc + flat);
+    const a = clamp(d / arc, 0, 1) * (Math.PI / 2);
+    const b = clamp((d - arc - flat) / arc, 0, 1) * (Math.PI / 2);
+    const z = R * (Math.sin(a) + 1 - Math.cos(b));
+    const y = R * (1 - Math.cos(a)) + clamp(d - arc, 0, flat) + R * Math.sin(b);
+    return v3(p.x + f.x * z, p.y + 1 + Math.sign(h) * y, p.z + f.z * z);
+  }, 62);
+}
+
+/** Off the edge at `p` and down through open sky to `q`. */
+export function divePath(p: Vec3, q: Vec3): Vec3[] {
+  return paced((u) => {
+    const g = 1 - (1 - u) ** 2;
+    return v3(lerp(p.x, q.x, g), lerp(p.y, q.y, u ** 1.7) + 1 + 6 * u * (1 - u), lerp(p.z, q.z, g));
   }, 50);
 }
 

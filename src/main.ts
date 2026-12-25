@@ -408,7 +408,7 @@ function follow(s: Sync) {
 /** Things a guest hears from their own copy at once, rather than from the host a moment later. */
 const isLocal = (e: RaceEvent) =>
   e.type === 'count' || e.type === 'go' || e.type === 'over' ||
-  ((e.type === 'jump' || e.type === 'land' || e.type === 'pad' || e.type === 'ride' || e.type === 'bonk' || e.type === 'use' || e.type === 'respawn') && e.ball === me);
+  ((e.type === 'jump' || e.type === 'land' || e.type === 'pad' || e.type === 'ride' || e.type === 'bonk' || e.type === 'checkpoint' || e.type === 'use' || e.type === 'respawn') && e.ball === me);
 
 /* ---- Input ---- */
 
@@ -504,6 +504,7 @@ function onEvent(e: RaceEvent) {
       if (e.kind === 'cannon') sound.cannon(); else if (e.kind === 'tube') sound.pipe(); else sound.loop();
       if (e.mystery) ui.shout(e.skip > 40 ? 'Lucky pipe!' : e.skip < 0 ? 'Wrong way!' : 'Dud pipe!');
       break;
+    case 'checkpoint': if (e.ball === me) sound.checkpoint(); break;
     case 'bonk': if (e.ball === me) sound.bonk(); break;
     case 'bump': if (e.a === me || e.b === me) sound.bump(e.power); break;
     case 'boom':

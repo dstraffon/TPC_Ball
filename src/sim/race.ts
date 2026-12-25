@@ -1,5 +1,5 @@
 import { Rng } from './rng';
-import { HazardKind, RIDE_STEP, Ride, bodyOf, nearestOn } from './toys';
+import { HazardKind, RIDE_ROOM, RIDE_STEP, Ride, bodyOf, nearestOn } from './toys';
 import { GRAVITY, Projection, Track, project, roadBelow } from './track';
 import { Twist, twisted } from './twist';
 import { ActiveId, Loadout, Stats, UPGRADES, levelCooldown, levelPower, statsFor } from './upgrades';
@@ -70,6 +70,9 @@ export interface Ball {
   /** One bit for each rival the current Gravity Pull has caught. */
   pulled: number;
   falls: number;
+  /** Checkpoints passed, and falls since the last one. */
+  marks: number;
+  tries: number;
 }
 
 export interface Missile {
@@ -115,6 +118,7 @@ export type RaceEvent =
   /** `skip` is how many metres of road the ride saves; mystery pipes can go backwards. */
   | { type: 'ride'; ball: number; kind: Ride['kind']; skip: number; mystery: boolean }
   | { type: 'bonk'; ball: number; kind: HazardKind; p: Vec3 }
+  | { type: 'checkpoint'; ball: number }
   | { type: 'respawn'; ball: number }
   | { type: 'finish'; ball: number; place: number }
   | { type: 'over' };
@@ -127,7 +131,11 @@ const RUN_UP = 32;
 /** Mystery pipes swap destinations this often, in seconds. */
 const SHUFFLE = 1.5;
 /** How hard each thing in the way knocks a ball back. */
-const KNOCK: Record<HazardKind, number> = { bumper: 17, wrecker: 26, sweeper: 12, boulder: 18 };
+const KNOCK: Record<HazardKind, number> = { bumper: 17, wrecker: 26, sweeper: 12, boulder: 18, geyser: 0, stomper: 14 };
+/** How fast a geyser throws a ball up. */
+const GUSH = 27;
+/** Fall this often without reaching a checkpoint and you are carried on to it. */
+const MERCY = 3;
 const PULSE_RADIUS = 13;
 const SWAP_REACH = 60;
 export const GOO_RADIUS = 1.9;
@@ -138,7 +146,7 @@ const SLIPSTREAM_REACH = 16;
 const STATES: readonly BallState[] = ['racing', 'falling', 'popped', 'finished'];
 const PACKED = [
   'yaw', 'coyote', 'health', 'boostT', 'boostPower', 'pullT', 'pullPower', 'reversedT', 'shieldT', 'bubbleT', 'slowT', 'airJumps', 'respawnT',
-  'ride', 'rideT', 'rideLat', 'idx', 's', 'lat', 'safeIdx', 'finishTime', 'lastHitBy', 'lastHitT', 'lastHitWith', 'pulled', 'falls',
+  'ride', 'rideT', 'rideLat', 'idx', 's', 'lat', 'safeIdx', 'finishTime', 'lastHitBy', 'lastHitT', 'lastHitWith', 'pulled', 'falls', 'marks', 'tries',
 ] as const satisfies readonly (keyof Ball)[];
 export const PULL_RADIUS = 24;
 
@@ -175,7 +183,7 @@ export class Race {
         cooldowns: loadout.actives.map(() => 0),
         boostT: 0, boostPower: 0, pullT: 0, pullPower: 0, reversedT: 0, shieldT: 0, bubbleT: 0, slowT: 0, airJumps: stats.airJumps, respawnT: 0,
         ride: -1, rideT: 0, rideLat: 0, idx: track.startIdx, s: track.startIdx, lat, safeIdx: track.startIdx,
-        finishTime: Infinity, lastHitBy: -1, lastHitT: -99, lastHitWith: 0, pulled: 0, falls: 0,
+        finishTime: Infinity, lastHitBy: -1, lastHitT: -99, lastHitWith: 0, pulled: 0, falls: 0, marks: 0, tries: 0,
       } satisfies Ball;
     });
   }
@@ -350,7 +358,7 @@ export class Race {
     if (b.ride >= 0) {
       if (input.use >= 0) this.useAbility(b, input.use);
       // Swap Places can end a ride.
-      if (b.ride >= 0) this.stepRide(b, dt);
+      if (b.ride >= 0) this.stepRide(b, clamp(input.steer, -1, 1) * (b.reversedT > 0 ? -1 : 1), dt);
       return;
     }
 
@@ -427,8 +435,16 @@ export class Race {
     const was = b.grounded;
     const snap = was && vn < 3 ? 0.14 : 0;
     const touching = pr.over && pr.d < R + snap && pr.d > -0.9 && vn < 3 && !(pr.d < 0 && vn > 0.5);
+    // Dropping onto a deck far below may skip ahead, but it never undoes a checkpoint.
+    const marks = this.marksAt(pr.s);
+    if (touching && !was && b.state === 'racing' && marks < b.marks && pr.s < this.track.checkpoints[b.marks - 1] - 70) return this.fall(b);
     b.grounded = touching;
     if (touching) {
+      if (marks > b.marks && b.state === 'racing') {
+        b.marks = marks;
+        b.tries = 0;
+        this.events.push({ type: 'checkpoint', ball: b.id });
+      }
       addScaled(b.p, pr.n, R - pr.d);
       if (vn < 0 || was) {
         const bounce = this.twist === 'bouncy' && vn < -4 ? 0.7 : vn < -9 ? 0.22 : 0;
@@ -496,19 +512,32 @@ export class Race {
         b.v = v3();
         this.place(b, this.track.finishIdx + 8);
       } else {
-        b.state = 'falling';
-        b.respawnT = 0.9;
-        b.falls++;
-        const by = this.time - b.lastHitT < 3 ? b.lastHitBy : -1;
-        this.events.push({ type: 'fall', ball: b.id, by, with: HITS[b.lastHitWith] });
+        this.fall(b);
       }
     }
   }
 
+  private fall(b: Ball) {
+    b.state = 'falling';
+    b.grounded = false;
+    b.respawnT = 0.9;
+    b.falls++;
+    b.tries++;
+    const by = this.time - b.lastHitT < 3 ? b.lastHitBy : -1;
+    this.events.push({ type: 'fall', ball: b.id, by, with: HITS[b.lastHitWith] });
+  }
+
+  /** How many checkpoints lie behind progress `s`. */
+  private marksAt(s: number): number {
+    let n = 0;
+    while (n < this.track.checkpoints.length && this.track.checkpoints[n] <= s) n++;
+    return n;
+  }
+
   private enterRide(b: Ball, pr: Projection): boolean {
-    if (pr.d > 6 || pr.d < -1) return false;
     for (const g of this.track.gates) {
       if (pr.idx < g.i0 || pr.idx >= g.i1 || Math.abs(pr.lat - g.lat) > g.halfWidth + 0.3 || dot(b.v, pr.t) < 0) continue;
+      if (g.up === undefined ? pr.d > 6 || pr.d < -1 : Math.abs(pr.d - g.up) > 2.6) continue;
       const turn = Math.floor(this.time / SHUFFLE);
       const ride = g.rides[(g.slot + ((turn * 7 + (turn >> 2)) % g.rides.length)) % g.rides.length];
       const r = this.track.rides[ride];
@@ -524,20 +553,31 @@ export class Race {
     return false;
   }
 
-  /** Carries a ball along its ride. Nothing can push it off. */
-  private stepRide(b: Ball, dt: number) {
+  /** Carries a ball along its ride. Nothing can push it off, but it can steer from side to side. */
+  private stepRide(b: Ball, steer: number, dt: number) {
     const r = this.track.rides[b.ride];
     const last = r.pts.length - 1;
-    b.rideT += dt;
+    // Boosted balls go round faster.
+    const pace = b.boostT > 0 ? 1.4 : 1;
+    const from = b.rideT / RIDE_STEP;
+    b.rideT += dt * pace;
+    const lat = b.rideLat + steer * 11 * dt;
+    if (Math.abs(lat) < RIDE_ROOM[r.kind]) b.rideLat = lat;
+    if (r.hoops.some((h) => h.k > from && h.k <= b.rideT / RIDE_STEP && Math.abs(h.lat - b.rideLat) < 2.2 + b.stats.radius * 0.3)) {
+      b.boostT = Math.max(b.boostT, 1);
+      b.boostPower = Math.max(b.boostPower, 0.4);
+      this.events.push({ type: 'pad', ball: b.id, kind: 'boost' });
+    }
     const u = Math.min(b.rideT / RIDE_STEP, last);
     const i = Math.min(last - 1, Math.floor(u));
     const [p, q] = [r.pts[i], r.pts[i + 1]];
-    b.v = v3((q.x - p.x) / RIDE_STEP, (q.y - p.y) / RIDE_STEP, (q.z - p.z) / RIDE_STEP);
+    const rate = pace / RIDE_STEP;
+    b.v = v3((q.x - p.x) * rate, (q.y - p.y) * rate, (q.z - p.z) * rate);
     b.p = v3(p.x + (q.x - p.x) * (u - i), p.y + (q.y - p.y) * (u - i), p.z + (q.z - p.z) * (u - i));
     addScaled(b.p, r.side, b.rideLat * (r.spread + (1 - r.spread) * Math.exp(-b.rideT * 6)));
     // The path is for a ball of radius 1; others sit higher or lower on the loop.
     const speed = len(b.v);
-    if (r.kind === 'loop' && speed) {
+    if ((r.kind === 'loop' || r.kind === 'wall') && speed) {
       const n = v3(r.side.y * b.v.z - r.side.z * b.v.y, r.side.z * b.v.x - r.side.x * b.v.z, r.side.x * b.v.y - r.side.y * b.v.x);
       addScaled(b.p, n, (b.stats.radius - 1) / len(n));
     } else {
@@ -549,6 +589,8 @@ export class Race {
     b.lat = 0;
     if (u < last) return;
     b.ride = -1;
+    // The wrong mystery pipe is allowed to undo checkpoints.
+    if (r.s1 < r.s0) b.marks = Math.min(b.marks, this.marksAt(r.s1));
     b.idx = b.safeIdx = r.s1;
     b.yaw = r.yaw;
     const out = Math.max(b.stats.topSpeed, 40);
@@ -569,6 +611,20 @@ export class Race {
         const dist = len(d) || 0.001;
         const over = body.r + b.stats.radius - dist;
         if (over <= 0) continue;
+        if (h.kind === 'geyser') {
+          if (b.v.y > GUSH - 8) continue;
+          b.v.y = GUSH;
+          b.grounded = false;
+          this.events.push({ type: 'bonk', ball: b.id, kind: h.kind, p: q });
+          continue;
+        }
+        if (h.kind === 'stomper') {
+          // Squirts out sideways, never down through the road.
+          d.y = 0;
+          const flat = Math.hypot(d.x, d.z) || 0.001;
+          d.x *= dist / flat;
+          d.z *= dist / flat;
+        }
         d.x /= dist;
         d.y /= dist;
         d.z /= dist;
@@ -622,6 +678,11 @@ export class Race {
 
   private respawn(b: Ball) {
     b.ride = -1;
+    const next = this.track.checkpoints[b.marks];
+    if (b.tries >= MERCY && next !== undefined) {
+      b.safeIdx = next;
+      b.tries = 0;
+    }
     this.place(b, this.respawnIdx(b.safeIdx));
     b.v = v3();
     addScaled(b.v, this.track.samples[b.idx].t, 8);
@@ -799,7 +860,7 @@ export class Race {
 
   /** Each ball carries on exactly where the other one was, at the other one's speed. */
   private swap(a: Ball, b: Ball) {
-    const spot = (o: Ball) => ({ p: { ...o.p }, v: { ...o.v }, yaw: o.yaw, idx: o.idx, s: o.s, lat: o.lat, safeIdx: o.safeIdx, ride: o.ride, rideT: o.rideT, rideLat: o.rideLat, grounded: o.grounded, coyote: o.coyote });
+    const spot = (o: Ball) => ({ p: { ...o.p }, v: { ...o.v }, yaw: o.yaw, idx: o.idx, s: o.s, lat: o.lat, safeIdx: o.safeIdx, ride: o.ride, rideT: o.rideT, rideLat: o.rideLat, grounded: o.grounded, coyote: o.coyote, marks: o.marks, tries: o.tries });
     const was = spot(a);
     const lift = a.stats.radius - b.stats.radius;
     const n = this.track.samples[a.idx].n;
