@@ -144,6 +144,8 @@ export type RaceEvent =
 const COUNTDOWN = 3;
 const FINISH_WINDOW = 30;
 const FALL_DEPTH = 15;
+/** The most metres of road a lucky drop onto a lower deck can skip. */
+const LUCK = 350;
 /** Metres of road a respawned ball gets before a jump. */
 const RUN_UP = 32;
 /** Mystery pipes swap destinations this often, in seconds. */
@@ -160,8 +162,6 @@ export const GOO_RADIUS = 1.9;
 const GOO_LIFE = 25;
 /** Puddles one ball can have out at once. */
 const GOO_LIMIT = 2;
-/** The most metres of road a lucky drop onto a lower deck can skip. */
-const LUCK = 350;
 const SLIPSTREAM_REACH = 16;
 const STATES: readonly BallState[] = ['racing', 'falling', 'popped', 'finished', 'out'];
 type NumberKey = { [K in keyof Ball]: Ball[K] extends number ? K : never }[keyof Ball];
