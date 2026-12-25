@@ -20,6 +20,7 @@ import { discard } from './discard';
 import { Act, INK, TAU, lambert, painted, pillar, shiny } from './miniKit';
 import { BalloonAct, BeachAct, CannonsAct, CrownAct, IceAct, SnowAct } from './minisMore';
 import { scenery } from './scenery';
+import { paintSkin } from './skins';
 import { box, canvasTexture, orb, part, prop, tube } from './scenery/kit';
 import { Theme } from './theme';
 
@@ -310,15 +311,17 @@ function paintFace(i: number) {
   return canvasTexture(96, 96, (c) => {
     c.fillStyle = r.color;
     c.fillRect(0, 0, 96, 96);
-    c.fillStyle = c.strokeStyle = '#ffffff';
+    c.fillStyle = '#ffffff';
+    const skin = document.createElement('canvas');
+    skin.width = skin.height = 96;
+    const k = skin.getContext('2d')!;
+    k.translate(48, 48);
+    k.scale(62, -62);
+    k.fillStyle = '#ffffff';
+    paintSkin[r.pattern](k, 'top');
+    // One layer, so that parts of a skin that overlap do not show.
     c.globalAlpha = 0.45;
-    c.lineWidth = 11;
-    c.beginPath();
-    if (r.pattern === 'stripes') for (const x of [24, 48, 72]) { c.moveTo(x, 18); c.lineTo(x, 78); }
-    if (r.pattern === 'zigzag') { c.moveTo(14, 58); c.lineTo(31, 38); c.lineTo(48, 58); c.lineTo(65, 38); c.lineTo(82, 58); }
-    c.stroke();
-    if (r.pattern === 'dots') for (const [x, y] of [[30, 30], [66, 30], [30, 66], [66, 66]]) { c.beginPath(); c.arc(x, y, 9, 0, TAU); c.fill(); }
-    if (r.pattern === 'star') { c.translate(16, 16); c.fill(new Path2D(CALLS[0].shape)); }
+    c.drawImage(skin, 12, 12, 72, 72, 12, 12, 72, 72);
   });
 }
 

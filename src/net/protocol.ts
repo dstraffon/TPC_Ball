@@ -1,3 +1,4 @@
+import { Style, cleanStyle } from '../racers';
 import { Difficulty } from '../sim/bot';
 import { DRAFT_BY, DraftBy, MatchData, ROUNDS, Rounds } from '../sim/match';
 import { MINIS } from '../sim/mini';
@@ -5,13 +6,15 @@ import { RaceEvent } from '../sim/race';
 import { UPGRADES } from '../sim/upgrades';
 
 /** Raise this whenever the messages or the race rules change, so mismatched copies refuse to mix. */
-export const VERSION = 12;
+export const VERSION = 13;
 export const NAME_LENGTH = 12;
 
 export type Phase = 'lobby' | 'race' | 'results' | 'draft' | 'champion';
 export interface Seat {
   name: string;
   human: boolean;
+  /** What they picked in the garage, or null for the seat's usual look. */
+  style?: Style | null;
 }
 
 /** Everything a guest needs to show the right screen, whenever they arrive. */
@@ -32,7 +35,7 @@ export interface Sync {
   pickLeft: number;
 }
 export type FromHost = Sync | { t: 'events'; raceId: number; events: RaceEvent[] } | { t: 'note'; text: string } | { t: 'refused'; why: string };
-export type FromGuest = { t: 'hello'; version: number; name: string } | { t: 'pick'; id: string };
+export type FromGuest = { t: 'hello'; version: number; name: string; style: Style | null } | { t: 'style'; style: Style } | { t: 'pick'; id: string };
 
 export const cleanName = (s: unknown) =>
   String(s ?? '').replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, NAME_LENGTH).trim() || 'Player';
@@ -52,6 +55,6 @@ export function checkSync(s: Sync): Sync {
     m.loadouts.every((l) => l.actives.length <= 5 && l.actives.every((a) => upgrade(a.id) && num(a.level)) && Object.entries(l.passives).every(([k, n]) => upgrade(k) && num(n))) &&
     (!m.draft || (m.draft.options.every(upgrade) && m.draft.picks.every(upgrade) && m.draft.order.every(seat)));
   if (!ok) throw new Error('Bad message from host');
-  s.seats = s.seats.map((q) => ({ name: cleanName(q.name), human: !!q.human }));
+  s.seats = s.seats.map((q) => ({ name: cleanName(q.name), human: !!q.human, style: cleanStyle(q.style) }));
   return s;
 }

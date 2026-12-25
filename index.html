@@ -15,6 +15,7 @@
   <nav aria-label="Main menu">
     <button class="go" id="play" type="button">Play</button>
     <button class="go alt" id="to-friends" type="button">Play with friends</button>
+    <button class="go sun" id="to-garage" type="button">Garage</button>
     <button class="go soft" id="to-settings" type="button">Settings</button>
     <button class="go soft" id="to-help" type="button">How to play</button>
   </nav>
@@ -41,13 +42,31 @@
         <label><input type="radio" name="draft-by" value="place" checked><span>Last first</span></label>
         <label><input type="radio" name="draft-by" value="mini"><span>Mini games</span></label>
       </fieldset>
-      <fieldset id="looks">
-        <legend>Race as</legend>
-        <label><input type="radio" name="look" value="ball"><span>Balls</span></label>
-        <label><input type="radio" name="look" value="car"><span>Cars</span></label>
-      </fieldset>
     </div>
     <button class="go" id="settings-done">Done</button>
+  </form>
+</section>
+
+<section id="garage" class="screen">
+  <form class="panel" id="garage-form">
+    <h2>Garage</h2>
+    <fieldset id="garage-tabs" aria-label="What to change">
+      <label><input type="radio" name="tab" value="car" checked><span>Car</span></label>
+      <label><input type="radio" name="tab" value="hat"><span>Hat</span></label>
+      <label><input type="radio" name="tab" value="paint"><span>Paint</span></label>
+    </fieldset>
+    <div class="shelf">
+      <div id="tab-car"><div class="tiles" id="pick-car" role="radiogroup" aria-label="Car"></div></div>
+      <div id="tab-hat" hidden><div class="tiles" id="pick-hat" role="radiogroup" aria-label="Hat"></div></div>
+      <div id="tab-paint" hidden>
+        <h3>Color</h3>
+        <div id="pick-color" role="radiogroup" aria-label="Color"></div>
+        <p id="garage-note" role="status"></p>
+        <h3>Skin</h3>
+        <div class="tiles" id="pick-skin" role="radiogroup" aria-label="Skin"></div>
+      </div>
+    </div>
+    <div class="choice"><button class="go" id="garage-done">Done</button><button class="go alt" id="surprise" type="button">Surprise me</button></div>
   </form>
 </section>
 
@@ -91,7 +110,7 @@
     <p>Lobby code</p>
     <h2 id="lobby-code"></h2>
     <button class="plain" id="copy" type="button"></button>
-    <ol id="seats"></ol>
+    <div id="players"><ol id="seats"></ol><button class="go sun" id="lobby-garage" type="button">Change my car</button></div>
     <form id="lobby-form">
       <div class="settings">
         <fieldset id="lobby-bots">

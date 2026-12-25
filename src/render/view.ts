@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { RACERS } from '../racers';
+import { RACERS, Racer } from '../racers';
 import { GOO_RADIUS, PULL_RADIUS, PULSE_RADIUS, Race, RaceEvent, TICK } from '../sim/race';
 import { GLOVE_REACH, isBattle } from '../sim/battle';
 import { Mini, isMini } from '../sim/mini';
@@ -11,6 +11,7 @@ import { discard } from './discard';
 import { Tracks } from './flames';
 import { MINI_FOV, MiniStage, miniEye } from './minis';
 import { Podium } from './podium';
+import { Showroom } from './showroom';
 import { sky } from './sky';
 import { ENVIRONMENTS, Theme } from './theme';
 
@@ -45,6 +46,8 @@ export class View {
   private balls: BallMesh[] = [];
   /** Set while the champions screen is up, in place of a race. */
   private stage: Podium | null = null;
+  /** Set while the garage is up, in place of a race. */
+  private showroom: Showroom | null = null;
   private missiles = new Map<number, THREE.Group>();
   private goos = new Map<number, THREE.Group>();
   private bits: Bit[] = [];
@@ -113,13 +116,6 @@ export class View {
     this.snap = true;
   }
 
-  /** Redraws the racers after a change between balls and cars. */
-  restyle(race: Race, focus: number, names: readonly string[]) {
-    if (this.stage) return;
-    this.dropRacers();
-    this.addRacers(race, focus, names);
-  }
-
   private addRacers(race: Race, focus: number, names: readonly string[]) {
     this.balls = race.balls.map((b) => {
       const m = new BallMesh({ ...RACERS[b.id], name: names[b.id] }, b.id !== focus || isMini(race), this.calm);
@@ -151,7 +147,22 @@ export class View {
     this.scene.add(this.stage.group, this.dome);
   }
 
-  /** Takes away the race or podium on show. */
+  /** Swaps the race for the garage until the next `load`, or changes who is on show in it. */
+  garage(r: Racer) {
+    if (!this.showroom) {
+      this.clear();
+      this.showroom = new Showroom(this.theme, this.calm);
+      this.dome = sky(this.theme);
+      this.scene.add(this.showroom.group, this.dome);
+    }
+    this.showroom.put(r);
+  }
+  /** Turns the turntable in the garage. */
+  spin(by: number) {
+    this.showroom?.spin(by);
+  }
+
+  /** Takes away the race, podium or garage on show. */
   private clear() {
     this.offsets = null;
     this.salute.left = 0;
@@ -159,6 +170,12 @@ export class View {
       this.scene.remove(this.stage.group);
       this.stage.dispose();
       this.stage = null;
+      this.camera.clearViewOffset();
+    }
+    if (this.showroom) {
+      this.scene.remove(this.showroom.group);
+      this.showroom.dispose();
+      this.showroom = null;
       this.camera.clearViewOffset();
     }
     if (this.course) {
@@ -217,7 +234,7 @@ export class View {
   }
 
   onEvent(e: RaceEvent, race: Race, focus: number) {
-    if (this.stage) return;
+    if (this.stage || this.showroom) return;
     if (this.course instanceof MiniStage) this.course.onEvent(e);
     switch (e.type) {
       case 'bump':
@@ -324,6 +341,14 @@ export class View {
   frame(race: Race, alpha: number, dt: number, focus: number, orbit: boolean) {
     this.time += dt;
     if (this.stage) return this.celebrate(this.stage, dt);
+    if (this.showroom) {
+      this.showroom.update(dt);
+      this.drawBits(dt);
+      this.showroom.aim(this.camera, innerWidth, innerHeight);
+      this.moveSky();
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
     const up = new THREE.Vector3(0, 1, 0);
 
     race.balls.forEach((b, i) => {
