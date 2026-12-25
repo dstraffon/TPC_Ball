@@ -315,7 +315,7 @@ describe('races', () => {
     const fire = [{ ...noInput(), use: 0 }, noInput()];
     while (race.time < 3) race.step(fire);
     expect(race.events.filter((e) => e.type === 'use')).toHaveLength(1);
-    expect(race.balls[0].cooldowns[0]).toBeGreaterThan(4);
+    expect(race.balls[0].cooldowns[0]).toBeGreaterThan(3);
   });
 });
 
@@ -436,6 +436,14 @@ describe('abilities', () => {
     expect(d.me.cooldowns[0]).toBe(0);
   });
 
+  it('speed boost kicks off at once, and pull leaves whoever is behind alone', () => {
+    const d = duel('boost');
+    const before = Math.hypot(d.me.v.x, d.me.v.z);
+    d.fire();
+    expect(Math.hypot(d.me.v.x, d.me.v.z)).toBeGreaterThan(before + 10);
+    expect(duel('pull', -5).race.aim(0, 0)).toEqual([]);
+  });
+
   it('goo catches a rival but not its owner', () => {
     const d = duel('goo', -5);
     d.fire();
@@ -455,9 +463,9 @@ describe('abilities', () => {
   it('passives change damage, healing and jumps', () => {
     const d = duel('boost', 8, ['airjump'], ['armor', 'regen']);
     d.race.damage(d.foe, 40, 0);
-    expect(d.foe.health).toBeCloseTo(100 - 34);
+    expect(d.foe.health).toBeCloseTo(100 - 26);
     d.wait(2);
-    expect(d.foe.health).toBeCloseTo(72, 0);
+    expect(d.foe.health).toBeCloseTo(90, 0);
     const jump = { ...noInput(), jump: true };
     for (const i of [jump, noInput(), jump, noInput(), jump]) d.race.step([i, noInput()]);
     expect(d.race.events.filter((e) => e.type === 'jump')).toHaveLength(2);

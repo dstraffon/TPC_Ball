@@ -156,13 +156,19 @@ const KNOCK: Record<HazardKind, number> = { bumper: 17, wrecker: 26, sweeper: 12
 const GUSH = 27;
 /** Fall this often without reaching a checkpoint and you are carried on to it. */
 const MERCY = 3;
-const PULSE_RADIUS = 13;
-const SWAP_REACH = 60;
-export const GOO_RADIUS = 1.9;
+export const PULSE_RADIUS = 20;
+const SWAP_REACH = 110;
+/** How much of its top speed a frozen or gooey ball keeps. */
+const SLOWED = 0.35;
+/** Speed Boost starts with a kick, as a share of top speed. */
+const BLAST_OFF = 0.33;
+/** Jumps in mid-air push off this much harder. */
+const AIR_JUMP = 1.25;
+export const GOO_RADIUS = 2.8;
 const GOO_LIFE = 25;
 /** Puddles one ball can have out at once. */
-const GOO_LIMIT = 2;
-const SLIPSTREAM_REACH = 16;
+const GOO_LIMIT = 3;
+const SLIPSTREAM_REACH = 24;
 const STATES: readonly BallState[] = ['racing', 'falling', 'popped', 'finished', 'out'];
 type NumberKey = { [K in keyof Ball]: Ball[K] extends number ? K : never }[keyof Ball];
 const PACKED = [
@@ -172,7 +178,7 @@ const PACKED = [
 /** What only means something on a road, and what only means something in a battle. Leaving the other out keeps packets small. */
 const ON_ROAD = ['ride', 'rideT', 'rideLat', 'idx', 's', 'lat', 'safeIdx', 'falls', 'marks', 'tries'] as const satisfies readonly NumberKey[];
 export const IN_BATTLE = ['lives', 'kos', 'weapon', 'ammo', 'reelT', 'megaT'] as const satisfies readonly NumberKey[];
-export const PULL_RADIUS = 24;
+export const PULL_RADIUS = 34;
 
 export class Race {
   balls: Ball[];
@@ -358,8 +364,9 @@ export class Race {
     }
   }
 
+  /** Rivals behind are left alone in a race, as pulling them would only help them. */
   protected inPull(a: Ball, b: Ball) {
-    return Math.hypot(a.p.x - b.p.x, a.p.z - b.p.z) <= PULL_RADIUS && Math.abs(a.p.y - b.p.y) <= 6;
+    return b.s > a.s - 2 && Math.hypot(a.p.x - b.p.x, a.p.z - b.p.z) <= PULL_RADIUS && Math.abs(a.p.y - b.p.y) <= 9;
   }
 
   /** Close enough behind someone to ride their slipstream. */
@@ -373,7 +380,7 @@ export class Race {
 
   /** Top speed right now, with everything that is speeding this ball up or slowing it down. */
   topSpeedOf(b: Ball): number {
-    return b.stats.topSpeed * (b.boostT > 0 ? 1 + b.boostPower : 1) * (this.inSlipstream(b) ? 1 + b.stats.slipstream : 1) * (b.slowT > 0 ? 0.5 : 1);
+    return b.stats.topSpeed * (b.boostT > 0 ? 1 + b.boostPower : 1) * (this.inSlipstream(b) ? 1 + b.stats.slipstream : 1) * (b.slowT > 0 ? SLOWED : 1);
   }
 
   step(inputs: Input[]) {
@@ -474,8 +481,9 @@ export class Race {
     b.coyote = b.grounded ? 0.12 : Math.max(0, b.coyote - dt);
     if (b.grounded) b.airJumps = b.stats.airJumps;
     if (input.jump && !b.jumpHeld && (b.coyote > 0 || b.airJumps > 0)) {
-      if (b.coyote <= 0) b.airJumps--;
-      b.v.y = Math.max(b.v.y, 0) + b.stats.jump;
+      const inAir = b.coyote <= 0;
+      if (inAir) b.airJumps--;
+      b.v.y = Math.max(b.v.y, 0) + b.stats.jump * (inAir ? AIR_JUMP : 1);
       b.grounded = false;
       b.coyote = 0;
       this.events.push({ type: 'jump', ball: b.id });
@@ -822,8 +830,8 @@ export class Race {
         d.y /= dist;
         d.z /= dist;
         // A bubble makes a ball hard to shove.
-        const ma = a.stats.mass * (a.bubbleT > 0 ? 4 : 1);
-        const mb = b.stats.mass * (b.bubbleT > 0 ? 4 : 1);
+        const ma = a.stats.mass * (a.bubbleT > 0 ? 8 : 1);
+        const mb = b.stats.mass * (b.bubbleT > 0 ? 8 : 1);
         const wa = mb / (ma + mb);
         const wb = 1 - wa;
         addScaled(a.p, d, -over * wa);
@@ -861,9 +869,10 @@ export class Race {
         const d = v3(a.p.x - b.p.x, 0, a.p.z - b.p.z);
         const dist = Math.hypot(d.x, d.z);
         if (dist < 2.5) continue;
-        const f = (15 * a.pullPower * dt) / dist;
+        const f = (26 * a.pullPower * dt) / dist;
         addScaled(b.v, d, f);
-        addScaled(a.v, d, -f * 0.35);
+        // Only ever towards someone in front.
+        if (d.x * Math.sin(a.yaw) + d.z * Math.cos(a.yaw) < 0) addScaled(a.v, d, -f * 0.5);
         this.blame(b, a.id, 'pull');
       }
     }
@@ -877,13 +886,14 @@ export class Race {
     const target = aimed[0] ?? -1;
     switch (a.id) {
       case 'boost': {
-        b.boostT = 2 * power;
-        b.boostPower = 0.55;
+        b.boostT = 3 * power;
+        b.boostPower = 0.75;
+        addScaled(b.v, v3(Math.sin(b.yaw), 0, Math.cos(b.yaw)), BLAST_OFF * b.stats.topSpeed * power);
         break;
       }
       case 'superjump':
         // Works in the air too, so it can save a fall.
-        b.v.y = Math.max(b.v.y, 0) * 0.3 + 22 * Math.sqrt(power);
+        b.v.y = Math.max(b.v.y, 0) * 0.3 + 28 * Math.sqrt(power);
         b.grounded = false;
         b.coyote = 0;
         break;
@@ -895,7 +905,7 @@ export class Race {
         break;
       }
       case 'pull':
-        b.pullT = 2.2;
+        b.pullT = 2.6;
         b.pullPower = power;
         b.pulled = 0;
         break;
@@ -904,10 +914,10 @@ export class Race {
           const d = v3(o.p.x - b.p.x, o.p.y - b.p.y, o.p.z - b.p.z);
           const dist = len(d) || 0.001;
           const R = PULSE_RADIUS * Math.sqrt(power);
-          if (!this.hit(o, b.id, 'pulse', 18 * power)) continue;
-          const kick = ((9 + 9 * (1 - dist / R)) * power * this.flight(o)) / Math.sqrt(o.stats.mass);
+          if (!this.hit(o, b.id, 'pulse', 32 * power)) continue;
+          const kick = ((14 + 14 * (1 - dist / R)) * power * this.flight(o)) / Math.sqrt(o.stats.mass);
           addScaled(o.v, d, kick / dist);
-          o.v.y += 4;
+          o.v.y += 8;
           o.grounded = false;
           this.knocked(o, kick);
         }
@@ -915,14 +925,14 @@ export class Race {
       case 'reverse':
         // Nobody in range: keep the charge.
         if (target < 0) return;
-        if (this.hit(this.balls[target], b.id, 'reverse')) this.balls[target].reversedT = 3 * power;
+        if (this.hit(this.balls[target], b.id, 'reverse')) this.balls[target].reversedT = 4.5 * power;
         break;
       case 'freeze':
         if (target < 0) return;
-        if (this.hit(this.balls[target], b.id, 'freeze')) this.balls[target].slowT = 2.5 * power;
+        if (this.hit(this.balls[target], b.id, 'freeze')) this.balls[target].slowT = 3 * power;
         break;
       case 'shield':
-        b.bubbleT = 4 * power;
+        b.bubbleT = 6 * power;
         b.reversedT = b.slowT = 0;
         break;
       case 'goo': {
@@ -972,8 +982,8 @@ export class Race {
         if (up < 0 || up > b.stats.radius + 0.6 || Math.sqrt(Math.max(0, dot(d, d) - up * up)) > GOO_RADIUS + b.stats.radius * 0.4) continue;
         g.ttl = 0;
         if (this.hit(b, g.owner, 'goo')) {
-          b.v = v3(b.v.x * 0.3, b.v.y * 0.3, b.v.z * 0.3);
-          b.slowT = Math.max(b.slowT, 1.5 * g.power);
+          b.v = v3(b.v.x * 0.15, b.v.y * 0.15, b.v.z * 0.15);
+          b.slowT = Math.max(b.slowT, 2.2 * g.power);
         }
         break;
       }
@@ -1013,9 +1023,9 @@ export class Race {
       if (len(q) > b.stats.radius + 0.7) continue;
       m.ttl = 0;
       this.events.push({ type: 'boom', p: { ...m.p }, target: b.id, owner: m.owner });
-      if (this.hit(b, m.owner, 'missile', 38 * m.power)) {
-        b.v.x *= 0.45;
-        b.v.z *= 0.45;
+      if (this.hit(b, m.owner, 'missile', 65 * m.power)) {
+        b.v.x *= 0.25;
+        b.v.z *= 0.25;
         b.v.y += 8;
         b.grounded = false;
       }

@@ -276,8 +276,8 @@ export class Bot {
           case 'boost': return me.grounded && bend < 0.022 && toGap > 10;
           case 'superjump': return !this.cut && !me.grounded && me.v.y < -6 && me.p.y < S[me.idx].p.y;
           case 'missile': return target >= 0 && Math.abs(gap) < 70;
-          case 'pull': return gap > 3 && gap < 20;
-          case 'pulse': return near < 8;
+          case 'pull': return gap > 3 && gap < 30;
+          case 'pulse': return near < 13;
           case 'reverse':
           case 'freeze': return target >= 0 && Math.abs(gap) < 50;
           case 'shield': return near < 5 || race.missiles.some((m) => m.target === this.id);
