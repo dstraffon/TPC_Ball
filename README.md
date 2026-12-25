@@ -41,7 +41,7 @@ npm run build    # one self-contained file: dist/index.html
 - After each race, five upgrades go up for draft. Last place picks first, and a taken upgrade is gone for that round.
 - Picking an upgrade again makes it stronger. A sixth ability replaces your lowest-level one.
 - The dots above each ability are the rivals it would reach now, in their colours. An arrow means they are behind you. On the road, the same rivals have a ring around them, which turns red while your missile is after them.
-- During a race there is one line of text at a time, above the abilities. It tells you who hit you and with what.
+- During a race there is one line of text at a time, above the abilities. It tells you who hit you and with what. Falling off or popping also gets you a big "You got Squee'd!".
 - 25 seconds after the first finisher, everyone still racing is ranked by distance.
 
 ## Play with friends
