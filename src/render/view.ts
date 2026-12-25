@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RACERS } from '../racers';
-import { GOO_RADIUS, PULL_RADIUS, Race, RaceEvent } from '../sim/race';
+import { GOO_RADIUS, PULL_RADIUS, Race, RaceEvent, TICK } from '../sim/race';
 import { roadBelow } from '../sim/track';
 import { Vec3, lerp, wrapAngle } from '../sim/vec';
 import { BallMesh } from './ballMesh';
@@ -207,6 +207,14 @@ export class View {
       case 'land':
         this.burst(race.balls[e.ball].p, 6, 5, ['#ffffff'], 0.2);
         break;
+      case 'ride':
+        this.burst(race.balls[e.ball].p, e.kind === 'cannon' ? 50 : 20, e.kind === 'cannon' ? 16 : 9, ['#ffe14d', '#ff4fd0', '#19c8ff', '#ffffff'], 0.4);
+        if (e.ball === focus && e.kind === 'cannon') this.shake = 0.6;
+        break;
+      case 'bonk':
+        this.burst(e.p, 26, 13, ['#ffe14d', '#ff3b7f', '#ffffff'], 0.36);
+        if (e.ball === focus) this.shake = 0.6;
+        break;
       case 'pad':
         this.burst(race.balls[e.ball].p, 14, 8, e.kind === 'boost' ? ['#12d8ff', '#ffffff'] : ['#ff2f7d', '#ffe94a']);
         break;
@@ -293,7 +301,7 @@ export class View {
     });
 
     this.moveCamera(race, alpha, dt, focus, orbit, up);
-    this.course?.update(this.time, this.camera.position);
+    this.course?.update(this.time, race.time + (alpha - 1) * TICK, this.camera.position);
     this.moveSky();
     this.renderer.render(this.scene, this.camera);
   }

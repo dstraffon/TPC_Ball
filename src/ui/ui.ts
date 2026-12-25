@@ -4,6 +4,7 @@ import { CODE_LENGTH, cleanCode } from '../net/room';
 import { Difficulty } from '../sim/bot';
 import { Match, POINTS, POINTS_TO_WIN } from '../sim/match';
 import { Ball, HITS, HitWith, Race, RaceEvent } from '../sim/race';
+import { TWISTS, Twist } from '../sim/twist';
 import { PASSIVE_IDS, Stats, UPGRADES, UpgradeId, draftEffect, emptyLoadout, statsFor } from '../sim/upgrades';
 import { icon } from './icons';
 
@@ -23,6 +24,12 @@ const ball = (i: number, cls = '') => `<i class="ball p${i | 0} ${cls}"></i>`;
 const score = (n: number, i: number) =>
   `<span class="score" aria-label="${n} of ${POINTS_TO_WIN} points"><b>${n}</b><u><i class="p${i}" style="width:${Math.min(100, (n / POINTS_TO_WIN) * 100)}%"></i></u></span>`;
 const time = (t: number) => (t < Infinity ? `${t.toFixed(1)} s` : 'Did not finish');
+
+/** Race speeds are in metres a second. */
+const kmh = (v: number) => Math.round(v * 3.6);
+/** Where the speedometer's needle runs out of dial. */
+const DIAL = 360;
+const dialTurn = (k: number) => -135 + 270 * Math.min(1, k / DIAL);
 
 const BASE = statsFor(emptyLoadout());
 /** Rows of the stats panel. Each is a number where more is better. */
@@ -189,10 +196,15 @@ export class UI {
     this.bigT = seconds;
   }
 
-  /** Names the environment while the countdown runs. */
-  where(text: string) {
+  /** Names the environment and this race's twist while the countdown runs. */
+  where(place: string, twist: Twist) {
+    this.shout(place, twist === 'none' ? '' : `${TWISTS[twist].name}: ${TWISTS[twist].blurb}`);
+  }
+  /** A line across the top of the race for a few seconds. */
+  shout(text: string, small = '') {
     const e = $('where').cloneNode() as HTMLElement;
     e.textContent = text;
+    if (small) e.append(Object.assign(document.createElement('small'), { textContent: small }));
     // A fresh element starts its animation again.
     $('where').replaceWith(e);
   }
@@ -239,6 +251,8 @@ export class UI {
 
   /** Clears messages from the last race and goes back to our own stats. */
   newRace(me: number) {
+    this.needle = this.peak = 0;
+    this.dialMarks();
     this.watched = me;
     $('hits').textContent = '';
     $('feed').textContent = '';
@@ -247,6 +261,24 @@ export class UI {
   watchNext() {
     this.watched = (this.watched + 1) % this.names.length;
   }
+  private dialMarks() {
+    $('speedo-ticks').innerHTML = Array.from({ length: 10 }, (_, i) => `<path d="M100 8V${i % 3 ? 16 : 24}" transform="rotate(${dialTurn(i * 40)} 100 100)"/>`).join('');
+  }
+  private needle = 0;
+  private peak = 0;
+  private speedo(b: Ball, dt: number) {
+    const v = b.state === 'racing' || b.state === 'finished' ? Math.hypot(b.v.x, b.v.y, b.v.z) * 3.6 : 0;
+    this.needle += (v - this.needle) * Math.min(1, dt * 12);
+    this.peak = Math.max(this.peak, this.needle);
+    $('speedo-num').textContent = String(Math.round(this.needle));
+    $('speedo-needle').setAttribute('transform', `rotate(${dialTurn(this.needle).toFixed(1)} 100 100)`);
+    $('speedo-peak').setAttribute('transform', `rotate(${dialTurn(this.peak).toFixed(1)} 100 100) translate(0 5)`);
+    $('speedo-fill').style.strokeDasharray = `${Math.min(100, (this.needle / DIAL) * 100).toFixed(1)} 200`;
+    const box = $('speedo');
+    box.classList.toggle('fast', this.needle > 170);
+    box.classList.toggle('mad', this.needle > 230);
+  }
+
   private stats(race: Race, me: number) {
     const b = race.balls[this.watched];
     const l = b.loadout;
@@ -265,7 +297,7 @@ export class UI {
     // Our own abilities are already along the bottom.
     const chips = [...(this.watched === me ? [] : l.actives.map((a) => [a.id, a.level] as const)), ...extras.map((id) => [id, l.passives[id]] as const)];
     html('stats', `<header>${ball(b.id, 'lg')}<b>${this.watched === me ? 'Your ball' : esc(this.names[b.id])}</b><kbd>Tab</kbd></header>
-      <p class="speed"><strong>${Math.round(speed)}</strong> speed<small>top ${Math.round(race.topSpeedOf(b))}</small></p>
+      <p class="speed"><strong>${kmh(speed)}</strong> km/h<small>top ${kmh(race.topSpeedOf(b))}</small></p>
       <div class="now">${now.map(([c, t]) => `<span class="${c}">${t}</span>`).join('')}</div>
       <dl>${STAT_ROWS.map(([label, of]) => {
         const k = of(s) / of(BASE);
@@ -314,7 +346,7 @@ export class UI {
     const order = race.order();
     const place = order.indexOf(me);
     html('place', ORD[place]);
-    html('round', `Race ${match.round}`);
+    html('round', `Race ${match.round}${race.twist === 'none' ? '' : `<span>${TWISTS[race.twist].name}</span>`}`);
     const scores = match.scores();
     html('board', order.map((i) => `<li class="${i === me ? 'me' : ''}">${ball(i)}<span>${esc(this.names[i])}</span>${score(scores[i], i)}</li>`).join(''));
     for (const o of race.balls) {
@@ -348,6 +380,7 @@ export class UI {
     });
 
     this.stats(race, me);
+    this.speedo(b, dt);
 
     const chasing = race.missiles.find((m) => m.target === me && m.owner !== me);
     const by = race.time - b.lastHitT < 5 && b.lastHitBy >= 0 && b.lastHitBy !== me ? this.names[b.lastHitBy] : '';

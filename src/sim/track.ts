@@ -1,4 +1,5 @@
 import { Rng } from './rng';
+import { Gate, Hazard, HazardKind, Ride, loopPath, rightOf, shotPath, tubePath } from './toys';
 import { Vec3, clamp, lerp, smooth, wrapAngle } from './vec';
 
 /**
@@ -61,19 +62,19 @@ export interface Shortcut {
   arc: Vec3[];
 }
 
-export type GapKind = 'hop' | 'ramp' | 'drop' | 'bounce';
+export type GapKind = 'hop' | 'ramp' | 'drop' | 'bounce' | 'ride';
 export interface Gap {
   i0: number;
   i1: number;
   kind: GapKind;
 }
 export interface Pad {
-  kind: 'boost' | 'bounce' | 'launch';
+  kind: 'boost' | 'bounce' | 'launch' | 'jelly';
   i0: number;
   i1: number;
   lat: number;
   halfWidth: number;
-  /** Bounce pads throw the ball along a fixed arc. Launch pads keep the ball's own speed. */
+  /** Bounce pads throw the ball along a fixed arc. Launch pads and jelly keep the ball's own speed. */
   up: number;
   forward: number;
   /** Launch pads only: the heading they nudge the ball towards. */
@@ -82,7 +83,8 @@ export interface Pad {
 
 export type PieceKind =
   | 'straight' | 'curve' | 'sbend' | 'climb' | 'dive' | 'hills'
-  | 'narrow' | 'hop' | 'ramp' | 'drop' | 'stairs' | 'bounce' | ShortcutKind;
+  | 'narrow' | 'hop' | 'ramp' | 'drop' | 'stairs' | 'bounce' | ShortcutKind
+  | 'loops' | 'cannon' | 'skijump' | 'mystery' | 'pinball' | 'wreckers' | 'sweepers' | 'boulders' | 'jelly';
 
 export interface Track {
   seed: number;
@@ -91,6 +93,9 @@ export interface Track {
   mainLen: number;
   strips: Strip[];
   shortcuts: Shortcut[];
+  rides: Ride[];
+  gates: Gate[];
+  hazards: Hazard[];
   gaps: Gap[];
   pads: Pad[];
   pieces: PieceKind[];
@@ -122,7 +127,7 @@ const CELL = 8;
 /** Vertical room needed where the road crosses itself. */
 const CLEARANCE = 8;
 /** Speed that flight paths are drawn for. */
-const CRUISE = 29;
+const CRUISE = 39;
 const WIDTH = 4;
 
 interface Cursor {
@@ -156,6 +161,11 @@ class Builder {
   shortcuts: Shortcut[] = [];
   strips: Draft[] = [];
   reserved: Reserved[] = [];
+  rides: Ride[] = [];
+  gates: Gate[] = [];
+  hazards: Hazard[] = [];
+  /** Where rows of mystery pipes stand. They are plumbed in once the whole road is known. */
+  mysteries: number[] = [];
   cur: Cursor = { x: 0, y: 0, z: 0, heading: 0 };
 
   emit(
@@ -202,15 +212,31 @@ class Builder {
     this.gaps.push({ i0, i1: this.samples.length, kind });
   }
 
+  /** Open air up to `to`, crossed on a ride that starts on the last few metres of road. */
+  ride(ride: Omit<Ride, 's0' | 's1' | 'yaw' | 'side'>, to: Vec3) {
+    const { x, y, z, heading } = this.cur;
+    const i0 = this.samples.length;
+    const n = Math.max(8, Math.round(Math.hypot(to.x - x, to.z - z)));
+    for (let i = 0; i < n; i++) {
+      this.emit(1, { gap: true });
+      const u = i / n;
+      this.samples[i0 + i].p = { x: lerp(x, to.x, u), y: lerp(y, to.y, u), z: lerp(z, to.z, u) };
+    }
+    this.cur = { ...to, heading };
+    this.gaps.push({ i0, i1: i0 + n, kind: 'ride' });
+    this.gates.push({ i0: i0 - 5, i1: i0 + 3, lat: 0, halfWidth: 99, rides: [this.rides.length], slot: 0 });
+    this.rides.push({ ...ride, side: rightOf(heading), s0: i0, s1: i0 + n, yaw: heading });
+  }
+
   mark() {
     return {
       cur: { ...this.cur },
-      lengths: [this.samples, this.gaps, this.pads, this.pieces, this.shortcuts, this.strips, this.reserved].map((l) => l.length),
+      lengths: [this.samples, this.gaps, this.pads, this.pieces, this.shortcuts, this.strips, this.reserved, this.rides, this.gates, this.hazards, this.mysteries].map((l) => l.length),
     };
   }
   undo(m: ReturnType<Builder['mark']>) {
     this.cur = m.cur;
-    [this.samples, this.gaps, this.pads, this.pieces, this.shortcuts, this.strips, this.reserved].forEach((l, i) => (l.length = m.lengths[i]));
+    [this.samples, this.gaps, this.pads, this.pieces, this.shortcuts, this.strips, this.reserved, this.rides, this.gates, this.hazards, this.mysteries].forEach((l, i) => (l.length = m.lengths[i]));
   }
 }
 
@@ -223,7 +249,7 @@ const bend = (angle: number, length: number) => (u: number) => {
 /** Slope that starts and ends level and climbs `h` in total. */
 const rise = (h: number, length: number) => (u: number) => (h / length) * (Math.PI / 2) * Math.sin(Math.PI * u);
 
-const pointAt = (s: Sample, lat = 0): Vec3 => ({ x: s.p.x - Math.cos(s.heading) * lat, y: s.p.y, z: s.p.z + Math.sin(s.heading) * lat });
+const pointAt = (s: Pick<Sample, 'p' | 'heading'>, lat = 0): Vec3 => ({ x: s.p.x - Math.cos(s.heading) * lat, y: s.p.y, z: s.p.z + Math.sin(s.heading) * lat });
 
 /** Points every 3 m of a flight from `p` towards `yaw`, until it drops to height `endY`. */
 function flight(p: Vec3, yaw: number, up: number, endY: number): Vec3[] {
@@ -263,13 +289,18 @@ function addPiece(b: Builder, kind: PieceKind, rng: Rng) {
     b.pads.push({ kind: 'launch', i0: end - 5, i1: end, lat, halfWidth: 1.2, up, forward: 0, yaw });
     return { a, yaw, arc: flight(a, yaw, up, endY) };
   };
+  const hazard = (kind: HazardKind, idx: number, lat: number, speed = 0) => {
+    const h: Hazard = { kind, idx, to: idx, lat, speed, phase: rng.range(0, Math.PI * 2) };
+    b.hazards.push(h);
+    return h;
+  };
   const reserve = (points: Vec3[]) => points.forEach((p) => b.reserved.push({ p, lo: start, hi: b.samples.length + 30 }));
   /** The long way round: out to one side and back onto the same line. */
   const detour = (drop: number) => {
     const dir = rng.sign();
     const a = rng.range(1.3, 1.5);
-    const L = Math.round(a * rng.range(22, 25));
-    const leg = Math.round(rng.range(8, 18));
+    const L = Math.round(a * rng.range(27, 31));
+    const leg = Math.round(rng.range(10, 20));
     const total = 4 * L + 2 * leg;
     const from = b.samples.length;
     const slope = () => rise(-drop, total)((b.samples.length - from) / total);
@@ -299,14 +330,14 @@ function addPiece(b: Builder, kind: PieceKind, rng: Rng) {
       break;
     case 'curve': {
       const a = rng.range(0.9, 1.6);
-      const L = a * rng.range(23, 34);
+      const L = a * rng.range(30, 42);
       const dir = turnDir(a);
       b.emit(L, { k: bend(dir * a, L), slope: rise(rng.range(-5, 5), L) });
       break;
     }
     case 'sbend': {
       const a = rng.range(0.7, 1.05);
-      const L = a * rng.range(24, 30);
+      const L = a * rng.range(31, 38);
       const dir = rng.sign();
       const slope = rise(rng.range(-3, 3), L * 2);
       b.emit(L, { k: bend(dir * a, L), hw: 3.8 });
@@ -315,17 +346,18 @@ function addPiece(b: Builder, kind: PieceKind, rng: Rng) {
       break;
     }
     case 'climb':
-      b.emit(56, { slope: rise(rng.range(12, 17), 56) });
+      b.emit(66, { slope: rise(rng.range(15, 22), 66) });
       boost(3, rng.range(-1.5, 1.5));
       break;
     case 'dive':
       // Steep enough to go well past top speed by the bottom.
-      b.emit(64, { slope: rise(-rng.range(18, 25), 64), hw: 4.4 });
+      b.emit(78, { slope: rise(-rng.range(26, 38), 78), hw: 4.4 });
+      boost(8, 0);
       b.emit(14, { hw: 4.4 });
       break;
     case 'hills': {
       const waves = rng.int(2, 3);
-      const L = waves * 30;
+      const L = waves * 38;
       const amp = rng.range(0.28, 0.38);
       b.emit(L, { slope: (u) => amp * Math.sin(u * waves * Math.PI * 2) });
       break;
@@ -338,29 +370,29 @@ function addPiece(b: Builder, kind: PieceKind, rng: Rng) {
     }
     case 'hop':
       b.emit(26);
-      b.gap(rng.range(12, 15.5), rng.range(-1, 0.8), 'hop');
+      b.gap(rng.range(17, 22), rng.range(-1, 0.8), 'hop');
       b.emit(26);
       break;
     case 'ramp': {
       b.emit(20);
       const lip = rng.range(0.3, 0.4);
       b.emit(14, { slope: (u) => lip * smooth(Math.min(1, u * 1.3)) });
-      b.gap(rng.range(16, 21), -rng.range(1, 4), 'ramp');
-      b.emit(36, { hw: 4.8 });
+      b.gap(rng.range(22, 29), -rng.range(1, 5), 'ramp');
+      b.emit(46, { hw: 4.8 });
       break;
     }
     case 'drop':
       b.emit(20);
-      b.gap(8, -rng.range(9, 14), 'drop');
-      b.emit(44, { hw: 5 });
+      b.gap(10, -rng.range(10, 18), 'drop');
+      b.emit(56, { hw: 5 });
       break;
     case 'stairs': {
       // Floating steps going down.
       b.emit(20);
       const n = rng.int(3, 4);
       for (let i = 0; i < n; i++) {
-        b.gap(8, -rng.range(3, 4.5), 'drop');
-        b.emit(i < n - 1 ? 17 : 34, { hw: 4.4 });
+        b.gap(11, -rng.range(3, 5), 'drop');
+        b.emit(i < n - 1 ? 22 : 40, { hw: 4.4 });
       }
       break;
     }
@@ -369,9 +401,9 @@ function addPiece(b: Builder, kind: PieceKind, rng: Rng) {
       const n = rng.chance(0.5) ? 2 : 1;
       b.emit(20);
       for (let j = 0; j < n; j++) {
-        const L = 22;
-        const h = rng.range(8, 12);
-        const forward = 29;
+        const L = 29;
+        const h = rng.range(9, 14);
+        const forward = 38;
         const t = L / forward;
         const i = b.samples.length;
         b.pads.push({
@@ -379,7 +411,7 @@ function addPiece(b: Builder, kind: PieceKind, rng: Rng) {
           up: (h + 2.5) / t + (GRAVITY / 2) * t, forward,
         });
         b.gap(L, h, 'bounce');
-        b.emit(j < n - 1 ? 38 : 40, { hw: 4.8 });
+        b.emit(j < n - 1 ? 46 : 48, { hw: 4.8 });
       }
       break;
     }
@@ -390,9 +422,9 @@ function addPiece(b: Builder, kind: PieceKind, rng: Rng) {
       const y0 = S[e].p.y + 6;
       const to = pointAt(S[x]);
       const { a, arc } = launch(e, 23, to, y0);
-      strip(a, to, 26, y0, to.y + 4.5, 2.1, e + 20, x);
+      strip(a, to, 34, y0, to.y + 4.5, 2.2, e + 20, x);
       reserve(arc);
-      b.shortcuts.push({ kind, from: start + 8, off: e, to: x + 12, a, b: to, jumpAt: -1, minSpeed: 22, arc });
+      b.shortcuts.push({ kind, from: start + 8, off: e, to: x + 12, a, b: to, jumpAt: -1, minSpeed: 28, arc });
       break;
     }
     case 'leap': {
@@ -405,50 +437,125 @@ function addPiece(b: Builder, kind: PieceKind, rng: Rng) {
       const to = pointAt(S[x]);
       const y0 = a.y - 7.5;
       const edge = off - e;
-      strip(a, to, edge + 23, y0, to.y + 4, 2.3, off + 20, x);
+      strip(a, to, edge + 30, y0, to.y + 4, 2.3, off + 20, x);
       const u = { ...a, y: S[off].p.y };
       const yaw = Math.atan2(to.x - a.x, to.z - a.z);
       u.x += Math.sin(yaw) * edge;
       u.z += Math.cos(yaw) * edge;
       const arc = flight(u, yaw, 11.5, y0);
       reserve(arc);
-      b.shortcuts.push({ kind, from: start + 8, off, to: x + 12, a, b: to, jumpAt: edge - 2.5, minSpeed: 22, arc });
+      b.shortcuts.push({ kind, from: start + 8, off, to: x + 12, a, b: to, jumpAt: edge - 3, minSpeed: 28, arc });
       break;
     }
     case 'plunge':
     case 'skylift': {
       const up = kind === 'skylift';
-      const lead = up ? 58 : 26;
+      const lead = up ? 72 : 30;
       b.emit(lead, { hw: 4.4 });
       const e = b.samples.length - 1;
       const dir = rng.sign();
-      const L = Math.round(Math.PI * 2 * rng.range(17, 20));
+      const L = Math.round(Math.PI * 2 * rng.range(21, 24));
       const h = rng.range(12.5, 14.5);
       // A rail on the outside; the inside is open for anyone brave enough.
       b.emit(L, { k: bend(dir * Math.PI * 2, L), slope: rise(up ? h : -h, L), hw: 4.2, rail: dir > 0 ? 'L' : 'R' });
       const x = b.samples.length;
-      b.emit(up ? 40 : 70, { hw: up ? 4.4 : 3 });
-      if (!up) boost(x - start + 58, 0);
+      b.emit(up ? 50 : 88, { hw: up ? 4.4 : 3.2 });
+      if (!up) boost(x - start + 74, 0);
       if (up) {
         const to = pointAt(S[x + 20]);
-        const { a, arc } = launch(e - 34, Math.sqrt(2 * GRAVITY * (h + 2.6)), to, to.y);
+        const { a, arc } = launch(e - 44, Math.sqrt(2 * GRAVITY * (h + 2.6)), to, to.y);
         reserve(arc);
-        b.shortcuts.push({ kind, from: start + 4, off: e - 34, to: x + 20, a, b: to, jumpAt: -1, minSpeed: 22, arc });
+        b.shortcuts.push({ kind, from: start + 4, off: e - 44, to: x + 20, a, b: to, jumpAt: -1, minSpeed: 28, arc });
       } else {
         const off = straightOff(S, e);
         for (let i = e; i < off + 8; i++) S[i].railL = S[i].railR = false;
         const a = pointAt(S[e]);
-        const to = pointAt(S[x + 66]);
+        const to = pointAt(S[x + 84]);
         const u = { ...S[off].p };
         const edge = off - e;
         u.x = a.x + Math.sin(S[e].heading) * edge;
         u.z = a.z + Math.cos(S[e].heading) * edge;
         const arc = flight(u, S[e].heading, 0, S[x].p.y);
         reserve(arc);
-        b.shortcuts.push({ kind, from: start + 4, off, to: x + 45, a, b: to, jumpAt: -1, minSpeed: 12, arc });
+        b.shortcuts.push({ kind, from: start + 4, off, to: x + 58, a, b: to, jumpAt: -1, minSpeed: 12, arc });
       }
       break;
     }
+    case 'loops': {
+      b.emit(26, { hw: 4.6 });
+      const turns = rng.int(1, 3);
+      const R = rng.range(9, 14);
+      const [ahead, across] = [rng.range(10, 14), rng.sign() * 10];
+      const c = b.cur;
+      const pts = loopPath(c, c.heading, R, turns, ahead, across);
+      const f = pointAt({ p: c, heading: c.heading } as Pick<Sample, 'p' | 'heading'>, across * turns);
+      const to = { x: f.x + Math.sin(c.heading) * ahead * turns, y: c.y, z: f.z + Math.cos(c.heading) * ahead * turns };
+      b.ride({ kind: 'loop', pts, spread: 1 }, to);
+      b.emit(34, { hw: 4.6 });
+      reserve(pts);
+      break;
+    }
+    case 'cannon':
+    case 'skijump': {
+      const cannon = kind === 'cannon';
+      b.emit(22, { hw: 4.6 });
+      if (!cannon) {
+        // Straight down, then off the lip at the bottom.
+        b.emit(74, { slope: rise(-rng.range(34, 44), 74), hw: 4.6 });
+        b.emit(20, { slope: (u) => 0.55 * smooth(u), hw: 4.6 });
+        boost(14, 0);
+      }
+      const c = b.cur;
+      const D = cannon ? rng.range(120, 170) : rng.range(80, 110);
+      const to = { x: c.x + Math.sin(c.heading) * D, y: c.y + (cannon ? rng.range(12, 30) : -rng.range(8, 16)), z: c.z + Math.cos(c.heading) * D };
+      const pts = shotPath(c, to, cannon ? rng.range(26, 36) : rng.range(12, 18), cannon ? 72 : 54, cannon ? 0.45 : 0);
+      b.ride({ kind: cannon ? 'cannon' : 'jump', pts, spread: cannon ? 0.5 : 1 }, to);
+      b.emit(62, { hw: 5.4 });
+      reserve(pts);
+      break;
+    }
+    case 'mystery':
+      b.emit(44, { hw: 4.6 });
+      b.mysteries.push(b.samples.length - 6);
+      b.emit(40, { hw: 4.6 });
+      break;
+    case 'pinball': {
+      const L = 96;
+      b.emit(L, { hw: 8.5, slope: rise(-rng.range(8, 14), L) });
+      const placed: { i: number; lat: number }[] = [];
+      for (let tries = 0; tries < 80 && placed.length < 13; tries++) {
+        const p = { i: start + rng.int(22, L - 16), lat: rng.range(-7, 7) };
+        if (placed.some((q) => Math.hypot(q.i - p.i, q.lat - p.lat) < 6)) continue;
+        placed.push(p);
+        hazard('bumper', p.i, p.lat);
+      }
+      break;
+    }
+    case 'wreckers':
+      b.emit(86, { hw: 3.8 });
+      for (const at of [24, 44, 64]) hazard('wrecker', start + at, 0, rng.range(1.7, 2.3));
+      break;
+    case 'sweepers':
+      b.emit(100, { hw: 6 });
+      for (const [k, at] of [24, 50, 76].entries()) hazard('sweeper', start + at, 0, rng.range(1.5, 2.3) * (k % 2 ? 1 : -1));
+      break;
+    case 'boulders': {
+      const L = 110;
+      b.emit(L, { hw: 6.6, slope: rise(rng.range(10, 16), L) });
+      const speed = rng.range(13, 18);
+      for (let k = 0; k < 4; k++) {
+        const h = hazard('boulder', start + L - 4, [-3.6, 3.6, 0][k % 3] + rng.range(-0.5, 0.5), speed);
+        h.to = start + 8;
+        h.phase = k * 24.5;
+      }
+      break;
+    }
+    case 'jelly':
+      b.emit(12, { hw: 5 });
+      b.pads.push({ kind: 'jelly', i0: b.samples.length, i1: b.samples.length + 88, lat: 0, halfWidth: 9, up: 12, forward: 0 });
+      b.emit(88, { hw: 5.4 });
+      b.emit(26, { hw: 5 });
+      break;
   }
   b.pieces.push(kind);
 }
@@ -529,18 +636,89 @@ function forNear(grid: Map<string, number[]>, x: number, z: number, reach: numbe
     for (let b = -reach; b <= reach; b++) grid.get(cellKey(cx + a, cz + b))?.forEach(f);
 }
 
-/** Three shortcuts on every course, spread out, with other pieces between them. */
+/** Mostly madness, with shortcuts spread through it and a few plain pieces to breathe in between. */
 function planPieces(rng: Rng): PieceKind[] {
   const cuts = rng.shuffle<PieceKind>(['bridge', 'leap', rng.chance(0.55) ? 'plunge' : 'skylift']);
-  const must: PieceKind[] = ['hop', rng.pick<PieceKind>(['ramp', 'drop']), 'bounce', 'dive', 'stairs'];
-  const extra: PieceKind[] = ['curve', 'curve', 'sbend', 'climb', 'hills', 'narrow', 'ramp'];
-  const rest = rng.shuffle([...must, ...rng.shuffle(extra).slice(0, 3)]);
+  const wild = rng.shuffle<PieceKind>(['loops', 'cannon', 'skijump', 'mystery', 'pinball', 'wreckers', 'sweepers', 'boulders', 'jelly']);
+  // Loops and a big flight on every course.
+  const top = ['loops', rng.pick(['cannon', 'skijump'])];
+  wild.sort((a, b) => Number(top.includes(b)) - Number(top.includes(a)));
+  const plain: PieceKind[] = ['hop', 'ramp', 'drop', 'bounce', 'dive', 'stairs', 'curve', 'curve', 'sbend', 'climb', 'hills', 'narrow'];
+  const rest = rng.shuffle([...wild.slice(0, 6), ...rng.shuffle(plain).slice(0, 4)]);
   const out: PieceKind[] = [];
   rest.forEach((p, i) => {
     out.push(p);
-    if (i % 3 === 1) out.push(cuts[(i - 1) / 3]);
+    if (i % 4 === 1) out.push(cuts[(i - 1) / 4]);
   });
   return out;
+}
+
+/** Rides away from the main road: the mystery pipes, and side entrances that skip a big piece of the course. */
+function addWarps(b: Builder, seed: number) {
+  const rng = new Rng(seed ^ 0x9a9e);
+  const S = b.samples;
+  const last = S.length - 90;
+  const inAir: Vec3[] = [...b.reserved.map((r) => r.p), ...b.rides.flatMap((r) => r.pts)];
+  const clear = (i: number, n: number) => {
+    for (let j = i; j < i + n; j++) if (S[j].gap || Math.abs(S[j].k) > 0.012 || Math.abs(S[j].slope) > 0.3) return false;
+    return true;
+  };
+  const quiet = (i: number, j: number) => !b.hazards.some((h) => h.to < j && h.idx > i) && !b.pads.some((p) => p.kind !== 'boost' && p.i0 < j && p.i1 > i);
+  const add = (from: number, lat: number, to: number, kind: 'tube' | 'cannon'): number => {
+    const p = pointAt(S[from], lat);
+    const q = pointAt(S[to]);
+    // Pipes end in mid-air, so they never block the road they lead to.
+    if (kind === 'tube') q.y += 5;
+    const D = Math.hypot(q.x - p.x, q.z - p.z);
+    let pts: Vec3[] = [];
+    // Higher and higher until it clears every road and flight on the way.
+    for (let high = kind === 'tube' ? 14 : 20 + D * 0.08; high < 90; high += 7) {
+      pts = kind === 'tube' ? tubePath(p, S[from].heading, q, S[to].heading, high, rng.range(2, 4)) : shotPath(p, q, high, 80, 0.35);
+      const mid = pts.slice(Math.floor(pts.length * 0.16) + 4, -Math.floor(pts.length * 0.16) - 1);
+      const hits = (o: Vec3) => mid.some((m) => Math.abs(m.y - o.y) < 9 && (m.x - o.x) ** 2 + (m.z - o.z) ** 2 < 100);
+      if (!S.some((s, i) => i % 4 === 0 && hits(s.p)) && !inAir.some((o, i) => i % 2 === 0 && hits(o))) break;
+    }
+    inAir.push(...pts);
+    b.rides.push({ kind, pts, side: rightOf(S[from].heading), spread: 0, s0: from, s1: to, yaw: S[to].heading });
+    return b.rides.length - 1;
+  };
+  /** The best place to come out between `lo` and `hi`: far along the course but close by. */
+  const exit = (from: number, lo: number, hi: number): number => {
+    let best = -1;
+    let bestD = Infinity;
+    for (let j = Math.max(20, from + lo); j < Math.min(last, from + hi); j += 5) {
+      if (!clear(j, 26) || !quiet(j - 4, j + 12)) continue;
+      const d = Math.hypot(S[j].p.x - S[from].p.x, S[j].p.z - S[from].p.z) / Math.sqrt(Math.abs(j - from));
+      if (d < bestD) [best, bestD] = [j, d];
+    }
+    return best;
+  };
+
+  for (const m of b.mysteries) {
+    // One pipe goes a long way, one hops just past the wall, and one goes back.
+    const next = m + 16;
+    const to = [Math.max(exit(m, 220, 520), exit(m, 60, 220), next), next, exit(m, -170, -50)];
+    const rides = to.map((t, k) => add(m, (k - 1) * 3, t < 0 ? next : t, 'tube'));
+    // A ride keeps the ball where it went in, so any pipe can lead anywhere.
+    // The outer two reach well past the edges, so nobody slips by.
+    for (let k = 0; k < 3; k++) b.gates.push({ i0: m - 2, i1: m + 3, lat: (k - 1) * 10.5, halfWidth: k === 1 ? 1.5 : 9, rides, slot: k });
+  }
+
+  const used = b.mysteries.slice();
+  const spots = rng.shuffle(Array.from({ length: Math.floor((last - 60) / 7) }, (_, i) => 60 + i * 7));
+  let made = 0;
+  for (const i of spots) {
+    if (made >= 5) break;
+    if (used.some((u) => Math.abs(u - i) < 130) || S[i].hw < 3.7 || !clear(i - 34, 40) || !quiet(i - 40, i + 6)) continue;
+    if (b.shortcuts.some((c) => i > c.from - 6 && i < c.off + 12)) continue;
+    const to = exit(i, 150, 480);
+    if (to < 0) continue;
+    const lat = rng.sign() * (S[i].hw - 1.7);
+    const id = add(i, lat, to, made % 2 ? 'cannon' : 'tube');
+    b.gates.push({ i0: i - 2, i1: i + 3, lat, halfWidth: 1.7, rides: [id], slot: 0 });
+    used.push(i);
+    made++;
+  }
 }
 
 export function generateTrack(seed: number): Track {
@@ -582,11 +760,12 @@ export function generateTrack(seed: number): Track {
 
 function finishTrack(seed: number, b: Builder, grid: Map<string, number[]>): Track {
   const mainLen = b.samples.length;
+  addWarps(b, seed);
   const strips = addStrips(b, grid);
   const s = b.samples;
   // Ease width changes so the road tapers instead of stepping.
-  for (let i = 1; i < s.length; i++) if (!s[i].gap && !s[i - 1].gap) s[i].hw = Math.min(s[i].hw, s[i - 1].hw + 0.18);
-  for (let i = s.length - 2; i >= 0; i--) if (!s[i].gap && !s[i + 1].gap) s[i].hw = Math.min(s[i].hw, s[i + 1].hw + 0.18);
+  for (let i = 1; i < s.length; i++) if (!s[i].gap && !s[i - 1].gap) s[i].hw = Math.min(s[i].hw, s[i - 1].hw + 0.25);
+  for (let i = s.length - 2; i >= 0; i--) if (!s[i].gap && !s[i + 1].gap) s[i].hw = Math.min(s[i].hw, s[i + 1].hw + 0.25);
 
   let minY = Infinity;
   let maxY = -Infinity;
@@ -612,6 +791,7 @@ function finishTrack(seed: number, b: Builder, grid: Map<string, number[]>): Tra
   }
   return {
     seed, samples: s, gaps: b.gaps, pads: b.pads, pieces: b.pieces, mainLen, strips, shortcuts: b.shortcuts,
+    rides: b.rides, gates: b.gates, hazards: b.hazards,
     startIdx: 14, finishIdx: mainLen - 44, minY, maxY, grid,
   };
 }

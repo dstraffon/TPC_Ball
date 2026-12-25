@@ -1,5 +1,7 @@
 import { Rng } from './rng';
+import { HazardKind, RIDE_STEP, Ride, bodyOf, nearestOn } from './toys';
 import { GRAVITY, Projection, Track, project, roadBelow } from './track';
+import { Twist, twisted } from './twist';
 import { ActiveId, Loadout, Stats, UPGRADES, levelCooldown, levelPower, statsFor } from './upgrades';
 import { Vec3, addScaled, clamp, dot, len, v3, wrapAngle } from './vec';
 
@@ -51,6 +53,10 @@ export interface Ball {
   /** Mid-air jumps left before landing. */
   airJumps: number;
   respawnT: number;
+  /** Index into `Track.rides`, or -1, with the time spent on it and the offset it started with. */
+  ride: number;
+  rideT: number;
+  rideLat: number;
   idx: number;
   s: number;
   lat: number;
@@ -106,6 +112,9 @@ export type RaceEvent =
   | { type: 'hit'; by: number; target: number; with: HitWith; damage: number; blocked: boolean }
   | { type: 'pop'; ball: number; by: number; with: HitWith }
   | { type: 'fall'; ball: number; by: number; with: HitWith }
+  /** `skip` is how many metres of road the ride saves; mystery pipes can go backwards. */
+  | { type: 'ride'; ball: number; kind: Ride['kind']; skip: number; mystery: boolean }
+  | { type: 'bonk'; ball: number; kind: HazardKind; p: Vec3 }
   | { type: 'respawn'; ball: number }
   | { type: 'finish'; ball: number; place: number }
   | { type: 'over' };
@@ -114,7 +123,11 @@ const COUNTDOWN = 3;
 const FINISH_WINDOW = 25;
 const FALL_DEPTH = 15;
 /** Metres of road a respawned ball gets before a jump. */
-const RUN_UP = 24;
+const RUN_UP = 32;
+/** Mystery pipes swap destinations this often, in seconds. */
+const SHUFFLE = 1.5;
+/** How hard each thing in the way knocks a ball back. */
+const KNOCK: Record<HazardKind, number> = { bumper: 17, wrecker: 26, sweeper: 12, boulder: 18 };
 const PULSE_RADIUS = 13;
 const SWAP_REACH = 60;
 export const GOO_RADIUS = 1.9;
@@ -125,7 +138,7 @@ const SLIPSTREAM_REACH = 16;
 const STATES: readonly BallState[] = ['racing', 'falling', 'popped', 'finished'];
 const PACKED = [
   'yaw', 'coyote', 'health', 'boostT', 'boostPower', 'pullT', 'pullPower', 'reversedT', 'shieldT', 'bubbleT', 'slowT', 'airJumps', 'respawnT',
-  'idx', 's', 'lat', 'safeIdx', 'finishTime', 'lastHitBy', 'lastHitT', 'lastHitWith', 'pulled', 'falls',
+  'ride', 'rideT', 'rideLat', 'idx', 's', 'lat', 'safeIdx', 'finishTime', 'lastHitBy', 'lastHitT', 'lastHitWith', 'pulled', 'falls',
 ] as const satisfies readonly (keyof Ball)[];
 export const PULL_RADIUS = 24;
 
@@ -145,11 +158,11 @@ export class Race {
   private gooId = 0;
   private contacts = new Map<number, number>();
 
-  constructor(public track: Track, loadouts: Loadout[], seed: number) {
+  constructor(public track: Track, loadouts: Loadout[], seed: number, readonly twist: Twist = 'none') {
     this.rng = new Rng(seed ^ 0x5bd1e995);
     const lanes = this.rng.shuffle(loadouts.map((_, i) => i));
     this.balls = loadouts.map((loadout, id) => {
-      const stats = statsFor(loadout);
+      const stats = twisted(statsFor(loadout), twist);
       const lane = lanes[id];
       const smp = track.samples[track.startIdx];
       const lat = (lane - (loadouts.length - 1) / 2) * 2.6;
@@ -161,7 +174,7 @@ export class Race {
         grounded: true, coyote: 0, jumpHeld: false, health: stats.maxHealth,
         cooldowns: loadout.actives.map(() => 0),
         boostT: 0, boostPower: 0, pullT: 0, pullPower: 0, reversedT: 0, shieldT: 0, bubbleT: 0, slowT: 0, airJumps: stats.airJumps, respawnT: 0,
-        idx: track.startIdx, s: track.startIdx, lat, safeIdx: track.startIdx,
+        ride: -1, rideT: 0, rideLat: 0, idx: track.startIdx, s: track.startIdx, lat, safeIdx: track.startIdx,
         finishTime: Infinity, lastHitBy: -1, lastHitT: -99, lastHitWith: 0, pulled: 0, falls: 0,
       } satisfies Ball;
     });
@@ -301,6 +314,7 @@ export class Race {
       this.stepBall(b, input, dt);
     }
     this.collide(dt);
+    this.stepHazards();
     for (const m of this.missiles) this.stepMissile(m, dt);
     this.missiles = this.missiles.filter((m) => m.ttl > 0);
     this.stepGoos(dt);
@@ -330,6 +344,13 @@ export class Race {
         addScaled(b.p, b.v, dt);
       }
       if (b.respawnT <= 0) this.respawn(b);
+      return;
+    }
+
+    if (b.ride >= 0) {
+      if (input.use >= 0) this.useAbility(b, input.use);
+      // Swap Places can end a ride.
+      if (b.ride >= 0) this.stepRide(b, dt);
       return;
     }
 
@@ -400,6 +421,7 @@ export class Race {
     b.idx = pr.idx;
     b.s = pr.s;
     b.lat = pr.lat;
+    if (b.state === 'racing' && this.enterRide(b, pr)) return;
 
     const vn = dot(b.v, pr.n);
     const was = b.grounded;
@@ -409,7 +431,7 @@ export class Race {
     if (touching) {
       addScaled(b.p, pr.n, R - pr.d);
       if (vn < 0 || was) {
-        const bounce = vn < -9 ? 0.22 : 0;
+        const bounce = this.twist === 'bouncy' && vn < -4 ? 0.7 : vn < -9 ? 0.22 : 0;
         addScaled(b.v, pr.n, -vn * (1 + bounce));
         if (bounce) b.grounded = false;
       }
@@ -426,6 +448,10 @@ export class Race {
           const slide = dot(b.v, pr.r) * 0.3;
           b.v = v3(Math.sin(h) * pad.forward, pad.up, Math.cos(h) * pad.forward);
           addScaled(b.v, pr.r, slide);
+          b.grounded = false;
+          this.events.push({ type: 'pad', ball: b.id, kind: 'bounce' });
+        } else if (pad.kind === 'jelly') {
+          b.v.y = Math.max(b.v.y, 0) + pad.up;
           b.grounded = false;
           this.events.push({ type: 'pad', ball: b.id, kind: 'bounce' });
         } else if (pad.kind === 'launch') {
@@ -479,6 +505,86 @@ export class Race {
     }
   }
 
+  private enterRide(b: Ball, pr: Projection): boolean {
+    if (pr.d > 6 || pr.d < -1) return false;
+    for (const g of this.track.gates) {
+      if (pr.idx < g.i0 || pr.idx >= g.i1 || Math.abs(pr.lat - g.lat) > g.halfWidth + 0.3 || dot(b.v, pr.t) < 0) continue;
+      const turn = Math.floor(this.time / SHUFFLE);
+      const ride = g.rides[(g.slot + ((turn * 7 + (turn >> 2)) % g.rides.length)) % g.rides.length];
+      const r = this.track.rides[ride];
+      const p = r.pts[0];
+      b.ride = ride;
+      b.rideT = 0;
+      // From wherever on the road the ball went in.
+      b.rideLat = dot(v3(b.p.x - p.x, 0, b.p.z - p.z), r.side);
+      b.grounded = false;
+      this.events.push({ type: 'ride', ball: b.id, kind: r.kind, skip: r.s1 - r.s0 - (g.halfWidth > 90 ? r.s1 - r.s0 : 0), mystery: g.rides.length > 1 });
+      return true;
+    }
+    return false;
+  }
+
+  /** Carries a ball along its ride. Nothing can push it off. */
+  private stepRide(b: Ball, dt: number) {
+    const r = this.track.rides[b.ride];
+    const last = r.pts.length - 1;
+    b.rideT += dt;
+    const u = Math.min(b.rideT / RIDE_STEP, last);
+    const i = Math.min(last - 1, Math.floor(u));
+    const [p, q] = [r.pts[i], r.pts[i + 1]];
+    b.v = v3((q.x - p.x) / RIDE_STEP, (q.y - p.y) / RIDE_STEP, (q.z - p.z) / RIDE_STEP);
+    b.p = v3(p.x + (q.x - p.x) * (u - i), p.y + (q.y - p.y) * (u - i), p.z + (q.z - p.z) * (u - i));
+    addScaled(b.p, r.side, b.rideLat * (r.spread + (1 - r.spread) * Math.exp(-b.rideT * 6)));
+    // The path is for a ball of radius 1; others sit higher or lower on the loop.
+    const speed = len(b.v);
+    if (r.kind === 'loop' && speed) {
+      const n = v3(r.side.y * b.v.z - r.side.z * b.v.y, r.side.z * b.v.x - r.side.x * b.v.z, r.side.x * b.v.y - r.side.y * b.v.x);
+      addScaled(b.p, n, (b.stats.radius - 1) / len(n));
+    } else {
+      b.p.y += b.stats.radius - 1;
+      if (Math.hypot(b.v.x, b.v.z) > 15) b.yaw += wrapAngle(Math.atan2(b.v.x, b.v.z) - b.yaw) * Math.min(1, dt * 8);
+    }
+    b.s = r.s0 + (r.s1 - r.s0) * (u / last);
+    b.idx = Math.round(b.s);
+    b.lat = 0;
+    if (u < last) return;
+    b.ride = -1;
+    b.idx = b.safeIdx = r.s1;
+    b.yaw = r.yaw;
+    const out = Math.max(b.stats.topSpeed, 40);
+    b.v = v3(Math.sin(r.yaw) * out, clamp(b.v.y, -14, 0), Math.cos(r.yaw) * out);
+  }
+
+  private stepHazards() {
+    const S = this.track.samples;
+    for (const h of this.track.hazards) {
+      const c = S[h.idx].p;
+      const reach = h.idx - h.to + 22;
+      if (!this.balls.some((b) => Math.abs(b.p.x - c.x) < reach && Math.abs(b.p.z - c.z) < reach)) continue;
+      const body = bodyOf(S, h, this.time);
+      for (const b of this.balls) {
+        if (b.state !== 'racing' || b.shieldT > 0 || b.ride >= 0) continue;
+        const q = nearestOn(body, b.p);
+        const d = v3(b.p.x - q.x, b.p.y - q.y, b.p.z - q.z);
+        const dist = len(d) || 0.001;
+        const over = body.r + b.stats.radius - dist;
+        if (over <= 0) continue;
+        d.x /= dist;
+        d.y /= dist;
+        d.z /= dist;
+        addScaled(b.p, d, over);
+        const into = -dot(b.v, d);
+        // Heavy balls and bubbles shrug some of it off.
+        const knock = KNOCK[h.kind] / (b.bubbleT > 0 ? 2.5 : Math.sqrt(Math.max(0.7, b.stats.mass)));
+        if (into < -knock) continue;
+        addScaled(b.v, d, into + knock);
+        b.v.y = Math.max(b.v.y, 6);
+        b.grounded = false;
+        this.events.push({ type: 'bonk', ball: b.id, kind: h.kind, p: q });
+      }
+    }
+  }
+
   /** The sample `by` metres along from `idx`, continuing on the main road where a shortcut's road ends. */
   ahead(idx: number, by: number): number {
     const { strips, samples, mainLen } = this.track;
@@ -515,6 +621,7 @@ export class Race {
   }
 
   private respawn(b: Ball) {
+    b.ride = -1;
     this.place(b, this.respawnIdx(b.safeIdx));
     b.v = v3();
     addScaled(b.v, this.track.samples[b.idx].t, 8);
@@ -563,7 +670,7 @@ export class Race {
       for (let j = i + 1; j < this.balls.length; j++) {
         const a = this.balls[i];
         const b = this.balls[j];
-        if (a.state !== 'racing' || b.state !== 'racing' || a.shieldT > 0 || b.shieldT > 0) continue;
+        if (a.state !== 'racing' || b.state !== 'racing' || a.shieldT > 0 || b.shieldT > 0 || a.ride >= 0 || b.ride >= 0) continue;
         const d = v3(b.p.x - a.p.x, b.p.y - a.p.y, b.p.z - a.p.z);
         const dist = len(d) || 0.001;
         const over = a.stats.radius + b.stats.radius - dist;
@@ -583,7 +690,7 @@ export class Race {
         // Extra kick on top of the bounce: this is a party game.
         const key = i * 8 + j;
         const fresh = !this.contacts.has(key);
-        const j0 = impact * 1.7 + (fresh ? 3 : 0);
+        const j0 = (impact * 1.7 + (fresh ? 3 : 0)) * (this.twist === 'bumper' ? 2.2 : 1);
         addScaled(a.v, d, -j0 * wa);
         addScaled(b.v, d, j0 * wb);
         this.contacts.set(key, 0.35);
@@ -692,7 +799,7 @@ export class Race {
 
   /** Each ball carries on exactly where the other one was, at the other one's speed. */
   private swap(a: Ball, b: Ball) {
-    const spot = (o: Ball) => ({ p: { ...o.p }, v: { ...o.v }, yaw: o.yaw, idx: o.idx, s: o.s, lat: o.lat, safeIdx: o.safeIdx, grounded: o.grounded, coyote: o.coyote });
+    const spot = (o: Ball) => ({ p: { ...o.p }, v: { ...o.v }, yaw: o.yaw, idx: o.idx, s: o.s, lat: o.lat, safeIdx: o.safeIdx, ride: o.ride, rideT: o.rideT, rideLat: o.rideLat, grounded: o.grounded, coyote: o.coyote });
     const was = spot(a);
     const lift = a.stats.radius - b.stats.radius;
     const n = this.track.samples[a.idx].n;
@@ -750,7 +857,7 @@ export class Race {
     }
     const d = v3(aim.x - m.p.x, aim.y - m.p.y, aim.z - m.p.z);
     const L = len(d) || 0.001;
-    const speed = 52;
+    const speed = 78;
     m.v = v3((d.x / L) * speed, (d.y / L) * speed, (d.z / L) * speed);
     addScaled(m.p, m.v, dt);
     for (const b of this.balls) {

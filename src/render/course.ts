@@ -5,6 +5,7 @@ import { discard } from './discard';
 import { canvasTexture } from './scenery/kit';
 import { scenery } from './scenery';
 import { Theme } from './theme';
+import { Toys } from './toys';
 
 const THICK = 0.9;
 const at = (s: { p: Vec3; r: Vec3; n: Vec3 }, lat: number, up: number): [number, number, number] => [
@@ -50,17 +51,22 @@ export class Course {
   group = new THREE.Group();
   private padTextures: THREE.Texture[] = [];
   private stage;
+  private toys;
 
   constructor(track: Track, theme: Theme) {
     this.road(track, theme);
     this.pads(track);
     this.signs(track, theme);
     this.arches(track, theme);
+    this.toys = new Toys(track, theme);
+    this.group.add(this.toys.group);
     this.stage = scenery(track, theme);
     this.group.add(this.stage.group);
   }
 
-  update(time: number, eye: THREE.Vector3) {
+  /** `clock` is the race's own time, which swinging and rolling things follow. */
+  update(time: number, clock: number, eye: THREE.Vector3) {
+    this.toys.update(clock);
     this.stage.update(time, eye);
     for (const t of this.padTextures) t.offset.y = -time * 1.6;
   }
@@ -141,7 +147,18 @@ export class Course {
         c.moveTo(6, 30); c.lineTo(32, 6); c.lineTo(58, 30); c.lineTo(58, 52); c.lineTo(32, 28); c.lineTo(6, 52);
         c.fill();
       });
-    for (const kind of ['boost', 'bounce', 'launch'] as const) {
+    const jelly = () =>
+      canvasTexture(64, 64, (c) => {
+        c.fillStyle = '#8dff5a';
+        c.fillRect(0, 0, 64, 64);
+        c.fillStyle = '#eaffd6';
+        for (const [x, y, r] of [[14, 14, 7], [46, 30, 9], [20, 48, 6]]) {
+          c.beginPath();
+          c.arc(x, y, r, 0, 7);
+          c.fill();
+        }
+      });
+    for (const kind of ['boost', 'bounce', 'launch', 'jelly'] as const) {
       const q = new Quads();
       for (const pad of track.pads.filter((p) => p.kind === kind)) {
         for (let i = pad.i0; i < pad.i1 && i < S.length - 1; i++) {
@@ -152,9 +169,9 @@ export class Course {
         }
       }
       if (!q.pos.length) continue;
-      const map = { boost: () => chevrons('#12d8ff', '#ffffff'), bounce: () => chevrons('#ff2f7d', '#ffe94a'), launch: () => chevrons('#7b2ff2', '#ffffff') }[kind]();
+      const map = { boost: () => chevrons('#12d8ff', '#ffffff'), bounce: () => chevrons('#ff2f7d', '#ffe94a'), launch: () => chevrons('#7b2ff2', '#ffffff'), jelly }[kind]();
       map.wrapT = THREE.RepeatWrapping;
-      this.padTextures.push(map);
+      if (kind !== 'jelly') this.padTextures.push(map);
       this.group.add(new THREE.Mesh(q.geometry(), new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide })));
     }
   }

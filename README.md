@@ -27,8 +27,10 @@ npm run build    # one self-contained file: dist/index.html
 
 ## Rules
 
-- Every race is on a new random course with bends, hills, steep dives, floating steps, drops, jumps and bounce pads.
-- Every course has three shortcuts, marked by arrows and rings: a launch pad onto a high bridge, a leap off a bend onto a low road, and a spiral you can plunge past or be launched to the top of. Launch pads and leaps need speed. Fall off a shortcut and you restart from where you left the main road.
+- Every race is on a new random course, and the course is out to get you: rainbow loops, giant cannons, ski jumps, jelly, pinball bumpers, wrecking balls, spinning bars and beach balls rolling the wrong way.
+- Mystery pipes block the whole road. One goes a long way ahead, one barely gets you past, and one goes back. They keep swapping.
+- Shortcuts are everywhere: up to five pipes and small cannons at the side of the road, plus a high bridge, a leap off a bend, and a spiral you can drop past or be launched up. Arrows on the road lead to them. Fall off a shortcut road and you restart from where you left the main one.
+- From the second race on, each race has a twist, such as giant balls, slippery roads or turbo speed.
 - A match visits every environment before one comes back: candyland, jungle, desert, neon city, Atlantis, snowy peaks and a volcano.
 - Fall off, and you are put back on the road after a delay. You are moved back if you need a run-up.
 - Hits from rivals and abilities cost health. At zero you pop, then return with full health.
@@ -62,6 +64,8 @@ VITE_PEER_HOST=localhost:9000 npm run dev
 | --- | --- |
 | `src/sim/upgrades.ts` | Upgrades, base speed, jump, health and cooldowns |
 | `src/sim/track.ts` | Course pieces and how they are mixed |
+| `src/sim/toys.ts` | Loops, cannons and pipes, and the things that swing, spin and roll |
+| `src/sim/twist.ts` | The twist each race can have |
 | `src/sim/race.ts` | Physics, collisions, damage, respawns, abilities |
 | `src/sim/bot.ts` | Bot driving, difficulty and draft taste |
 | `src/sim/match.ts` | Points for each place, the winning score and draft rules |
