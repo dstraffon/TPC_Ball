@@ -265,6 +265,7 @@ export class View {
         const axis = new THREE.Vector3(dz, 0, -dx).normalize();
         m.shell.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, dist / b.stats.radius));
       }
+      m.group.quaternion.slerp(this.lean(race, b), Math.min(1, dt * 14));
       m.hat.rotation.y = m.rig.group.rotation.y = lerp(b.prevYaw, b.yaw, alpha);
       if (b.state === 'popped') m.rig.clear();
       m.rig.update(dt, b, (to) => this.bearing(i, to));
@@ -390,7 +391,17 @@ export class View {
     const a = this.balls[from];
     const b = this.balls[to];
     if (!b?.group.visible) return null;
-    return b.group.position.clone().sub(a.group.position).applyAxisAngle(new THREE.Vector3(0, 1, 0), -a.rig.group.rotation.y).divideScalar(a.scale);
+    return b.group.position.clone().sub(a.group.position).applyQuaternion(a.group.quaternion.clone().invert()).applyAxisAngle(new THREE.Vector3(0, 1, 0), -a.rig.group.rotation.y).divideScalar(a.scale);
+  }
+
+  /** Hats point away from the road, even on a wall or upside down in a loop. */
+  private lean(race: Race, b: Race['balls'][number]): THREE.Quaternion {
+    const q = new THREE.Quaternion();
+    const r = race.track.rides[b.ride];
+    if (!r || (r.kind !== 'wall' && r.kind !== 'loop')) return q;
+    const side = new THREE.Vector3(r.side.x, r.side.y, r.side.z);
+    const n = side.clone().cross(new THREE.Vector3(b.v.x, b.v.y, b.v.z));
+    return n.lengthSq() ? q.setFromAxisAngle(side, Math.atan2(n.dot(side.clone().cross(Y)), n.y)) : q;
   }
 
   private trail(x: number, y: number, z: number, v: { x: number; y: number; z: number }) {
@@ -482,14 +493,14 @@ export class View {
         tilt = new THREE.Vector3(r.side.x, r.side.y, r.side.z).cross(t);
         want.copy(p).addScaledVector(t, -back * 0.9).addScaledVector(tilt, 4.6 + size * 2);
         look.copy(p).addScaledVector(t, 6).addScaledVector(tilt, 1.2);
-      } else if (last.y - r.pts[0].y > 10 && r.kind === 'loop') {
-        // Watch a climbing stack of loops from outside.
+      } else if (r.kind === 'loop') {
+        // Watch smaller loops from outside, where the road never hides the ball.
         const out = Math.sign((last.x - r.pts[0].x) * r.side.x + (last.z - r.pts[0].z) * r.side.z);
         want.copy(p).addScaledVector(f, -13).addScaledVector(up, 5);
         want.x -= r.side.x * out * 17;
         want.z -= r.side.z * out * 17;
         look.copy(p);
-      } else if (r.kind !== 'loop') {
+      } else {
         want.y -= clamp(b.v.y, -60, 40) * 0.13;
         look.y += clamp(b.v.y, -60, 40) * 0.1;
       }
