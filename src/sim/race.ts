@@ -1,5 +1,5 @@
 import { Rng } from './rng';
-import { HazardKind, RIDE_ROOM, RIDE_STEP, Ride, bodyOf, nearestOn } from './toys';
+import { HazardKind, RIDE_ROOM, RIDE_STEP, Ride, bodyOf, hatchOpen, nearestOn } from './toys';
 import { GRAVITY, Projection, Track, project, roadBelow } from './track';
 import { Twist, twisted } from './twist';
 import { ActiveId, Loadout, Stats, UPGRADES, levelCooldown, levelPower, statsFor } from './upgrades';
@@ -537,7 +537,7 @@ export class Race {
   private enterRide(b: Ball, pr: Projection): boolean {
     for (const g of this.track.gates) {
       if (pr.idx < g.i0 || pr.idx >= g.i1 || Math.abs(pr.lat - g.lat) > g.halfWidth + 0.3 || dot(b.v, pr.t) < 0) continue;
-      if (g.up === undefined ? pr.d > 6 || pr.d < -1 : Math.abs(pr.d - g.up) > 2.6) continue;
+      if (g.up === undefined ? pr.d > 6 || pr.d < -1 : Math.abs(pr.d - g.up) > 1.7 || !hatchOpen(g, this.time)) continue;
       const turn = Math.floor(this.time / SHUFFLE);
       const ride = g.rides[(g.slot + ((turn * 7 + (turn >> 2)) % g.rides.length)) % g.rides.length];
       const r = this.track.rides[ride];

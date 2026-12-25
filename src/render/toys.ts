@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Body, GEYSER_HEIGHT, Hazard, Ride, WRECKER_LENGTH, bodyOf, turnOf } from '../sim/toys';
+import { Body, GEYSER_HEIGHT, Gate, Hazard, Ride, WRECKER_LENGTH, bodyOf, hatchOpen, turnOf } from '../sim/toys';
 import { Sample, Track } from '../sim/track';
 import { Vec3 } from '../sim/vec';
 import { canvasTexture } from './scenery/kit';
@@ -13,6 +13,7 @@ const Y = new THREE.Vector3(0, 1, 0);
 /** Loops, cannons, pipes, and everything that swings, spins or rolls. */
 export class Toys {
   group = new THREE.Group();
+  private hatches: { g: Gate; o: THREE.Object3D }[] = [];
   private moving: { h: Hazard; o: THREE.Object3D }[] = [];
 
   constructor(private track: Track, private theme: Theme) {
@@ -22,12 +23,15 @@ export class Toys {
       const ride = track.rides[g.rides[g.slot % g.rides.length]];
       if (ride.kind === 'loop' || ride.kind === 'wall') this.loop(ride);
       this.hoops(ride);
-      if (ride.kind === 'cannon') this.cannon(ride, g.halfWidth > 90 ? 3.6 : 1.9);
+      if (ride.kind === 'cannon') this.cannon(ride, g.halfWidth > 90 ? 3.6 : 1.5);
       if (ride.kind === 'jump') this.rings(ride, 4.6);
       if (g.halfWidth > 90 && ['cannon', 'jump', 'dive'].includes(ride.kind)) this.target(track.samples[ride.s1]);
-      if (ride.kind === 'tube') tubes.push({ ride, r: mystery ? 1.5 : 1.9, color: mystery ? '#ffe14d' : RAINBOW[k % RAINBOW.length] });
+      if (ride.kind === 'tube') tubes.push({ ride, r: 1.5, color: mystery ? '#ffe14d' : RAINBOW[k % RAINBOW.length] });
       if (mystery && g.slot === 0) this.mystery(track.samples[g.i0 + 2]);
-      if (g.up !== undefined) this.star(track.samples[Math.max(0, g.i0 - (g.up > 0 ? 14 : 24))], Math.sign(g.lat));
+      if (g.up !== undefined) {
+        this.hatch(g, ride);
+        this.star(track.samples[Math.max(0, g.i0 - (g.up > 0 ? 14 : 24))], Math.sign(g.lat));
+      }
     }
     this.tubes(tubes);
     for (const h of track.hazards) this.hazard(h);
@@ -36,6 +40,7 @@ export class Toys {
 
   update(clock: number) {
     const S = this.track.samples;
+    for (const { g, o } of this.hatches) o.visible = !hatchOpen(g, clock);
     for (const m of this.moving) {
       const b: Body = bodyOf(S, m.h, clock);
       if (m.h.kind === 'wrecker') {
@@ -143,6 +148,18 @@ export class Toys {
     });
     mesh.frustumCulled = false;
     this.group.add(mesh);
+  }
+
+  /** A red lid that shuts a hidden entrance. */
+  private hatch(g: Gate, ride: Ride) {
+    const o = new THREE.Group();
+    o.add(new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 0.3, 24).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#ff2f4a', emissive: '#5a0010' })));
+    for (const a of [-1, 1]) o.add(new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.5, 0.4).rotateZ((a * Math.PI) / 4), new THREE.MeshBasicMaterial({ color: '#ffffff' })));
+    const s = this.track.samples[g.i0];
+    o.position.copy(vec(ride.pts[0])).addScaledVector(vec(s.t), -0.5);
+    o.rotation.y = s.heading;
+    this.hatches.push({ g, o });
+    this.group.add(o);
   }
 
   /** The only hint of a hidden way in: a little star on the edge where you should leave the road. */

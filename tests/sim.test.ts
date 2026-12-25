@@ -4,6 +4,7 @@ import { Match, POINTS_TO_WIN, rollDraft } from '../src/sim/match';
 import { Race, TICK, noInput } from '../src/sim/race';
 import { Rng } from '../src/sim/rng';
 import { generateTrack } from '../src/sim/track';
+import { hatchOpen } from '../src/sim/toys';
 import { twistFor } from '../src/sim/twist';
 import { ActiveId, MAX_SLOTS, UpgradeId, applyUpgrade, draftEffect, emptyLoadout, statsFor } from '../src/sim/upgrades';
 
@@ -90,7 +91,8 @@ describe('shortcuts', () => {
       for (const g of hidden) {
         expect(Math.abs(g.lat)).toBeGreaterThan(track.samples[g.i0].hw + 2);
         const race = new Race({ ...track, gates: [g] }, [emptyLoadout()], seed);
-        while (race.time < 0.1) race.step([noInput()]);
+        // It takes about 1.5 s to get there, just after the hatch opens.
+        while (race.time < 0.1 || hatchOpen(g, race.time + 1.2) || !hatchOpen(g, race.time + 1.3)) race.step([noInput()]);
         const b = race.balls[0];
         race['place'](b, g.i0 - 58);
         const s = track.samples[b.idx];
@@ -102,7 +104,32 @@ describe('shortcuts', () => {
       }
     }
     expect(made.over).toBeGreaterThan(8);
-    expect(made.under).toBeGreaterThan(8);
+    expect(made.under).toBeGreaterThan(5);
+  });
+
+  it('through a pipe save a little time, not a race', () => {
+    for (const seed of seeds) {
+      const { rides, gates } = generateTrack(seed);
+      const hidden = gates.filter((g) => g.up !== undefined);
+      expect(hidden.length).toBeLessThanOrEqual(3);
+      for (const g of hidden) {
+        const r = rides[g.rides[0]];
+        expect(r.s1).toBeGreaterThan(r.s0 + 50);
+        // By road at full speed, with the loops and flights on the way taking as long as they take.
+        const metre = 1 / 39;
+        let road = (r.s1 - r.s0) * metre;
+        for (const o of gates.filter((x) => x.halfWidth > 90).map((x) => rides[x.rides[0]]))
+          if (o.s0 >= r.s0 && o.s1 <= r.s1) road += o.pts.length / 30 - (o.s1 - o.s0) * metre;
+        expect(road - r.pts.length / 30, `seed ${seed}`).toBeLessThan(2.3);
+      }
+    }
+  });
+
+  it('stay shut half the time', () => {
+    const g = generateTrack(5).gates.find((x) => x.up !== undefined)!;
+    const open = Array.from({ length: 260 }, (_, i) => hatchOpen(g, i / 10)).filter(Boolean).length;
+    expect(open).toBeGreaterThan(120);
+    expect(open).toBeLessThan(170);
   });
 
   it('send a ball that falls off back to the main road', () => {
