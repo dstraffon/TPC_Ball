@@ -270,7 +270,8 @@ export class Race {
   inSlipstream(b: Ball): boolean {
     return b.stats.slipstream > 0 && b.state === 'racing' && this.balls.some((o) => {
       const gap = o.s - b.s;
-      return o !== b && o.state === 'racing' && gap > 1 && gap < SLIPSTREAM_REACH && Math.abs(o.lat - b.lat) < 2.5 && Math.abs(o.p.y - b.p.y) < 5;
+      return o !== b && o.state === 'racing' && gap > 1 && gap < SLIPSTREAM_REACH && Math.abs(o.lat - b.lat) < 2.5 &&
+        Math.hypot(o.p.x - b.p.x, o.p.y - b.p.y, o.p.z - b.p.z) < SLIPSTREAM_REACH + 2;
     });
   }
 
