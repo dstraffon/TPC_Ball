@@ -6,7 +6,8 @@ import { Match, POINTS, POINTS_TO_WIN } from '../sim/match';
 import { Ball, HITS, HitWith, Race, RaceEvent } from '../sim/race';
 import { TWISTS, Twist } from '../sim/twist';
 import { PASSIVE_IDS, Stats, UPGRADES, UpgradeId, draftEffect, emptyLoadout, statsFor } from '../sim/upgrades';
-import { icon } from './icons';
+import { figure, icon, tint } from './icons';
+import { racer } from './racer';
 
 const ORD = ['1st', '2nd', '3rd', '4th'];
 const $ = (id: string) => document.getElementById(id)!;
@@ -422,33 +423,63 @@ export class UI {
     const who = match.picker();
     const mine = who === me;
     const done = who < 0;
-    $('draft-title').textContent = done ? 'Draft complete' : mine ? 'Your pick' : `${this.names[who]} is choosing`;
-    $('draft-sub').textContent = done
-      ? 'Upgrades last for the rest of the match.'
-      : mine ? 'Click a card or press 1 to 5. Once it is taken, nobody else can have it.'
-      : 'Last place picks first. Taken upgrades are gone for this round.';
-    html('draft-order', d.order.map((i, k) => `<li class="${k === d.picks.length ? 'now' : ''} ${k < d.picks.length ? 'done' : ''}">${ball(i, 'lg')}<span>${esc(this.names[i])}</span><small>${d.picks[k] ? UPGRADES[d.picks[k]].name : k === d.picks.length ? 'Picking' : 'Waiting'}</small></li>`).join(''));
+    const latest = d.picks.length - 1;
+    $('draft-title').textContent = done ? 'All picked!' : mine ? 'Your pick!' : `${this.names[who]} is choosing`;
+    $('draft-sub').textContent = done ? 'Upgrades last for the rest of the match.' : mine ? 'Click a capsule or press its number.' : 'Last place picks first.';
+    $('draft').classList.toggle('mine', mine);
+    html('draft-order', d.order.map((i, k) => {
+      const got = d.picks[k];
+      return `<li class="${k === d.picks.length ? 'now' : got ? 'done' : ''}${k === latest ? ' fresh' : ''}">
+        <span class="held" ${got ? `title="${UPGRADES[got].name}"` : ''}>${got ? icon(got) : ''}</span>${racer(i, got ? 'happy' : 'calm')}<b>${esc(this.names[i])}</b><small>${got ? UPGRADES[got].name : ''}</small></li>`;
+    }).join(''));
     const l = match.loadouts[me];
     html('cards', d.options.map((id, k) => {
       const u = UPGRADES[id];
       const t = d.picks.indexOf(id);
+      const taken = t >= 0;
       const e = draftEffect(l, id);
       const note =
-        e.kind === 'passive' ? `Always on. Your level: ${e.level - 1}`
+        e.kind === 'passive' ? (e.level > 1 ? `Stacks with your ${e.level - 1}` : '')
         : e.kind === 'new' ? `Goes on key ${e.slot + 1}`
-        : e.kind === 'levelup' ? `Upgrades key ${e.slot + 1} to level ${e.level}`
+        : e.kind === 'levelup' ? `Makes key ${e.slot + 1} level ${e.level}`
         : `Replaces ${UPGRADES[e.old].name} on key ${e.slot + 1}`;
-      return `<button type="button" class="card ${u.type}${t >= 0 ? ' taken' : ''}" data-id="${id}" ${mine && t < 0 ? '' : 'disabled'}>
-        <kbd>${k + 1}</kbd><span class="art">${icon(id)}</span><small>${u.type === 'active' ? `Ability, ${u.cooldown} s recharge` : 'Passive'}</small>
-        <strong>${u.name}</strong><p>${u.blurb}</p>
-        <footer>${t >= 0 ? `${ball(d.order[t])}${d.order[t] === me ? 'Yours' : `Taken by ${esc(this.names[d.order[t]])}`}` : note}</footer></button>`;
+      return `<button type="button" class="card ${u.type}${taken ? ' taken' : latest < 0 ? ' deal' : ''}${taken && t === latest ? ' fresh' : ''}" style="--tint:${tint(id)};--k:${k}" data-id="${id}" ${mine && !taken ? '' : 'disabled'}>
+        <span class="capsule"><span class="dome">${taken ? '' : figure(id)}</span>${taken ? racer(d.order[t], 'happy') : ''}<span class="base"></span><kbd>${k + 1}</kbd></span>
+        <span class="tag"><strong>${u.name}</strong><small>${u.type === 'active' ? `Ability, ${u.cooldown} s recharge` : 'Passive, always on'}</small>
+        <span>${u.blurb}</span><em>${taken ? (d.order[t] === me ? 'Yours!' : `${esc(this.names[d.order[t]])} got it`) : note}</em></span></button>`;
     }).join(''));
-    const s = statsFor(l);
-    html('build', `<b>Your ball</b> ${l.actives.map((a, i) => `<span><kbd>${i + 1}</kbd>${icon(a.id)}${UPGRADES[a.id].name}${a.level > 1 ? ` ${a.level}` : ''}</span>`).join('')}
-      ${Object.entries(l.passives).filter(([, n]) => n).map(([id, n]) => `<span>${icon(id as UpgradeId)}${UPGRADES[id as UpgradeId].name} ${n}</span>`).join('')}<span>${s.maxHealth} health</span>`);
+    const tile = (id: UpgradeId, n: number, key = 0) =>
+      `<li title="${UPGRADES[id].name}${n > 1 ? `, level ${n}` : ''}">${icon(id)}${key ? `<kbd>${key}</kbd>` : ''}${n > 1 ? `<b>×${n}</b>` : ''}</li>`;
+    const have = [...l.actives.map((a, i) => tile(a.id, a.level, i + 1)), ...PASSIVE_IDS.filter((id) => l.passives[id]).map((id) => tile(id, l.passives[id]))];
+    html('build', have.length ? `<b>Your upgrades</b><ul>${have.join('')}</ul>` : '');
     this.nextButton('draft-next', 'Next race');
     $('draft-next').hidden = !done;
     if (done) $('draft-next').focus();
+    this.hand(d.picks[latest]);
+  }
+
+  private handed = '';
+  /** Throws the latest pick from its capsule to the ball that took it. */
+  private hand(id: UpgradeId | undefined) {
+    const key = id ? `${id}${$('draft-order').dataset.h}` : '';
+    if (key === this.handed) return;
+    this.handed = key;
+    const to = document.querySelector('#draft-order .fresh .icon');
+    const from = document.querySelector('#cards .fresh .capsule');
+    if (!to || !from || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const a = from.getBoundingClientRect();
+    const b = to.getBoundingClientRect();
+    if (!a.width || !b.width) return;
+    const x = a.x + a.width / 2 - b.x - b.width / 2;
+    const y = a.y + a.height * 0.4 - b.y - b.height / 2;
+    const s = (a.width * 0.6) / b.width;
+    to.animate([
+      { transform: `translate(${x}px, ${y}px) scale(${s})`, easing: 'cubic-bezier(.2, .7, .4, 1)' },
+      { transform: `translate(${x * 0.6}px, ${y - 110}px) scale(${s * 0.9}) rotate(200deg)`, offset: 0.45, easing: 'cubic-bezier(.5, 0, .9, .6)' },
+      { transform: 'rotate(360deg)', offset: 0.88 },
+      { transform: 'translateY(-14px) rotate(360deg) scale(1.15)', offset: 0.94 },
+      { transform: 'rotate(360deg)' },
+    ], { duration: 750 });
   }
 
   /** Seconds left to pick, shown online once it is getting close. */
