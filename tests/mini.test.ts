@@ -3,11 +3,17 @@ import { checkSync } from '../src/net/protocol';
 import { Predictor, RemoteInput, SNAPSHOT_EVERY, snapshot } from '../src/net/sync';
 import { Match } from '../src/sim/match';
 import { INTRO, MINIS, MINI_IDS, Mini, MiniBot, miniFor } from '../src/sim/mini';
+import { BALLOON_ROUND, Balloon } from '../src/sim/minis/balloon';
+import { Beach } from '../src/sim/minis/beach';
+import { Cannons, HEADINGS, laneOffset } from '../src/sim/minis/cannons';
+import { Crown } from '../src/sim/minis/crown';
 import { Eggs, NESTS } from '../src/sim/minis/eggs';
+import { ICE_HOLDS, Ice } from '../src/sim/minis/ice';
 import { Paint } from '../src/sim/minis/paint';
 import { Panic } from '../src/sim/minis/panic';
 import { Potato } from '../src/sim/minis/potato';
 import { Skip } from '../src/sim/minis/skip';
+import { Snow } from '../src/sim/minis/snow';
 import { Input, TICK, noInput } from '../src/sim/race';
 import { v3 } from '../src/sim/vec';
 
@@ -151,6 +157,76 @@ describe('mini games', () => {
     expect(e.tally[2]).toBe(0);
     expect(e.carried(e.balls[0])).toBeTruthy();
   });
+
+  it('ice breaks a moment after it is touched, then freezes over', () => {
+    const m = new Ice(1);
+    const t = m.tileAt(m.balls[0].p.x, m.balls[0].p.z);
+    const { x, z } = m.middle(t);
+    run(m, 0.5);
+    expect(m.solid(x, z)).toBe(true);
+    run(m, ICE_HOLDS + 0.1);
+    expect(m.solid(x, z)).toBe(false);
+    run(m, 2);
+    expect(m.balls[0].lives).toBe(2);
+    run(m, 6);
+    expect(m.broken(t) ?? -1).toBeLessThan(0);
+  });
+
+  it('a cannon knocks away whoever stands in its lane', () => {
+    const m = new Cannons(1);
+    const s = m.shots[0];
+    const h = HEADINGS[s.side];
+    const o = laneOffset(s.lane);
+    run(m, s.at - 0.1);
+    m.balls.forEach((b) => Object.assign(b, { p: v3(b.id * 30, 1, 99), v: v3(), shieldT: 9 }));
+    Object.assign(m.balls[0], { p: v3(h.z * o, 1, h.x * o), shieldT: 0 });
+    while (m.time < s.at + 1.5 && !m.events.some((e) => e.type === 'bonk')) m.step(idle());
+    expect(m.events.some((e) => e.type === 'bonk' && e.ball === 0)).toBe(true);
+    expect(m.balls[0].v.x * h.x + m.balls[0].v.z * h.z).toBeGreaterThan(10);
+  });
+
+  it('a snowball that lands is a point for whoever threw it', () => {
+    const m = new Snow(1);
+    run(m, 0.1);
+    Object.assign(m.balls[0], { p: v3(-3, 1, 9), v: v3(), yaw: Math.PI / 2 });
+    Object.assign(m.balls[1], { p: v3(3, 1, 9), v: v3() });
+    const i = idle();
+    i[0].jump = true;
+    run(m, 1, () => i);
+    // Holding the key throws once.
+    expect(m.tally).toEqual([1, 0, 0, 0]);
+    expect(m.events.filter((e) => e.type === 'mini' && e.what === 'throw').length).toBe(1);
+  });
+
+  it('the crown pays its wearer and goes to whoever touches them', () => {
+    const m = new Crown(1);
+    run(m, 0.1);
+    m.balls[2].p = v3(0, 1, 0);
+    run(m, 2.5);
+    expect(m.holder).toBe(2);
+    expect(m.tally).toEqual([0, 0, 2, 0]);
+    Object.assign(m.balls[1], { p: { ...m.balls[2].p, x: m.balls[2].p.x + 2 }, v: v3() });
+    m.step(idle());
+    expect(m.holder).toBe(1);
+  });
+
+  it('a beach ball costs the goal it enters and pays who sent it', () => {
+    const m = new Beach(1);
+    run(m, 0.5);
+    m.balls[1].p = v3(0, 1, 6);
+    Object.assign(m.beach[0], { p: v3(9, 1.5, 0), v: v3(15, 0, 0), by: 3 });
+    run(m, 1);
+    expect(m.tally).toEqual([5, 4, 5, 6]);
+    expect(m.beach[0].wait).toBeGreaterThan(0);
+  });
+
+  it('balloons pay for pumps, unless they burst', () => {
+    const m = new Balloon(1);
+    const greedy = new Set([1]);
+    run(m, BALLOON_ROUND - 0.5, () => idle().map((k, i) => ({ ...k, jump: m.tick % 4 < 2 && (greedy.has(i) || (i === 0 && m.pumps[0] < 3)) })));
+    expect(m.pumps[1]).toBe(-1);
+    expect(m.tally).toEqual([3, 0, 0, 0]);
+  });
 });
 
 describe('draft order', () => {
@@ -176,8 +252,9 @@ describe('draft order', () => {
   });
   it('visits every game before one comes back, and never twice in a row', () => {
     for (let seed = 0; seed < 200; seed++) {
-      const list = Array.from({ length: 18 }, (_, i) => miniFor(seed, i + 1));
-      for (const lap of [0, 6, 12]) expect(new Set(list.slice(lap, lap + 6)).size).toBe(6);
+      const n = MINI_IDS.length;
+      const list = Array.from({ length: n * 3 }, (_, i) => miniFor(seed, i + 1));
+      for (const lap of [0, n, n * 2]) expect(new Set(list.slice(lap, lap + n)).size).toBe(n);
       list.forEach((id, i) => expect(id).not.toBe(list[i + 1]));
     }
   });

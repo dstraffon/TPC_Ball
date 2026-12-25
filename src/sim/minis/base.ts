@@ -187,17 +187,24 @@ export abstract class Mini extends Race {
     if (push > 0.1) b.yaw += wrapAngle(Math.atan2(x, z) - b.yaw) * Math.min(1, dt * 12);
 
     b.coyote = b.grounded ? 0.1 : Math.max(0, b.coyote - dt);
-    if (input.jump && !b.jumpHeld && b.coyote > 0) {
-      b.v.y = JUMP;
-      b.grounded = false;
-      b.coyote = 0;
-      b.jumpHeld = true;
-      this.events.push({ type: 'jump', ball: b.id });
-    }
+    if (input.jump && !b.jumpHeld && this.press(b)) b.jumpHeld = true;
     if (!input.jump) b.jumpHeld = false;
     b.v.y -= GRAVITY * dt;
     addScaled(b.p, b.v, dt);
     this.settle(b);
+  }
+
+  /** The space bar: a jump, unless the game has other plans for it. Says whether anything happened. */
+  protected press(b: Ball): boolean {
+    if (b.coyote <= 0) return false;
+    this.leap(b, JUMP);
+    return true;
+  }
+  protected leap(b: Ball, speed: number) {
+    b.v.y = speed;
+    b.grounded = false;
+    b.coyote = 0;
+    this.events.push({ type: 'jump', ball: b.id });
   }
 
   floor(p: Vec3, drop = Infinity): { n: Vec3; d: number } | null {
@@ -276,7 +283,7 @@ export abstract class Mini extends Race {
     b.reelT = 0;
     this.events.push({ type: 'respawn', ball: b.id });
   }
-  private put(b: Ball, p: Vec3) {
+  protected put(b: Ball, p: Vec3) {
     b.p = p;
     b.prev = { ...p };
     b.yaw = b.prevYaw = Math.atan2(-p.x, -p.z);
@@ -314,4 +321,18 @@ export class MiniBot {
     out.throttle = -dz * k;
     return out;
   }
+}
+
+/** Steers past a post that stands in the way. */
+export function passPosts(b: Ball, to: Vec3, posts: readonly { x: number; z: number; r: number }[]): Vec3 {
+  const d = flat(to, b.p) || 1;
+  const [ux, uz] = [(to.x - b.p.x) / d, (to.z - b.p.z) / d];
+  for (const o of posts) {
+    const along = (o.x - b.p.x) * ux + (o.z - b.p.z) * uz;
+    const aside = (o.x - b.p.x) * uz - (o.z - b.p.z) * ux;
+    if (along < 0 || along > Math.min(d, 5) || Math.abs(aside) > o.r + 1.1) continue;
+    const side = aside > 0 ? -1 : 1;
+    return v3(o.x + uz * side * (o.r + 1.7), 0, o.z - ux * side * (o.r + 1.7));
+  }
+  return to;
 }

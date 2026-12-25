@@ -3,24 +3,26 @@ import { CALLS } from '../calls';
 import { RACERS } from '../racers';
 import { FLOOR_THICK } from '../sim/arena';
 import { Mini } from '../sim/mini';
+import { Balloon } from '../sim/minis/balloon';
+import { Beach } from '../sim/minis/beach';
 import { CANDY_BLAST, CANDY_FALL, CANDY_HIGH, CANDY_LIES, Candy, Falling } from '../sim/minis/candy';
+import { Cannons } from '../sim/minis/cannons';
+import { Crown } from '../sim/minis/crown';
 import { Eggs, NESTS, NEST_R } from '../sim/minis/eggs';
+import { Ice } from '../sim/minis/ice';
 import { PAINT_GRID, PAINT_TILE, Paint } from '../sim/minis/paint';
 import { PANIC_GRID, PANIC_TILE, Panic } from '../sim/minis/panic';
 import { Potato } from '../sim/minis/potato';
 import { BAR_R, BAR_Y, POST_R, SECOND_ARM, SKIP_RADIUS, Skip, barAt } from '../sim/minis/skip';
+import { Snow } from '../sim/minis/snow';
 import type { RaceEvent } from '../sim/race';
 import { discard } from './discard';
+import { Act, INK, TAU, lambert, painted, pillar, shiny } from './miniKit';
+import { BalloonAct, BeachAct, CannonsAct, CrownAct, IceAct, SnowAct } from './minisMore';
 import { scenery } from './scenery';
 import { paintSkin } from './skins';
 import { box, canvasTexture, orb, part, prop, tube } from './scenery/kit';
 import { Theme } from './theme';
-
-const INK = '#1a1030';
-const TAU = Math.PI * 2;
-const lambert = (color: string) => new THREE.MeshLambertMaterial({ color });
-const shiny = (color: string, shininess = 90) => new THREE.MeshPhongMaterial({ color, shininess });
-const painted = () => new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 80 });
 
 /** Where the camera hangs: high, tilted, and far enough back for the whole floor to fit. */
 export const MINI_FOV = 38;
@@ -28,11 +30,6 @@ export function miniEye(aspect: number): { eye: THREE.Vector3; look: THREE.Vecto
   const far = 45 * Math.max(1, 1.22 / aspect);
   const tilt = 0.98;
   return { eye: new THREE.Vector3(0, Math.sin(tilt) * far, Math.cos(tilt) * far), look: new THREE.Vector3(0, 0, 0.6) };
-}
-
-/** Draws one game. `at` is where a ball is on screen right now. */
-interface Act {
-  update(time: number, dt: number, at: (ball: number) => THREE.Vector3): void;
 }
 
 export class MiniStage {
@@ -53,13 +50,20 @@ export class MiniStage {
     // A ring around our own ball, since everyone shares one view.
     this.mark = new THREE.Mesh(new THREE.RingGeometry(1.35, 1.62, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, depthWrite: false }));
     this.group.add(this.mark);
-    if (!(game instanceof Panic || game instanceof Paint)) this.group.add(slab(game, theme));
-    if (game.area.walls) this.group.add(fence(game.area.half, theme));
-    const act = game instanceof Panic ? new PanicAct(game, theme, calm)
+    if (!(game instanceof Panic || game instanceof Paint || game instanceof Ice))
+      this.group.add(slab(game, theme, game instanceof Snow ? ['#d6e8ff', '#c3dbfb'] : game instanceof Beach ? ['#ffe3a3', '#fbd68a'] : theme.road));
+    if (game.area.walls && !(game instanceof Beach)) this.group.add(fence(game.area.half, theme));
+    const act: Act = game instanceof Panic ? new PanicAct(game, theme, calm)
       : game instanceof Paint ? new PaintAct(game, theme)
       : game instanceof Potato ? new PotatoAct(game, theme, calm)
       : game instanceof Skip ? new SkipAct(game, theme, calm)
       : game instanceof Candy ? new CandyAct(game)
+      : game instanceof Ice ? new IceAct(game, calm)
+      : game instanceof Cannons ? new CannonsAct(game, theme, calm)
+      : game instanceof Snow ? new SnowAct(game, me)
+      : game instanceof Crown ? new CrownAct(game, theme, calm)
+      : game instanceof Beach ? new BeachAct(game, theme)
+      : game instanceof Balloon ? new BalloonAct(game, calm)
       : new EggsAct(game as Eggs);
     this.act = act;
     this.group.add(act.group);
@@ -115,13 +119,13 @@ export class MiniStage {
 }
 
 /** The floor itself: checks in the colors of the place, with a rim and some thickness. */
-function slab(game: Mini, theme: Theme): THREE.Mesh {
+function slab(game: Mini, theme: Theme, checks: readonly string[]): THREE.Mesh {
   const { half, round } = game.area;
-  const checks = canvasTexture(1024, 1024, (c) => {
+  const map = canvasTexture(1024, 1024, (c) => {
     const n = 8;
     for (let x = 0; x < n; x++)
       for (let y = 0; y < n; y++) {
-        c.fillStyle = theme.road[(x + y) % 2];
+        c.fillStyle = checks[(x + y) % 2];
         c.fillRect((x * 1024) / n, (y * 1024) / n, 1024 / n, 1024 / n);
       }
     c.strokeStyle = theme.edge;
@@ -132,7 +136,7 @@ function slab(game: Mini, theme: Theme): THREE.Mesh {
       c.stroke();
     } else c.strokeRect(0, 0, 1024, 1024);
   });
-  const top = new THREE.MeshLambertMaterial({ map: checks });
+  const top = new THREE.MeshLambertMaterial({ map });
   const side = lambert(theme.side);
   const o = round
     ? new THREE.Mesh(new THREE.CylinderGeometry(half, half - 0.8, FLOOR_THICK, 72), [side, top, side])
@@ -215,15 +219,7 @@ class PotatoAct implements Act {
   private beat = 0;
 
   constructor(private game: Potato, theme: Theme, private calm: boolean) {
-    for (const o of game.area.posts!) {
-      const m = new THREE.Mesh(prop(
-        part(tube(o.r, o.r, 1.8, 28), theme.warn, { at: [0, 0.9, 0] }),
-        part(tube(o.r + 0.12, o.r + 0.12, 0.4, 28), theme.edge, { at: [0, 0.6, 0] }),
-        part(new THREE.SphereGeometry(o.r, 24, 10, 0, TAU, 0, Math.PI / 2), theme.edge, { at: [0, 1.8, 0], size: [1, 0.45, 1] }),
-      ), painted());
-      m.position.set(o.x, 0, o.z);
-      this.group.add(m);
-    }
+    for (const o of game.area.posts!) this.group.add(pillar(o, theme));
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.35, 16), shiny('#8d86a8'));
     neck.position.y = 1.05;
     const cord = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.07, 8, 14, 1.9), lambert('#fff0c2'));

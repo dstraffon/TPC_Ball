@@ -20,4 +20,4 @@ let seat = 0;
 /** Which seat is ours. */
 export const sitIn = (i: number) => (seat = i);
 /** Rules text is written for balls. */
-export const worded = (s: string) => (RACERS[seat].car === 'ball' ? s : s.replace(/\bball/g, 'car').replace(/\bBall/g, 'Car'));
+export const worded = (s: string) => (RACERS[seat].car === 'ball' ? s : s.replace(/(?<!beach )\bball(?=s?\b)/g, 'car').replace(/\bBall(?=s?\b)/g, 'Car'));

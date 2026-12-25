@@ -67,7 +67,7 @@ export class WinnerBanner {
     this.box.className = aside ? 'aside' : '';
     const badge = el('div', 'badge');
     badge.style.setProperty('--who', `var(--p${w.seat})`);
-    badge.innerHTML = `<div class="rays"></div><div class="pop">${BLAST}${racer(w.seat, 'happy')}</div>`;
+    badge.innerHTML = `<div class="rays"></div><div class="pop">${BLAST}${racer(w.seat)}</div>`;
     const who = w.mine ? 'You' : w.name;
     const verb = w.mine ? 'win!' : 'wins!';
     const words = el('p', 'words');

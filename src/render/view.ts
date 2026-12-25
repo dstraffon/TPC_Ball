@@ -318,6 +318,8 @@ export class View {
       case 'mini':
         if (e.what === 'splash') this.burst(e.p, 60, 15, [RACERS[e.ball].color, RACERS[e.ball].color, '#ffffff'], 0.55);
         else if (e.what === 'pass' || e.what === 'steal') this.burst(e.p, 20, 9, ['#ff3b2f', '#ffe14d', '#ffffff'], 0.4);
+        else if (e.what === 'splat') this.burst(e.p, e.ball < 0 ? 12 : 34, e.ball < 0 ? 6 : 11, ['#ffffff', '#cfe6ff'], 0.4);
+        else if (e.what === 'burst') this.burst(e.p, 70, 16, [RACERS[e.ball].color, RACERS[e.ball].color, '#ffffff', '#ffe14d'], 0.5);
         else if (e.what === 'golden') this.burst(e.p, 60, 14, ['#ffc61a', '#fff3b0'], 0.5);
         break;
       case 'hit':

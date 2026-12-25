@@ -1,0 +1,36 @@
+import * as THREE from 'three';
+import { orb, part, prop, tube } from './scenery/kit';
+import { Theme } from './theme';
+
+/** What the looks of all mini games share. */
+export const INK = '#1a1030';
+export const TAU = Math.PI * 2;
+export const lambert = (color: string) => new THREE.MeshLambertMaterial({ color });
+export const shiny = (color: string, shininess = 90) => new THREE.MeshPhongMaterial({ color, shininess });
+export const painted = () => new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 80 });
+/** Something flat on the floor: a marking, a shadow or a warning. */
+export const flatPaint = (color: string, opacity: number) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
+
+/** Draws one game. `at` is where a ball is on screen right now. */
+export interface Act {
+  group: THREE.Group;
+  update(time: number, dt: number, at: (ball: number) => THREE.Vector3): void;
+}
+
+/** A round padded post to hide behind. */
+export function pillar(o: { x: number; z: number; r: number }, theme: Theme): THREE.Mesh {
+  const m = new THREE.Mesh(prop(
+    part(tube(o.r, o.r, 1.8, 28), theme.warn, { at: [0, 0.9, 0] }),
+    part(tube(o.r + 0.12, o.r + 0.12, 0.4, 28), theme.edge, { at: [0, 0.6, 0] }),
+    part(new THREE.SphereGeometry(o.r, 24, 10, 0, TAU, 0, Math.PI / 2), theme.edge, { at: [0, 1.8, 0], size: [1, 0.45, 1] }),
+  ), painted());
+  m.position.set(o.x, 0, o.z);
+  return m;
+}
+
+/** A stretch of low padded wall along x, with a knob at each end. */
+export const rail = (long: number, color: string, knob: string) => [
+  part(new THREE.CapsuleGeometry(0.45, long, 6, 12).rotateZ(Math.PI / 2), color, { at: [0, 0.45, 0] }),
+  part(orb(0.7), knob, { at: [long / 2, 0.55, 0] }),
+  part(orb(0.7), knob, { at: [-long / 2, 0.55, 0] }),
+];
