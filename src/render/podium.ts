@@ -40,6 +40,22 @@ function numeral(n: number, color: string): THREE.Mesh {
   return new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), new THREE.MeshBasicMaterial({ map }));
 }
 
+/** A sea of balls, all around a stage. */
+export function ballPit(theme: Theme): THREE.InstancedMesh {
+  const pit = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 10), new THREE.MeshPhongMaterial({ shininess: 60, specular: 0x666666 }), 21 * 21);
+  const haze = new THREE.Color(theme.skyLow);
+  const m = new THREE.Matrix4();
+  for (let i = 0; i < pit.count; i++) {
+    const a = (i % 21) - 10;
+    const b = Math.floor(i / 21) - 10;
+    const r = 6 + ((i * 7) % 5) * 0.35;
+    pit.setMatrixAt(i, m.makeScale(r, r, r).setPosition(a * 9 + ((i * 13) % 5) - 2, -17 + ((i * 11) % 4) * 0.7, b * 9 + ((i * 17) % 5) - 2));
+    pit.setColorAt(i, new THREE.Color(theme.pit[(i * 3 + b * b) % theme.pit.length]).lerp(haze, 0.38));
+  }
+  pit.frustumCulled = false;
+  return pit;
+}
+
 /** The champions stage: three blocks, a mat for 4th, and everyone dropping in from 4th to 1st. */
 export class Podium {
   group = new THREE.Group();
@@ -64,19 +80,7 @@ export class Podium {
       n.position.set(s.x, s.height - 1.1, s.z + WIDTH / 2 + 0.01);
       this.group.add(n);
     });
-    // The ball pit, all around the stage.
-    const pit = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 10), new THREE.MeshPhongMaterial({ shininess: 60, specular: 0x666666 }), 21 * 21);
-    const haze = new THREE.Color(theme.skyLow);
-    const m = new THREE.Matrix4();
-    for (let i = 0; i < pit.count; i++) {
-      const a = (i % 21) - 10;
-      const b = Math.floor(i / 21) - 10;
-      const r = 6 + ((i * 7) % 5) * 0.35;
-      pit.setMatrixAt(i, m.makeScale(r, r, r).setPosition(a * 9 + ((i * 13) % 5) - 2, -17 + ((i * 11) % 4) * 0.7, b * 9 + ((i * 17) % 5) - 2));
-      pit.setColorAt(i, new THREE.Color(theme.pit[(i * 3 + b * b) % theme.pit.length]).lerp(haze, 0.38));
-    }
-    pit.frustumCulled = false;
-    this.group.add(pit);
+    this.group.add(ballPit(theme));
 
     this.balls = standings.map((id) => {
       const ball = new BallMesh({ ...RACERS[id], name: names[id] }, true);

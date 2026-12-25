@@ -39,6 +39,9 @@ kbd {
 .go.soft { background: var(--paper); color: var(--ink); box-shadow: 0 6px 0 #d3bd8a; }
 .go.soft:hover { box-shadow: 0 8px 0 #d3bd8a; }
 .go.soft:active { box-shadow: 0 1px 0 #d3bd8a; }
+.go.sun { background: var(--yellow); color: var(--ink); box-shadow: 0 6px 0 #c79a00; }
+.go.sun:hover { box-shadow: 0 8px 0 #c79a00; }
+.go.sun:active { box-shadow: 0 1px 0 #c79a00; }
 .go:disabled { background: #cfc4e6; color: var(--ink); box-shadow: none; transform: none; cursor: default; }
 .go:active { transform: translateY(5px); box-shadow: 0 1px 0 #a51608; }
 .plain { background: none; border: 0; min-height: 44px; padding: 0 12px; text-decoration: underline; text-underline-offset: 4px; }
@@ -53,7 +56,7 @@ kbd {
 
 /* Screens */
 .screen { position: fixed; inset: 0; display: none; }
-[data-screen=title] #title, [data-screen=settings] #settings, [data-screen=help] #help, [data-screen=friends] #friends, [data-screen=lobby] #lobby, [data-screen=results] #results, [data-screen=draft] #draft, [data-screen=champion] #champion { display: grid; }
+[data-screen=title] #title, [data-screen=settings] #settings, [data-screen=help] #help, [data-screen=garage] #garage, [data-screen=friends] #friends, [data-screen=lobby] #lobby, [data-screen=results] #results, [data-screen=draft] #draft, [data-screen=champion] #champion { display: grid; }
 [data-screen=hud] #hud { display: block; }
 
 /* Main menu: the logo and four buttons on the left, the race behind on the right. */
@@ -91,6 +94,32 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 .keys { display: flex; flex-wrap: wrap; gap: 8px 22px; }
 .keys li { display: flex; align-items: center; gap: 7px; }
 
+/* Garage: shelves of parts on the left, the turntable on the right. */
+#garage { justify-items: start; align-items: center; padding: 20px clamp(16px, 3vw, 44px); touch-action: none; cursor: grab; }
+#garage:active { cursor: grabbing; }
+#garage .panel { cursor: auto; width: min(540px, 100%); max-height: calc(100vh - 40px); display: flex; flex-direction: column; gap: 14px; padding: clamp(18px, 2.4vw, 30px); }
+#garage h2 { font-size: clamp(30px, 4vw, 44px); }
+#garage h3 { margin: 0 0 8px; font-size: 17px; font-weight: 800; }
+#garage .shelf { height: 430px; flex: 0 1 auto; min-height: 120px; overflow-y: auto; margin: 0 -8px; padding: 6px 8px; scrollbar-width: thin; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+.tile, .swatch { position: relative; }
+.tile input, .swatch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.tile span { display: grid; justify-items: center; align-content: start; height: 100%; padding: 4px 4px 7px; border-radius: 18px; background: #1a10300d; text-align: center; line-height: 1.1; }
+.tile img { width: 88px; height: 88px; }
+.tile img:not([src]) { visibility: hidden; }
+.tile canvas { width: 76px; height: 76px; margin: 6px 0; border-radius: 50%; }
+.tile b { font-size: 15px; font-weight: 700; }
+.tile:hover span { background: #1a10301c; }
+.tile input:checked + span { background: var(--yellow); box-shadow: 0 0 0 3px var(--ink); }
+.tile input:focus-visible + span, .swatch input:focus-visible + i { outline: 4px solid var(--red); outline-offset: 4px; }
+#pick-color { display: flex; flex-wrap: wrap; gap: 10px; }
+.swatch i { display: block; width: 42px; height: 42px; border-radius: 50%; border: 4px solid var(--paper); box-shadow: 0 0 0 2px #1a103030; }
+.swatch input:checked + i { box-shadow: 0 0 0 4px var(--ink); }
+.swatch input:disabled { cursor: not-allowed; }
+.swatch input:disabled + i { opacity: .25; }
+#garage-note { min-height: 1.35em; margin: 6px 0; }
+@media (max-width: 900px) { #garage { align-items: end; } #garage .panel { max-height: 62vh; } }
+
 /* Friends and lobby */
 #friends, #lobby { justify-items: start; align-content: safe center; padding: 24px clamp(16px, 5vw, 72px); overflow: auto; }
 .field { display: grid; gap: 4px; }
@@ -107,13 +136,17 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 #lobby h2 { font-size: clamp(56px, 9vw, 92px); letter-spacing: .08em; }
 #lobby ol { margin: 12px 0 18px; }
 #lobby li small { font-weight: 700; }
+#lobby li { padding-block: 4px; }
+#lobby .racer { width: 48px; height: 66px; margin: -8px 0 0 -4px; }
+#players { width: 100%; }
+#lobby-garage { width: 100%; font-size: 18px; margin-bottom: 18px; }
 #lobby li.bot { opacity: .72; }
 #lobby-form { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 10px; }
 /* Players on the left, settings on the right. */
 @media (min-width: 900px) {
   #lobby .panel { width: min(880px, 100%); display: grid; grid-template-columns: 1fr 1fr; column-gap: 36px; justify-items: start; }
   #lobby .panel > * { grid-column: 1 / -1; }
-  #lobby #seats { grid-column: 1; width: 100%; }
+  #lobby #players { grid-column: 1; }
   #lobby #lobby-form { grid-column: 2; width: 100%; margin: 12px 0 18px; align-content: space-between; }
   #lobby #start { width: 100%; }
 }

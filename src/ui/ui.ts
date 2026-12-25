@@ -1,4 +1,3 @@
-import { look, worded } from '../look';
 import { RACERS } from '../racers';
 import { Seat, cleanName } from '../net/protocol';
 import { CODE_LENGTH, cleanCode } from '../net/room';
@@ -15,6 +14,7 @@ import { PASSIVE_IDS, Stats, UPGRADES, UpgradeId, draftEffect, emptyLoadout, sta
 import { WEAPONS, WeaponId } from '../sim/weapons';
 import { CALLS } from '../calls';
 import { figure, icon, tint } from './icons';
+import { worded } from '../style';
 import { racer } from './racer';
 
 const ORD = ['1st', '2nd', '3rd', '4th'];
@@ -69,7 +69,7 @@ const hitIcon = (w: HitWith) => (w === 'bump' ? '' : icon(w));
 const HEART = '<svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 21C4 14 1 11 1 6.500C1 3 4 1 6.500 1C9 1 11 2.500 12 5C13 2.500 15 1 17.500 1C20 1 23 3 23 6.500C23 11 20 14 12 21Z"/></svg>';
 const hearts = (n: number, of = LIVES) => `<span class="hearts" aria-label="${n} of ${of} lives">${Array.from({ length: of }, (_, i) => (i < n ? HEART : HEART.replace('<svg', '<svg class="gone"'))).join('')}</span>`;
 
-export type Screen = 'title' | 'settings' | 'help' | 'friends' | 'lobby' | 'hud' | 'results' | 'draft' | 'champion';
+export type Screen = 'title' | 'settings' | 'help' | 'garage' | 'friends' | 'lobby' | 'hud' | 'results' | 'draft' | 'champion';
 
 export class UI {
   onPlay: () => void = () => {};
@@ -90,7 +90,7 @@ export class UI {
   names: string[] = RACERS.map((r) => r.name);
   /** Guests watch the host move things along. */
   role: 'solo' | 'host' | 'guest' = 'solo';
-  onLook: (look: string) => void = () => {};
+  onGarage: () => void = () => {};
   onMute: () => void = () => {};
   private bigT = 0;
   private slotCount = -1;
@@ -102,10 +102,7 @@ export class UI {
 
   constructor() {
     $('play').addEventListener('click', () => this.onPlay());
-    document.querySelectorAll<HTMLInputElement>('#looks input').forEach((r) => {
-      r.checked = r.value === look();
-      r.addEventListener('change', () => this.onLook(r.value));
-    });
+    for (const id of ['to-garage', 'lobby-garage']) $(id).addEventListener('click', () => this.onGarage());
     const nameBox = $('name') as HTMLInputElement;
     const codeBox = $('code') as HTMLInputElement;
     codeBox.addEventListener('input', () => {
@@ -168,7 +165,7 @@ export class UI {
     const from = document.body.dataset.screen;
     document.body.dataset.screen = s;
     if (s !== 'hud') this.big('');
-    const focus = { title: from === 'settings' || from === 'help' || from === 'friends' ? `to-${from}` : 'play', settings: 'settings-done', help: 'help-done', friends: ($('name') as HTMLInputElement).value ? 'code' : 'name', lobby: '', results: 'results-next', champion: 'champ-next', draft: '', hud: '' }[s];
+    const focus = { title: from === 'settings' || from === 'help' || from === 'friends' || from === 'garage' ? `to-${from}` : 'play', settings: 'settings-done', help: 'help-done', friends: ($('name') as HTMLInputElement).value ? 'code' : 'name', garage: 'garage-done', lobby: from === 'garage' ? 'lobby-garage' : '', results: 'results-next', champion: 'champ-next', draft: '', hud: '' }[s];
     if (focus) $(focus).focus({ preventScroll: true });
     else (document.activeElement as HTMLElement | null)?.blur();
   }
@@ -203,7 +200,7 @@ export class UI {
     const n = seats.filter((s) => s.human).length;
     $('lobby-code').textContent = code;
     $('copy').textContent = this.invite(code) ? 'Copy invite link' : 'Copy code';
-    html('seats', seats.map((s, i) => `<li class="${i === me ? 'me' : s.human ? '' : 'bot'}">${ball(i, 'lg')}<span>${esc(s.name)}</span><small>${i === 0 ? 'Host' : i === me ? 'You' : s.human ? 'Ready' : 'Bot'}</small></li>`).join(''));
+    html('seats', seats.map((s, i) => `<li class="${i === me ? 'me' : s.human ? '' : 'bot'}">${racer(i)}<span>${esc(s.name)}</span><small>${i === 0 ? 'Host' : i === me ? 'You' : s.human ? 'Ready' : 'Bot'}</small></li>`).join(''));
     $('start').hidden = guest;
     $('lobby-status').textContent = guest ? 'Waiting for the host to start.' : n === 1 ? 'Share the code. Friends show up here when they join.' : '';
   }
@@ -512,7 +509,7 @@ export class UI {
     html('draft-order', d.order.map((i, k) => {
       const got = d.picks[k];
       return `<li class="${k === d.picks.length ? 'now' : got ? 'done' : ''}${k === latest ? ' fresh' : ''}">
-        <span class="held" ${got ? `title="${worded(UPGRADES[got].name)}"` : ''}>${got ? icon(got) : ''}</span>${racer(i, got ? 'happy' : 'calm')}<b>${esc(this.names[i])}</b><small>${got ? worded(UPGRADES[got].name) : ''}</small></li>`;
+        <span class="held" ${got ? `title="${worded(UPGRADES[got].name)}"` : ''}>${got ? icon(got) : ''}</span>${racer(i)}<b>${esc(this.names[i])}</b><small>${got ? worded(UPGRADES[got].name) : ''}</small></li>`;
     }).join(''));
     const l = match.loadouts[me];
     html('cards', d.options.map((id, k) => {
@@ -526,7 +523,7 @@ export class UI {
         : e.kind === 'levelup' ? `Makes key ${e.slot + 1} level ${e.level}`
         : `Replaces ${worded(UPGRADES[e.old].name)} on key ${e.slot + 1}`;
       return `<button type="button" class="card ${u.type}${taken ? ' taken' : latest < 0 ? ' deal' : ''}${taken && t === latest ? ' fresh' : ''}" style="--tint:${tint(id)};--k:${k}" data-id="${id}" ${mine && !taken ? '' : 'disabled'}>
-        <span class="capsule"><span class="dome">${taken ? '' : figure(id)}</span>${taken ? racer(d.order[t], 'happy') : ''}<span class="base"></span><kbd>${k + 1}</kbd></span>
+        <span class="capsule"><span class="dome">${taken ? '' : figure(id)}</span>${taken ? racer(d.order[t]) : ''}<span class="base"></span><kbd>${k + 1}</kbd></span>
         <span class="tag"><strong>${worded(u.name)}</strong><small>${u.type === 'active' ? `Ability, ${u.cooldown} s recharge` : 'Passive, always on'}</small>
         <span>${worded(u.blurb)}</span><em>${taken ? (d.order[t] === me ? 'Yours!' : `${esc(this.names[d.order[t]])} got it`) : note}</em></span></button>`;
     }).join(''));

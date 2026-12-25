@@ -5,8 +5,7 @@ import '@fontsource/baloo-2/latin-800.css';
 import './style.css';
 import { Sound } from './audio';
 import { Keys } from './keys';
-import { setLook } from './look';
-import { RACERS } from './racers';
+import { ColorId, RACERS, Style, USUAL, cleanStyle, dress, painted, settle } from './racers';
 import { pickTheme } from './render/theme';
 import { View } from './render/view';
 import { FromGuest, FromHost, Phase, Seat, Sync, VERSION, checkSync, cleanName } from './net/protocol';
@@ -24,6 +23,8 @@ import { Rng } from './sim/rng';
 import { generateTrack } from './sim/track';
 import { twistFor } from './sim/twist';
 import { ActiveId, UpgradeId, emptyLoadout } from './sim/upgrades';
+import { loadStyle, saveStyle, sitIn } from './style';
+import { Garage } from './ui/garage';
 import { Screen, UI } from './ui/ui';
 
 const PLAYERS = RACERS.length;
@@ -32,6 +33,7 @@ const BOT_PICK_DELAY = 1.1;
 const PICK_LIMIT = 30;
 
 const ui = new UI();
+const garage = new Garage();
 const sound = new Sound();
 const view = new View(document.getElementById('view') as HTMLCanvasElement);
 
@@ -50,6 +52,8 @@ let draftRng = new Rng(1);
 /** Which seat is ours, and which are played by people. */
 let me = 0;
 const humans: number[] = [0];
+/** What we picked in the garage, or null if we never have. */
+let chosen = loadStyle();
 const freshSeed = () => Math.floor(Math.random() * 1e9);
 
 interface Guest {
@@ -97,9 +101,21 @@ function show(s: Screen) {
   ui.show(s);
 }
 
+const botSeat = (i: number): Seat => ({ name: i ? RACERS[i].name : 'Host', human: false });
+/** Who sits where, and what they picked. */
+const alone = (): Seat[] => RACERS.map((_, i) => (i ? botSeat(i) : { name: 'You', human: true, style: chosen }));
+let cast: Seat[] = alone();
+/** Puts everyone in what they picked. Not in the middle of a round, when people know each other by color. */
+function dressUp() {
+  dress(cast);
+  sitIn(me);
+  RACERS.forEach((r, i) => document.documentElement.style.setProperty(`--p${i}`, r.color));
+}
+
 const demoNames = RACERS.map((r, i) => (i ? r.name : 'Jellybean'));
 /** Bots race on their own behind the menus. */
 function startDemo() {
+  dressUp();
   const seed = freshSeed();
   race = new Race(generateTrack(seed), RACERS.map(emptyLoadout), seed);
   race.time = -0.01; // No countdown.
@@ -113,6 +129,7 @@ const inMini = () => !!match.mini && !match.mini.order;
 const newBot = (seat: number) => inMini() ? new MiniBot(seat, match.trackSeed(), difficulty) : match.isBattle() ? new BattleBot(seat, match.trackSeed(), difficulty) : new Bot(seat, match.trackSeed(), difficulty, humans);
 
 function startRace() {
+  dressUp();
   const seed = match.trackSeed();
   const mini = inMini() ? miniDef(match.mini!.id) : null;
   const arena = !mini && match.isBattle() ? makeArena(seed) : null;
@@ -247,6 +264,7 @@ function leaveOnline() {
   me = 0;
   humans.splice(0, humans.length, 0);
   ui.names = RACERS.map((r) => r.name);
+  cast = alone();
   ui.role = 'solo';
   if (was?.role === 'host') for (const g of was.guests) g.link.close();
   if (was?.role === 'guest') was.link.close();
@@ -266,13 +284,12 @@ function goOnline(state: NonNullable<typeof online>) {
 }
 
 function applySeats(seats: Seat[]) {
+  cast = seats;
   ui.names = seats.map((s) => s.name);
   humans.splice(0, humans.length, ...seats.flatMap((s, i) => (s.human ? [i] : [])));
 }
 
 /* ---- Hosting ---- */
-
-const botSeat = (i: number): Seat => ({ name: i ? RACERS[i].name : 'Host', human: false });
 
 async function host(name: string) {
   store.set('name', name);
@@ -281,7 +298,7 @@ async function host(name: string) {
   try {
     const room = await hostRoom(greet);
     if (mine !== attempt) return room.close();
-    goOnline({ role: 'host', room, guests: [], seats: RACERS.map((_, i) => (i ? botSeat(i) : { name, human: true })), phase: 'lobby', raceId: 0 });
+    goOnline({ role: 'host', room, guests: [], seats: RACERS.map((_, i) => (i ? botSeat(i) : { name, human: true, style: chosen })), phase: 'lobby', raceId: 0 });
     toLobby();
   } catch (e) {
     if (mine === attempt) ui.status((e as Error).message);
@@ -296,10 +313,24 @@ function toLobby() {
   syncAll('lobby');
 }
 
+/** Fills in the lobby, which may be waiting behind the garage. */
+function showLobby() {
+  if (!online) return;
+  dressUp();
+  garage.reserve(reserved());
+  ui.lobby(online.room.code, cast, me, difficulty, rounds, draftBy);
+}
+
+/** Colors that the other people in the lobby wear. */
+function reserved() {
+  const worn = settle(cast);
+  return new Map<ColorId, string>(cast.flatMap((s, i) => (s.human && i !== me ? [[worn[i].color, s.name] as const] : [])));
+}
+
 function syncAll(phase: Phase) {
   if (online?.role !== 'host') return;
   online.phase = phase;
-  if (phase === 'lobby') ui.lobby(online.room.code, online.seats, me, difficulty, rounds, draftBy);
+  if (phase === 'lobby') showLobby();
   for (const g of online.guests) syncTo(g);
 }
 
@@ -330,7 +361,10 @@ function greet(link: Link) {
       if (seat < 0) return refuse('That lobby is full.');
       guest = { link, seat, input: new RemoteInput() };
       online.guests.push(guest);
-      takeSeat(seat, { name, human: true }, `${name} joined`);
+      takeSeat(seat, { name, human: true, style: cleanStyle(m.style) }, `${name} joined`);
+    } else if (m.t === 'style' && guest) {
+      online.seats[guest.seat].style = cleanStyle(m.style);
+      if (online.phase === 'lobby') syncAll('lobby');
     } else if (m.t === 'pick' && guest && screen === 'draft' && match.picker() === guest.seat) pick(m.id as UpgradeId);
   };
   link.onFast = (b) => {
@@ -395,7 +429,7 @@ async function join(name: string, code: string) {
     };
     link.onClose = () => drop('The connection to the host ended.');
     ui.status('Connected. Taking a seat…', true);
-    link.send({ t: 'hello', version: VERSION, name } satisfies FromGuest);
+    link.send({ t: 'hello', version: VERSION, name, style: chosen } satisfies FromGuest);
   } catch (e) {
     if (mine === attempt) ui.status((e as Error).message);
   }
@@ -419,6 +453,7 @@ function follow(s: Sync) {
   rounds = s.rounds;
   draftBy = s.draftBy;
   applySeats(s.seats);
+  if (online.raceId < 0) dressUp();
   match = Match.load(s.match);
   pickT = s.pickLeft;
   const times = s.times.map((t) => t ?? Infinity);
@@ -432,10 +467,11 @@ function follow(s: Sync) {
     return;
   }
   if (paused) setPaused(false);
-  const fresh = screen !== s.phase;
+  // The lobby can change behind our back while we are in the garage.
+  const fresh = screen !== s.phase && !(s.phase === 'lobby' && screen === 'garage');
   if (s.phase === 'lobby') {
     if (fresh) startDemo();
-    ui.lobby(online.room.code, s.seats, me, s.difficulty, rounds, draftBy);
+    showLobby();
   } else {
     // Joining between races: there is no race to show behind the results yet.
     if (s.phase === 'results') ui.results(times, match, me);
@@ -465,6 +501,10 @@ const keys = new Keys((code) => {
   sound.unlock();
   if (code === 'KeyM') {
     toggleMute();
+    return true;
+  }
+  if (code === 'Escape' && screen === 'garage') {
+    closeGarage();
     return true;
   }
   if (code === 'Escape' && (screen === 'settings' || screen === 'help')) {
@@ -534,9 +574,34 @@ ui.onDraftBy = (d) => {
   syncAll('lobby');
 };
 ui.onStart = () => online?.role === 'host' && startMatch();
-ui.onLook = (l) => {
-  setLook(l);
-  view.restyle(race, -1, demoNames);
+/** What we would wear with nobody else around. */
+const outfit = () => chosen ?? USUAL[me];
+function openGarage() {
+  view.garage(painted('', outfit()));
+  garage.reserve(online ? reserved() : new Map());
+  garage.open(outfit());
+  show('garage');
+}
+function closeGarage() {
+  if (screen !== 'garage') return;
+  if (!online) cast = alone();
+  startDemo();
+  if (online) showLobby();
+  show(online ? 'lobby' : 'title');
+}
+ui.onGarage = openGarage;
+garage.onDone = closeGarage;
+garage.onSpin = (by) => view.spin(by);
+garage.onChange = (s: Style) => {
+  chosen = s;
+  saveStyle(s);
+  sound.unlock();
+  sound.pick();
+  view.garage(painted('', s));
+  if (online?.role === 'host') {
+    online.seats[0].style = s;
+    syncAll('lobby');
+  } else if (online) online.link.send({ t: 'style', style: s } satisfies FromGuest);
 };
 ui.onNext = next;
 ui.onPick = pickMine;
@@ -690,7 +755,7 @@ function frame(dt: number, draw = true) {
     const from = race;
     while (acc >= TICK) {
       acc -= TICK;
-      stepRace();
+      if (screen !== 'garage') stepRace();
     }
     if (online?.role === 'guest' && screen === 'hud' && online.predictor && race === from && race.tick > 0) online.link.sendFast(online.predictor.packet());
     if (inMenus() && race.over) startDemo();

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { look } from '../look';
 import { Racer } from '../racers';
 import { Car } from './car';
 import { Tail } from './flames';
 import { Rig } from './gadgets';
+import { paintSkin } from './skins';
 
 function pattern(r: Racer): THREE.Texture {
   const cv = document.createElement('canvas');
@@ -39,6 +39,18 @@ function pattern(r: Racer): THREE.Texture {
       c.fill();
     }
   }
+  // The other skins are drawn for cars, so they go on once for each half of the ball.
+  if (['flames', 'checks', 'hearts', 'camo'].includes(r.pattern))
+    for (const x of [128, 384]) {
+      c.save();
+      c.beginPath();
+      c.rect(x - 128, 0, 256, 256);
+      c.clip();
+      c.translate(x, 128);
+      c.scale(80, -80);
+      paintSkin[r.pattern](c, 'top');
+      c.restore();
+    }
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -47,7 +59,7 @@ function pattern(r: Racer): THREE.Texture {
 const phong = (color: string, shininess = 40) => new THREE.MeshPhongMaterial({ color, shininess });
 
 /** Hats sit on a unit ball and stay upright while the ball rolls. */
-function hat(r: Racer): THREE.Group {
+export function hat(r: Racer): THREE.Group {
   const g = new THREE.Group();
   const add = (geo: THREE.BufferGeometry, color: string, y: number, x = 0, z = 0) => {
     const m = new THREE.Mesh(geo, phong(color));
@@ -81,6 +93,58 @@ function hat(r: Racer): THREE.Group {
         add(new THREE.ConeGeometry(0.17, 0.38, 8), '#ffd21f', 1.42, Math.cos(a) * 0.46, Math.sin(a) * 0.46);
         add(new THREE.SphereGeometry(0.08, 8, 6), '#ff3b7f', 1.62, Math.cos(a) * 0.46, Math.sin(a) * 0.46);
       }
+      break;
+    case 'cowboy': {
+      const brim = new THREE.CylinderGeometry(0.98, 0.98, 0.07, 36, 1).scale(1, 1, 0.86);
+      // Turned up at the sides.
+      const p = brim.getAttribute('position');
+      for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + 0.42 * p.getX(i) ** 2);
+      brim.computeVertexNormals();
+      add(brim, '#a8622a', 0.96);
+      add(new THREE.CylinderGeometry(0.4, 0.52, 0.62, 26).scale(0.9, 1, 1.05), '#b96f33', 1.3);
+      add(new THREE.SphereGeometry(0.4, 24, 10).scale(0.9, 0.35, 1.05), '#b96f33', 1.61);
+      add(new THREE.CylinderGeometry(0.515, 0.53, 0.13, 26).scale(0.9, 1, 1.05), '#ffd21f', 1.1);
+      break;
+    }
+    case 'wizard': {
+      add(new THREE.CylinderGeometry(0.86, 0.86, 0.07, 32), '#3a3fd0', 0.96);
+      add(new THREE.CylinderGeometry(0.28, 0.56, 0.85, 26), '#464cf0', 1.4);
+      add(new THREE.CylinderGeometry(0.55, 0.57, 0.14, 26), '#ffd21f', 1.06);
+      add(new THREE.ConeGeometry(0.28, 0.8, 22).translate(0, 0.4, 0).rotateX(-0.45), '#464cf0', 1.8);
+      for (const [a, y, d] of [[0.3, 1.35, 0.44], [2.2, 1.5, 0.4], [4.1, 1.32, 0.45], [5.4, 1.6, 0.37]]) add(new THREE.OctahedronGeometry(0.1), '#ffe14d', y, Math.sin(a) * d, Math.cos(a) * d);
+      break;
+    }
+    case 'viking':
+      add(new THREE.SphereGeometry(0.62, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2), '#b9c4d8', 0.94);
+      add(new THREE.TorusGeometry(0.62, 0.09, 10, 32).rotateX(Math.PI / 2), '#c98a2b', 0.98);
+      add(new THREE.BoxGeometry(0.12, 0.1, 1.2), '#c98a2b', 1.5).scale.set(1, 1, 0.55);
+      for (const side of [-1, 1]) {
+        add(new THREE.CylinderGeometry(0.13, 0.18, 0.4, 14).rotateZ(side * -1.1), '#fff3d6', 1.24, side * 0.72);
+        add(new THREE.ConeGeometry(0.13, 0.6, 14).translate(0, 0.3, 0).rotateZ(side * -0.15), '#fff3d6', 1.3, side * 0.88);
+      }
+      break;
+    case 'chef':
+      add(new THREE.CylinderGeometry(0.5, 0.46, 0.5, 26), '#f1f4ff', 1.16);
+      add(new THREE.SphereGeometry(0.42, 18, 12), '#ffffff', 1.62);
+      for (let k = 0; k < 6; k++) add(new THREE.SphereGeometry(0.32, 16, 12), '#ffffff', 1.5, Math.cos((k * Math.PI) / 3) * 0.36, Math.sin((k * Math.PI) / 3) * 0.36);
+      break;
+    case 'duck':
+      add(new THREE.SphereGeometry(0.56, 24, 16).scale(0.9, 0.7, 1.15), '#ffd21f', 1.2, 0, -0.05);
+      add(new THREE.ConeGeometry(0.2, 0.4, 14).rotateX(-0.9), '#ffd21f', 1.42, 0, -0.62);
+      add(new THREE.SphereGeometry(0.36, 22, 16), '#ffd21f', 1.76, 0, 0.26);
+      add(new THREE.SphereGeometry(0.17, 16, 10).scale(1.1, 0.45, 1.2), '#ff8a1f', 1.72, 0, 0.64);
+      for (const side of [-1, 1]) {
+        add(new THREE.SphereGeometry(0.065, 10, 8), '#2a1450', 1.86, side * 0.17, 0.55);
+        add(new THREE.SphereGeometry(0.26, 16, 12).scale(0.4, 0.7, 1.1), '#ffb800', 1.24, side * 0.48, -0.1);
+      }
+      break;
+    case 'cone':
+      add(new THREE.BoxGeometry(1.15, 0.1, 1.15), '#ff6a1a', 0.97);
+      add(new THREE.CylinderGeometry(0.09, 0.45, 1.15, 26), '#ff6a1a', 1.58);
+      add(new THREE.CylinderGeometry(0.28, 0.365, 0.24, 26), '#ffffff', 1.42);
+      add(new THREE.CylinderGeometry(0.16, 0.225, 0.18, 26), '#ffffff', 1.82);
+      break;
+    case 'none':
       break;
   }
   return g;
@@ -162,7 +226,8 @@ export class BallMesh {
   scale = 1;
 
   constructor(public racer: Racer, showTag: boolean, calm = false) {
-    if (look() === 'car') this.car = new Car(racer, calm);
+    const { car } = racer;
+    if (car !== 'ball') this.car = new Car({ ...racer, car }, calm);
     else
       this.shell = new THREE.Mesh(
         new THREE.SphereGeometry(1, 36, 24),
