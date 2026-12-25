@@ -159,10 +159,15 @@ function endRace() {
   if (isMini(race)) match.finishMini(race.order(), race.kind === 'score' ? race.tally : race.balls.map((b) => (b.finishTime < Infinity ? b.finishTime : -1)));
   else match.finishRace(race.order());
   ui.results(finishTimes(), match, me);
-  sound.fanfare();
   if (online) setPaused(false);
   show('results');
+  crown();
   syncAll('results');
+}
+
+/** The winner's big moment on the results screen, unless it is still going from the round itself. */
+function crown() {
+  if (ui.crown(match, me)) sound.win();
 }
 
 /** Everyone still in a mini game is a bot: work out how it ends. */
@@ -447,9 +452,9 @@ function follow(s: Sync) {
       if (fresh) showChampion();
       else ui.champion(match, match.champion(), me);
     }
-    if (fresh && s.phase === 'results') sound.fanfare();
   }
   if (fresh) show(s.phase);
+  if (fresh && s.phase === 'results') crown();
 }
 
 /** Things a guest hears from their own copy at once, rather than from the host a moment later. */
@@ -608,10 +613,15 @@ function onEvent(e: RaceEvent) {
       break;
     }
     case 'finish':
-      if (e.ball === me) {
-        ui.big(isMini(race) ? 'You win!' : isBattle(race) ? 'Last one standing!' : ['1st!', '2nd!', '3rd', '4th'][e.place - 1], 2.5);
+      if (e.place === 1) {
+        // Rivals can win a race while we are still driving. Everything else ends with its winner.
+        const driving = e.ball !== me && !isMini(race) && !isBattle(race);
+        ui.won(e.ball, match, me, driving);
+        if (!driving) sound.win();
+      } else if (e.ball === me) {
+        ui.big(['2nd!', '3rd', '4th'][e.place - 2], 2.5);
         sound.fanfare();
-      } else if (isMini(race)) ui.big(`${ui.names[e.ball]} wins!`, 2.5);
+      }
       break;
     case 'gain':
       if (e.ball === me) e.n > 0 ? sound.pick() : sound.reverse();

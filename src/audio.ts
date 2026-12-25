@@ -38,9 +38,9 @@ export class Sound {
     o.stop(t + dur);
   }
 
-  private hiss(freq: number, dur: number, vol: number) {
+  private hiss(freq: number, dur: number, vol: number, delay = 0) {
     if (!this.ctx || this.muted) return;
-    const t = this.ctx.currentTime;
+    const t = this.ctx.currentTime + delay;
     const s = this.ctx.createBufferSource();
     s.buffer = this.noise;
     const f = this.ctx.createBiquadFilter();
@@ -84,5 +84,14 @@ export class Sound {
   rumble() { this.hiss(500, 1.4, 1); this.tone('sine', 70, 25, 1.3, 0.9); }
   fall() { this.tone('sine', 700, 90, 0.8, 0.45); }
   pick() { this.tone('triangle', 520, 780, 0.12, 0.5); }
+  /** A blast, a run up to a big chord, and fireworks crackling out. */
+  win() {
+    this.hiss(2600, 1.1, 1);
+    this.tone('sine', 130, 26, 0.8, 1);
+    [392, 523, 659].forEach((f, i) => this.tone('square', f, f, 0.12, 0.26, 0.12 + i * 0.09));
+    [523, 659, 784, 1047].forEach((f) => this.tone('square', f, f, 1.1, 0.16, 0.42));
+    this.tone('sawtooth', 131, 131, 1.1, 0.22, 0.42);
+    [0.75, 1, 1.15, 1.45].forEach((t, i) => this.hiss(5200 - i * 700, 0.3, 0.45, t));
+  }
   fanfare() { [523, 659, 784, 1047].forEach((f, i) => this.tone('square', f, f, i === 3 ? 0.6 : 0.16, 0.3, i * 0.13)); }
 }

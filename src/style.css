@@ -220,6 +220,54 @@ body:not(.mini) :is(#call, #intro) { display: none; }
 #intro kbd { box-shadow: 0 0 0 2px var(--ink); }
 #intro small { display: block; margin-top: 10px; font-size: 15px; }
 
+/* The winner: the one message that is meant to shout. The badge's font size is a hundredth of its width, and all of it is in em. */
+#win { position: fixed; inset: 0; display: grid; place-items: center; padding-top: 8vh; overflow: hidden; pointer-events: none; transition: padding .45s cubic-bezier(.3, 1.4, .5, 1); }
+#win:empty { display: none; }
+#win .badge { position: relative; width: 100em; height: 76em; font-size: min(.92vw, 1.08vh, 9.6px); transition: font-size .45s cubic-bezier(.3, 1.4, .5, 1); }
+#win .badge > :not(.bit) { position: absolute; }
+#win .flash { position: absolute; inset: 0; background: #fff8e8; opacity: 0; animation: flash .45s ease-out; }
+#win .rays {
+  left: 50%; top: 50%; width: 240em; height: 240em; margin: -120em; border-radius: 50%; opacity: .75;
+  background: repeating-conic-gradient(var(--who) 0 10deg, var(--paper) 10deg 20deg); mask: radial-gradient(#000 22%, #0000 62%);
+  animation: rays-in .5s backwards, spin 24s linear infinite;
+}
+#win .pop { inset: 0; animation: explode .55s cubic-bezier(.2, .8, .4, 1) backwards; }
+#win .blast { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 1.4em 0 #1a103080); animation: throb .42s .6s infinite alternate ease-in-out; }
+#win .racer { position: absolute; left: 37em; top: -9em; width: 26em; height: 36em; animation: cheer .42s .6s infinite alternate cubic-bezier(.3, 0, .4, 1); transform-origin: 50% 100%; }
+#win .words { left: 0; right: 0; top: 24em; height: 40em; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; }
+#win .row { font-family: Chango, 'Baloo 2', sans-serif; line-height: .98; white-space: pre; }
+#win .row b { display: inline-block; font-weight: 400; -webkit-text-stroke: .17em var(--ink); paint-order: stroke fill; text-shadow: 0 .09em 0 var(--ink); animation: slam .32s calc(.14s + var(--k) * 45ms) cubic-bezier(.3, 1.5, .5, 1) backwards; }
+#win .row + .row b { color: var(--yellow); }
+#win .prize { margin-top: .5em; padding: .3em .9em .15em; border-radius: 99px; background: var(--ink); font: 800 5em/1 'Baloo 2', sans-serif; animation: slam .3s .75s backwards; }
+#win .spoken { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#win .bit { position: absolute; left: 50%; top: 50%; width: 13px; height: 20px; margin: -10px; border-radius: 3px; opacity: 0; animation: fling var(--time) .08s; }
+#win.bye { opacity: 0; scale: 1.15; transition: opacity .2s, scale .2s; }
+/* Someone else won while you are still driving: off to the side, and quieter. */
+#win.aside { place-items: start; padding: 72px 0 0 24px; }
+#win.aside .badge { font-size: clamp(2.5px, .27vw, 3.6px); }
+#win.aside .rays { display: none; }
+#win.aside .prize { display: none; }
+/* Beside the results, where it stays. */
+[data-screen=results] #win { padding-top: 0; padding-left: calc(clamp(16px, 5vw, 72px) + 620px); }
+[data-screen=results] #win .badge { font-size: min((100vw - 620px - clamp(16px, 5vw, 72px)) / 106, 1.15vh, 9.6px); }
+@media (max-width: 1000px) {
+  [data-screen=results] #results { align-content: safe end; justify-items: center; }
+  [data-screen=results] #win { padding: 28px 0 0; place-items: start center; }
+  [data-screen=results] #win .badge { font-size: min(.9vw, max(1.6px, (100vh - 490px) / 90)); }
+}
+@keyframes flash { from { opacity: .85; } }
+@keyframes rays-in { from { opacity: 0; scale: .2; } }
+@keyframes spin { to { rotate: 1turn; } }
+@keyframes explode { 0% { transform: scale(0) rotate(-25deg); } 45% { transform: scale(1.28) rotate(5deg); } 70% { transform: scale(.93) rotate(-2deg); } }
+@keyframes throb { to { transform: scale(1.05); } }
+@keyframes cheer { from { transform: scale(1.06, .94); } to { transform: translateY(-3em) scale(.97, 1.05); } }
+@keyframes slam { from { transform: scale(3.2); opacity: 0; } }
+@keyframes fling {
+  0% { opacity: 1; transform: none; animation-timing-function: cubic-bezier(.1, .8, .3, 1); }
+  40% { opacity: 1; transform: translate(var(--x), var(--y)) rotate(var(--turn)); animation-timing-function: cubic-bezier(.5, 0, .9, .6); }
+  100% { opacity: 1; transform: translate(calc(var(--x) * 1.15), calc(var(--y) + 95vh)) rotate(calc(var(--turn) * 2)); }
+}
+
 /* Results, champion, pause */
 #results, #champion { justify-items: start; align-content: center; padding: 24px clamp(16px, 5vw, 72px); overflow: auto; }
 .panel { background: var(--paper); border-radius: 32px; padding: clamp(22px, 4vw, 40px); width: min(620px, 100%); }
