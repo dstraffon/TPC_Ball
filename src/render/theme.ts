@@ -1,6 +1,6 @@
 import { Rng } from '../sim/rng';
 
-export type EnvironmentId = 'candy' | 'jungle' | 'desert' | 'city' | 'atlantis' | 'frost' | 'volcano';
+export type EnvironmentId = 'candy' | 'jungle' | 'desert' | 'city' | 'atlantis' | 'frost' | 'volcano' | 'suburb' | 'house' | 'haunted' | 'moon' | 'funfair';
 
 /** Colours and light for one environment. The scenery itself is in `scenery/`. */
 export interface Theme {
@@ -90,6 +90,44 @@ export const ENVIRONMENTS: Theme[][] = [
     road: ['#8b84a6', '#9c96b8'], paving: 'checks', rail: 'spikes', edge: '#ffe14d', side: '#3a2f4c', warn: '#ffffff',
     pit: ['#3a2a40', '#4c3348', '#5d3a48'],
   }],
+  [{
+    env: 'suburb', name: 'Sunny Suburbs', skyTop: '#2f9cf0', skyLow: '#d6f2ff', glow: '#fff8d8',
+    sun: ['#fff4dc', 2.5], fill: ['#f4fbff', '#8fb87a', 1.7], haze: [110, 430],
+    road: ['#5d6680', '#667089'], paving: 'lanes', rail: 'posts', edge: '#ffffff', side: '#3d4460', warn: '#ff5a3c',
+    pit: ['#ffe9b8', '#ffc4b0', '#bfe3ff', '#ffffff', '#cdeccb', '#e4d0ff'],
+  }],
+  [
+    {
+      env: 'house', name: 'Living Room Rally', skyTop: '#f4e4cc', skyLow: '#e8dcc4', glow: '#fff6e0',
+      sun: ['#fff0d8', 2.1], fill: ['#fff8ec', '#d8a878', 1.7], haze: [160, 720],
+      road: ['#f4663f', '#fb7a52'], paving: 'checks', rail: 'beads', edge: '#fff4d8', side: '#a83a20', warn: '#ffd21f',
+      pit: ['#ff4d4d', '#3f8bff', '#ffd21f', '#35c46a', '#a45cff'],
+    },
+    {
+      env: 'house', name: 'Kitchen Chaos', skyTop: '#fff0d0', skyLow: '#f6e4bc', glow: '#fff6e0',
+      sun: ['#fff4e0', 2.1], fill: ['#fffaf0', '#c8b898', 1.7], haze: [160, 720],
+      road: ['#35a89a', '#42b8a8'], paving: 'checks', rail: 'beads', edge: '#fff8ec', side: '#1f6a68', warn: '#ff5a4d',
+      pit: ['#ff6a6a', '#ffd21f', '#5aa8ff', '#5fd08a', '#ff9ad0'],
+    },
+  ],
+  [{
+    env: 'haunted', name: 'Haunted Hollow', skyTop: '#170c3c', skyLow: '#6a4a9c', glow: '#fff4c0', stars: true,
+    sun: ['#e4dcff', 1.8], fill: ['#c4b4ff', '#4f9a6a', 1.9], haze: [70, 360],
+    road: ['#8d9ac0', '#9caacf'], paving: 'checks', rail: 'spikes', edge: '#9dff5a', side: '#3a3066', warn: '#ff8a1f',
+    pit: ['#5fae6a', '#4a8f86', '#8a6fd0', '#6a5ab0', '#7fd05a'],
+  }],
+  [{
+    env: 'moon', name: 'Moonbase Boing', skyTop: '#0a0830', skyLow: '#4a3a9a', glow: '#ffffff', stars: true,
+    sun: ['#fff8f0', 2.2], fill: ['#d0c8ff', '#7a5ad0', 1.7], haze: [110, 430],
+    road: ['#eef0ff', '#d6dcf8'], paving: 'checks', rail: 'beads', edge: '#ff5fd0', side: '#5a5aa8', warn: '#ffd21f',
+    pit: ['#b8aef0', '#ff5fd0', '#5fe0f0', '#ffd21f', '#9dff6a'],
+  }],
+  [{
+    env: 'funfair', name: 'Funfair Frenzy', skyTop: '#2a8fe0', skyLow: '#ffe0d0', glow: '#fff4d0',
+    sun: ['#fff0dc', 2.4], fill: ['#fff4f4', '#c8b088', 1.7], haze: [110, 430],
+    road: ['#a4ecd0', '#bdf6e0'], paving: 'planks', rail: 'beads', edge: '#ff4d6f', side: '#d8344f', warn: '#ffd21f',
+    pit: ['#ff4d5f', '#ffd21f', '#3fc8ff', '#5fe08a', '#ff8ae0'],
+  }],
 ];
 
 /**
@@ -112,3 +150,7 @@ function lastOf(order: (k: number) => number[], lap: number): number {
   const o = order(lap);
   return lap > 0 && o[0] === lastOf(order, lap - 1) ? o[0] : o[o.length - 1];
 }
+
+/** Finds an environment by its id or part of its name, for trying one out with `?place=`. */
+export const findTheme = (place: string): Theme | undefined =>
+  place ? ENVIRONMENTS.flat().find((t) => t.env === place.toLowerCase() || t.name.toLowerCase().includes(place.toLowerCase())) : undefined;

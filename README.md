@@ -37,7 +37,7 @@ npm run build    # one self-contained file: dist/index.html
 - Shortcuts are hidden and nothing points to them. Up to three pipes and cannons hang beside the road: a small gold star on the edge marks where to jump out to one, or roll off and drop to one below. A red hatch keeps shutting them, so time it. Each saves a second or two. There is also a thin bridge above a detour (a tiny purple pad throws you up), a thin road below a bend, and a spiral with a gap in its rail or another tiny pad. Thin roads have a hole to jump and a wrecking ball on guard. Fall off one and you restart from where you left the main road.
 - Green hoops are checkpoints. Once past one, a fall never puts you back before it, apart from a few metres of run-up. Only the wrong mystery pipe can. Fall three times without reaching the next one and you are carried on to it.
 - From the second race on, each race has a twist, such as giant balls, slippery roads or turbo speed.
-- A match visits every environment before one comes back: candyland, jungle, desert, neon city, Atlantis, snowy peaks and a volcano.
+- A match visits every environment before one comes back: candyland, jungle, desert, neon city, Atlantis, snowy peaks, a volcano, the suburbs, a house where the cars are toy size (living room or kitchen), a haunted hollow, a moon base and a funfair. To stay in one, add its name to the address, such as `?place=house`. This does nothing online.
 - Fall off, and you are put back on the road after a delay. You are moved back if you need a run-up.
 - Hits from rivals and abilities cost health. At zero you pop, then return with full health.
 - 1st to 4th place earn 10, 7, 4 and 2 points. The match ends after the race in which someone reaches 50, which takes 5 to 9 races, and the most points wins. Level on points, the most wins counts, then the most 2nd places, and so on.
@@ -125,6 +125,7 @@ VITE_PEER_HOST=localhost:9000 npm run dev
 | `src/net/room.ts` | Lobby codes and connections |
 | `src/render/theme.ts` | Environments: names, colours, light, and the order they come up in |
 | `src/render/scenery` | What each environment is built from, one file each. `kit.ts` has the shared tools |
+| `src/render/covers.ts` | What caves, alleys and bridges over the road look like in each environment |
 | `src/render` | three.js view, camera, effects. `podium.ts` is the champions screen |
 | `src/render/arena.ts` | Battle platforms, boxes, bombs and the glove |
 | `src/racers.ts` | The lists of cars, hats, skins and colors, and who gets what |
