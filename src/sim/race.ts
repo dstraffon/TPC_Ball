@@ -1,7 +1,7 @@
 import { Rng } from './rng';
 import { GRAVITY, Projection, Track, project, roadBelow } from './track';
 import { ActiveId, Loadout, Stats, UPGRADES, levelCooldown, levelPower, statsFor } from './upgrades';
-import { Vec3, addScaled, clamp, dot, len, v3 } from './vec';
+import { Vec3, addScaled, clamp, dot, len, v3, wrapAngle } from './vec';
 
 /**
  * The whole race, with no rendering and no DOM. Feed `step` one input per racer
@@ -113,6 +113,8 @@ export type RaceEvent =
 const COUNTDOWN = 3;
 const FINISH_WINDOW = 25;
 const FALL_DEPTH = 15;
+/** Metres of road a respawned ball gets before a jump. */
+const RUN_UP = 24;
 const PULSE_RADIUS = 13;
 const SWAP_REACH = 60;
 export const GOO_RADIUS = 1.9;
@@ -391,7 +393,7 @@ export class Race {
     const R = b.stats.radius;
     // In the air, any deck of the course will do, so dropping off a spiral onto
     // the loop below is a legal shortcut.
-    if (!b.grounded && b.v.y < 0 && !(pr.over && pr.d > -0.9)) {
+    if (!b.grounded && b.v.y < 0 && !(pr.over && pr.d > -0.9 && pr.d < R + 0.05)) {
       const hit = roadBelow(this.track, b.p, R + 0.05);
       if (hit) pr = hit;
     }
@@ -414,7 +416,8 @@ export class Race {
       if (!was && vn < -5) this.events.push({ type: 'land', ball: b.id, speed: -vn });
 
       const smp = this.track.samples[pr.idx];
-      if (Math.abs(pr.lat) < pr.hw - 0.4) b.safeIdx = pr.idx;
+      // Falling off a shortcut puts you back where you left the main road.
+      if (smp.strip === 0 && Math.abs(pr.lat) < pr.hw - 0.4) b.safeIdx = pr.idx;
 
       for (const pad of this.track.pads) {
         if (pr.idx < pad.i0 || pr.idx >= pad.i1 || Math.abs(pr.lat - pad.lat) > pad.halfWidth + 0.4) continue;
@@ -423,6 +426,13 @@ export class Race {
           const slide = dot(b.v, pr.r) * 0.3;
           b.v = v3(Math.sin(h) * pad.forward, pad.up, Math.cos(h) * pad.forward);
           addScaled(b.v, pr.r, slide);
+          b.grounded = false;
+          this.events.push({ type: 'pad', ball: b.id, kind: 'bounce' });
+        } else if (pad.kind === 'launch') {
+          // Keeps the ball's own speed, so a slow ball falls short.
+          const speed = Math.hypot(b.v.x, b.v.z);
+          const h = b.yaw + wrapAngle(pad.yaw! - b.yaw) * 0.8;
+          b.v = v3(Math.sin(h) * speed, pad.up, Math.cos(h) * speed);
           b.grounded = false;
           this.events.push({ type: 'pad', ball: b.id, kind: 'bounce' });
         } else if (b.boostT < 0.7) {
@@ -469,13 +479,24 @@ export class Race {
     }
   }
 
+  /** The sample `by` metres along from `idx`, continuing on the main road where a shortcut's road ends. */
+  ahead(idx: number, by: number): number {
+    const { strips, samples, mainLen } = this.track;
+    const st = strips[samples[idx].strip];
+    let i = idx + by;
+    if (st.i0 > 0 && i >= st.i1 - 1) i = Math.round(st.s1) + i - st.i1 + 1;
+    else if (st.i0 > 0 && i <= st.i0) i = Math.round(st.s0) + i - st.i0;
+    else return clamp(i, st.i0, st.i1 - 1);
+    return clamp(i, 0, mainLen - 1);
+  }
+
   /** Where a ball dropped at `idx` should go: on road, with room to run up to any gap. */
   private respawnIdx(idx: number): number {
     let i = idx;
-    for (let guard = 0; guard < 4; guard++) {
-      const g = this.track.gaps.find((q) => i > q.i0 - 18 && i < q.i1 + 1);
+    for (let guard = 0; guard < 12; guard++) {
+      const g = this.track.gaps.find((q) => i > q.i0 - RUN_UP && i < q.i1 + 1);
       if (!g) break;
-      i = i >= g.i1 - 1 ? g.i1 + 2 : g.i0 - 18;
+      i = i >= g.i1 - 1 ? g.i1 + 2 : g.i0 - RUN_UP;
     }
     return Math.max(this.track.startIdx, i);
   }
@@ -717,11 +738,14 @@ export class Race {
     const S = this.track.samples;
     const pr = project(this.track, m.idx, m.p);
     m.idx = pr.idx;
+    // At either end of a shortcut's road, carry on along the main one.
+    const strip = this.track.strips[S[m.idx].strip];
+    if (strip.i0 > 0 && m.idx === (m.dir > 0 ? strip.i1 - 1 : strip.i0)) m.idx = Math.round(m.dir > 0 ? strip.s1 : strip.s0);
     const target = m.target >= 0 ? this.balls[m.target] : null;
     let aim: Vec3;
     if (target && target.state === 'racing' && Math.abs(target.s - pr.s) < 14) aim = target.p;
     else {
-      const q = S[clamp(m.idx + 7 * m.dir, 0, S.length - 1)];
+      const q = S[this.ahead(m.idx, 7 * m.dir)];
       aim = v3(q.p.x, q.p.y + 1.6, q.p.z);
     }
     const d = v3(aim.x - m.p.x, aim.y - m.p.y, aim.z - m.p.z);
@@ -743,7 +767,7 @@ export class Race {
       }
       return;
     }
-    if (m.idx <= 1 || m.idx >= S.length - 2) m.ttl = 0;
+    if (m.idx <= 1 || m.idx === this.track.mainLen - 1 || m.idx === this.track.mainLen - 2) m.ttl = 0;
     if (m.ttl <= 0) this.events.push({ type: 'boom', p: { ...m.p }, target: -1, owner: m.owner });
   }
 }

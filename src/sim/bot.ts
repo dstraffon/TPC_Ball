@@ -1,14 +1,14 @@
 import { Ball, Input, Race, noInput } from './race';
 import { Rng } from './rng';
-import { nextGap } from './track';
+import { Shortcut, nextGap } from './track';
 import { clamp, wrapAngle } from './vec';
 import { Loadout, UPGRADES, UpgradeId, draftEffect } from './upgrades';
 
 export type Difficulty = 'chill' | 'normal' | 'wild';
-const SKILL: Record<Difficulty, { pace: number; slip: number; think: number }> = {
-  chill: { pace: 0.85, slip: 0.14, think: 1.6 },
-  normal: { pace: 0.93, slip: 0.09, think: 0.9 },
-  wild: { pace: 0.99, slip: 0.04, think: 0.45 },
+const SKILL: Record<Difficulty, { pace: number; slip: number; think: number; daring: number }> = {
+  chill: { pace: 0.85, slip: 0.14, think: 1.6, daring: 0.25 },
+  normal: { pace: 0.93, slip: 0.09, think: 0.9, daring: 0.45 },
+  wild: { pace: 0.99, slip: 0.04, think: 0.45, daring: 0.7 },
 };
 
 /** Drives one ball using only what a player could see: road, gaps and rivals. */
@@ -26,6 +26,11 @@ export class Bot {
   /** How this bot feels today: some races it is simply quicker. */
   private form: number;
   private careless = false;
+  /** The shortcut being taken, and the last one considered. */
+  private cut: Shortcut | null = null;
+  private judgedCut: Shortcut | null = null;
+  private aimOff = 0;
+  private lastP = { x: 0, z: 0 };
 
   /** `pacers` are the racers (the humans) the bots try not to run away from. */
   constructor(private id: number, seed: number, difficulty: Difficulty, private pacers: readonly number[] = []) {
@@ -40,9 +45,18 @@ export class Bot {
   think(race: Race, dt: number): Input {
     const out = noInput();
     const me = race.balls[this.id];
-    if (me.state !== 'racing' || race.time < 0) return out;
+    if (me.state !== 'racing' || race.time < 0) {
+      this.cut = null;
+      return out;
+    }
     const S = race.track.samples;
     const speed = Math.hypot(me.v.x, me.v.z);
+
+    const at = (i: number) => S[race.ahead(me.idx, i)];
+    // Swapped to another part of the course: the old plan is no use here.
+    if (Math.hypot(me.p.x - this.lastP.x, me.p.z - this.lastP.z) > 5) this.cut = null;
+    this.lastP = { x: me.p.x, z: me.p.z };
+    this.pickShortcut(race, me);
 
     this.laneT -= dt;
     if (this.laneT <= 0) {
@@ -56,18 +70,33 @@ export class Bot {
       }
     }
     const look = Math.round(clamp(speed * 0.42, 5, 13));
-    const q = S[Math.min(me.idx + look, S.length - 1)];
+    const q = at(look);
     const room = Math.max(0, q.hw - me.stats.radius - 0.9);
     // Hug the inside a little in bends, otherwise wander.
-    const lat = this.careless ? this.lane * (q.hw + 0.3) : clamp(this.lane * room + clamp(q.k * 30, -1, 1) * room * 0.5, -room, room);
-    const want = Math.atan2(q.p.x + q.r.x * lat - me.p.x, q.p.z + q.r.z * lat - me.p.z);
+    let lat = this.careless ? this.lane * (q.hw + 0.3) : clamp(this.lane * room + clamp(q.k * 30, -1, 1) * room * 0.5, -room, room);
+    // Without a plan for it, a launch pad is something to steer around.
+    const pad = race.track.pads.find((p) => p.kind === 'launch' && me.idx > p.i0 - 26 && me.idx < p.i1);
+    if (pad && me.grounded) lat = -Math.sign(pad.lat) * room * 0.6;
+    let aim = { x: q.p.x + q.r.x * lat, z: q.p.z + q.r.z * lat };
+    const cut = this.cut;
+    let along = 0;
+    if (cut) {
+      const dx = cut.b.x - cut.a.x;
+      const dz = cut.b.z - cut.a.z;
+      const D = Math.hypot(dx, dz);
+      along = ((me.p.x - cut.a.x) * dx + (me.p.z - cut.a.z) * dz) / D;
+      const u = (along + 12) / D;
+      aim = { x: cut.a.x + dx * u - (dz / D) * this.aimOff, z: cut.a.z + dz * u + (dx / D) * this.aimOff };
+    }
+    const want = Math.atan2(aim.x - me.p.x, aim.z - me.p.z);
     const err = wrapAngle(me.yaw - want);
     out.steer = clamp(err * 3.2, -1, 1);
 
     // Slow for bends the ball cannot turn through, and to its own pace.
     let limit = me.stats.topSpeed * this.skill.pace * this.form * this.slack(race, me) * (me.boostT > 0 ? 1.5 : 1);
-    for (let i = 4; i < 26; i += 3) {
-      const k = Math.abs(S[Math.min(me.idx + i, S.length - 1)].k);
+    // A shortcut is straight, so it can be taken flat out.
+    for (let i = 4; i < 32 && !cut; i += 3) {
+      const k = Math.abs(at(i).k);
       if (k > 0.005) limit = Math.min(limit, (me.stats.turn * 0.72) / k + i * 0.4);
     }
     out.throttle = speed < limit ? 1 : speed > limit + 4 ? -0.6 : 0;
@@ -75,7 +104,10 @@ export class Bot {
 
     const gap = nextGap(race.track, me.idx);
     const toGap = gap ? gap.i0 - me.s : Infinity;
-    if (gap && toGap > 0 && toGap < 20 && (gap.kind === 'hop' || gap.kind === 'ramp')) {
+    if (cut) {
+      const off = cut.jumpAt - along;
+      out.jump = cut.jumpAt >= 0 && off < 0 && off > -6 && me.grounded;
+    } else if (gap && toGap > 0 && toGap < 20 && (gap.kind === 'hop' || gap.kind === 'ramp')) {
       out.throttle = 1;
       if (this.judgedGap !== gap.i0) {
         this.judgedGap = gap.i0;
@@ -86,7 +118,7 @@ export class Bot {
     } else if (!gap || toGap > 20) this.judgedGap = -1;
 
     // A spare mid-air jump is for saving a fall.
-    if (!me.grounded && me.airJumps > 0 && me.v.y < -6 && me.p.y < S[me.idx].p.y) out.jump = !me.jumpHeld;
+    if (!this.cut && !me.grounded && me.airJumps > 0 && me.v.y < -6 && me.p.y < S[me.idx].p.y) out.jump = !me.jumpHeld;
 
     this.thinkT -= dt;
     if (this.thinkT <= 0) {
@@ -102,6 +134,31 @@ export class Bot {
       }
     } else this.confused = 0;
     return out;
+  }
+
+  /** Decides whether to go for the next shortcut, and notices when one is over. */
+  private pickShortcut(race: Race, me: Ball) {
+    const { samples, shortcuts } = race.track;
+    const onMain = samples[me.idx].strip === 0;
+    const cut = this.cut;
+    if (cut) {
+      const speed = Math.hypot(me.v.x, me.v.z);
+      const left = cut.off - me.idx;
+      const tooSlow = onMain && me.grounded && left > 8 && left < 14 && speed < cut.minSpeed;
+      // Back on the main road, by plan or not.
+      const back = onMain && me.grounded && me.idx > cut.off + 12;
+      const stuck = me.grounded && speed < 5;
+      if (tooSlow || back || stuck) this.cut = null;
+      return;
+    }
+    const next = shortcuts.find((c) => me.idx >= c.from && me.idx < c.from + 10);
+    if (!next || !onMain || next === this.judgedCut) return;
+    this.judgedCut = next;
+    // The further behind, the more there is to win.
+    const last = race.order().indexOf(this.id) === race.balls.length - 1;
+    if (!this.rng.chance(this.skill.daring + (last ? 0.15 : 0))) return;
+    this.cut = next;
+    this.aimOff = this.rng.chance(this.skill.slip) ? this.rng.sign() * 2.5 : this.rng.range(-0.6, 0.6);
   }
 
   /** Mild rubber-banding, so one mistake does not decide the race. */
@@ -121,7 +178,7 @@ export class Bot {
     let chaser = Infinity;
     for (const b of race.balls) if (b.state === 'racing' && b.s < me.s) chaser = Math.min(chaser, me.s - b.s);
     let bend = 0;
-    for (let i = 0; i < 32; i += 4) bend = Math.max(bend, Math.abs(S[Math.min(me.idx + i, S.length - 1)].k));
+    for (let i = 0; i < 32; i += 4) bend = Math.max(bend, Math.abs(S[race.ahead(me.idx, i)].k));
 
     const good = me.loadout.actives
       .map((a, slot) => ({ a, slot }))
@@ -129,7 +186,7 @@ export class Bot {
         if (me.cooldowns[slot] > 0) return false;
         switch (a.id) {
           case 'boost': return me.grounded && bend < 0.022 && toGap > 10;
-          case 'superjump': return !me.grounded && me.v.y < -6 && me.p.y < S[me.idx].p.y;
+          case 'superjump': return !this.cut && !me.grounded && me.v.y < -6 && me.p.y < S[me.idx].p.y;
           case 'missile': return target >= 0 && Math.abs(gap) < 70;
           case 'pull': return gap > 3 && gap < 20;
           case 'pulse': return near < 8;
@@ -138,7 +195,7 @@ export class Bot {
           case 'shield': return near < 5 || race.missiles.some((m) => m.target === this.id);
           case 'goo': return me.grounded && chaser > 4 && chaser < 30;
           // Not at a gap: arriving mid-jump rarely ends well for a bot.
-          case 'swap': return toGap > 10 && race.aim(this.id, slot).some((t) => race.balls[t].s - me.s > 12);
+          case 'swap': return !this.cut && toGap > 10 && race.aim(this.id, slot).some((t) => race.balls[t].s - me.s > 12);
         }
       });
     return good.length ? this.rng.pick(good).slot : -1;

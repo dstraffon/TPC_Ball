@@ -3,7 +3,10 @@ import {
   ACTIVE_IDS, DraftEffect, Loadout, PASSIVE_IDS, UpgradeId, applyUpgrade, emptyLoadout,
 } from './upgrades';
 
-export const WINS_NEEDED = 5;
+/** What each finishing place earns, first place first. */
+export const POINTS = [10, 7, 4, 2];
+/** The match ends after the race in which someone gets this far. */
+export const POINTS_TO_WIN = 50;
 export const DRAFT_SIZE = 5;
 
 /** Five different upgrades with at least two of each type. */
@@ -27,38 +30,35 @@ export interface Draft {
 export interface MatchData {
   seed: number;
   round: number;
-  wins: number[];
+  /** The finishing order of every race so far. Scores follow from it. */
+  history: number[][];
   loadouts: Loadout[];
-  lastOrder: number[];
   draft: Draft | null;
 }
 
 /** Everything that carries over between races. */
 export class Match {
-  wins: number[];
+  history: number[][] = [];
   loadouts: Loadout[];
   round = 1;
-  lastOrder: number[] = [];
   draft: Draft | null = null;
   private rng: Rng;
 
   constructor(public players: number, public seed: number) {
     this.rng = new Rng(seed);
-    this.wins = Array(players).fill(0);
     this.loadouts = Array.from({ length: players }, emptyLoadout);
   }
 
   save(): MatchData {
-    const { seed, round, wins, loadouts, lastOrder, draft } = this;
-    return { seed, round, wins, loadouts, lastOrder, draft };
+    const { seed, round, history, loadouts, draft } = this;
+    return { seed, round, history, loadouts, draft };
   }
 
   static load(d: MatchData): Match {
-    const m = new Match(d.wins.length, d.seed);
+    const m = new Match(d.loadouts.length, d.seed);
     m.round = d.round;
-    m.wins = d.wins;
+    m.history = d.history;
     m.loadouts = d.loadouts;
-    m.lastOrder = d.lastOrder;
     m.draft = d.draft;
     return m;
   }
@@ -69,13 +69,33 @@ export class Match {
 
   /** Records a finishing order. Returns the champion's id, or -1. */
   finishRace(order: number[]): number {
-    this.lastOrder = order;
-    this.wins[order[0]]++;
+    this.history.push(order);
     return this.champion();
   }
 
+  get lastOrder(): number[] {
+    return this.history.at(-1) ?? [];
+  }
+
+  /** Total points, by racer id. */
+  scores(): number[] {
+    return this.loadouts.map((_, id) => this.history.reduce((sum, order) => sum + POINTS[order.indexOf(id)], 0));
+  }
+
+  /** Racer ids from first to last overall. Level on points, more wins counts, then more 2nd places and so on, then the latest race. */
+  standings(): number[] {
+    const scores = this.scores();
+    const places = scores.map((_, id) => POINTS.map((_, place) => this.history.filter((order) => order[place] === id).length));
+    return scores.map((_, id) => id).sort((a, b) => {
+      if (scores[a] !== scores[b]) return scores[b] - scores[a];
+      const place = POINTS.findIndex((_, p) => places[a][p] !== places[b][p]);
+      return place >= 0 ? places[b][place] - places[a][place] : this.lastOrder.indexOf(a) - this.lastOrder.indexOf(b);
+    });
+  }
+
   champion(): number {
-    return this.wins.findIndex((w) => w >= WINS_NEEDED);
+    const [first] = this.standings();
+    return this.scores()[first] >= POINTS_TO_WIN ? first : -1;
   }
 
   startDraft(): Draft {

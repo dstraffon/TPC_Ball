@@ -108,10 +108,10 @@ export function statsFor(l: Loadout): Stats {
   const p = l.passives;
   const radius = Math.min(1 * 1.2 ** p.size, 2.2);
   return {
-    topSpeed: 25 * (1 + 0.08 * p.speed),
-    accel: 15 * (1 + 0.25 * p.accel),
-    turn: 2.0 * (1 + 0.15 * p.turn),
-    grip: 4.2 * (1 + 0.15 * p.turn),
+    topSpeed: 31 * (1 + 0.08 * p.speed),
+    accel: 20 * (1 + 0.25 * p.accel),
+    turn: 2.2 * (1 + 0.15 * p.turn),
+    grip: 5 * (1 + 0.15 * p.turn),
     // Height goes with the square of launch speed.
     jump: 11.5 * Math.sqrt(1 + 0.25 * p.jump),
     radius,

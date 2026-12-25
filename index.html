@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>TPC Ball</title>
-<meta name="claude:search" content="A 3D party racing game played with a keyboard. Roll a ball along thin roads high above candyland, a jungle, a desert, a neon city, Atlantis, snowy peaks and a volcano against computer rivals or friends with a lobby code, then draft an upgrade between races. First to five wins. Bold, whimsical look; similar to kart racers and marble rolling games.">
+<meta name="claude:search" content="A 3D party racing game played with a keyboard. Roll a ball along thin roads high above candyland, a jungle, a desert, a neon city, Atlantis, snowy peaks and a volcano against computer rivals or friends with a lobby code, then draft an upgrade between races. First to 50 points. Bold, whimsical look; similar to kart racers and marble rolling games.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 </head>
 <body data-screen="title">
@@ -12,7 +12,7 @@
 <section id="title" class="screen">
   <div>
     <h1><span>TPC</span><span>Ball</span></h1>
-    <p class="lead">Race, draft an upgrade, knock your rivals off the road. First to five wins.</p>
+    <p class="lead">Race, draft an upgrade, knock your rivals off the road. Every place scores, and first to 50 points wins.</p>
     <p class="lead touch">You need a keyboard to play this version.</p>
   </div>
   <form id="play-form">
@@ -90,7 +90,7 @@
 </section>
 
 <section id="results" class="screen">
-  <div class="panel"><h2 id="results-title"></h2><ol id="results-list"></ol><button class="go" id="results-next">Go to the draft</button></div>
+  <div class="panel"><h2 id="results-title"></h2><p id="results-sub"></p><ol id="results-list"></ol><button class="go" id="results-next">Go to the draft</button></div>
 </section>
 
 <section id="draft" class="screen">
@@ -100,7 +100,8 @@
 </section>
 
 <section id="champion" class="screen">
-  <div class="panel"><h2 id="champ-title"></h2><p id="champ-sub"></p><ol id="champ-list"></ol><button class="go" id="champ-next">Play again</button></div>
+  <h2 id="champ-title"></h2>
+  <div class="panel" id="champ-panel"><p id="champ-sub"></p><div class="scroll"><table id="champ-table"></table></div><button class="go" id="champ-next">Play again</button></div>
 </section>
 
 <div id="pause" hidden>
