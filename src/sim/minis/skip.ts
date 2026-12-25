@@ -35,7 +35,7 @@ export class Skip extends Mini {
   readonly kind = 'last';
 
   constructor(seed: number) {
-    super(seed, { half: SKIP_RADIUS, round: true, posts: [{ x: 0, z: 0, r: POST_R }] }, 2, 7.5);
+    super(seed, { half: SKIP_RADIUS, round: true, posts: [{ x: 0, z: 0, r: POST_R }] }, 3, 7.5);
   }
 
   get bar() {

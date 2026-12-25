@@ -56,6 +56,21 @@ npm run build    # one self-contained file: dist/index.html
 - Yellow boxes drop from the sky. Drive into one for a weapon and fire it with E: three rockets, two punches from a boxing glove, two cherry bombs, or six seconds of being enormous.
 - The outer ring blinks and falls away after 32, 50 and 68 seconds. After 110 seconds, whoever has the most lives wins.
 
+## Mini games for draft order
+
+With **Draft order** set to **Mini games**, in the settings and in the lobby, everyone plays a short game after each round, and the better you do, the sooner you draft. It is off to begin with, so that last place picks first. No upgrades count in here, everyone sees the whole floor, and the keys move you up, down, left and right on screen.
+
+| Game | Idea |
+| --- | --- |
+| Color Panic | A color is called and every other tile drops |
+| Hot Potato | Touch someone to hand over the bomb before it blows |
+| Bar Hop | Jump the sweeping bar, which speeds up and turns back |
+| Paint Party | Paint the most tiles. Buckets make a big splash |
+| Candy Rain | Catch candy and stars, dodge bombs |
+| Egg Heist | Carry eggs to your nest and rob the others |
+
+Each takes between half a minute and a minute, and a match plays all six before one comes back. Level scores go to whoever got there first.
+
 ## Balls or cars
 
 **Race as** under **Settings** swaps the balls for four little cars: a hot rod, a bakery van, a wind-up bubble car and a monster truck. Only the look changes. Cars race by the same rules, and in an online match everyone sees whichever they chose. `VITE_LOOK=car npm run build` makes a copy that starts with cars.
@@ -81,6 +96,9 @@ VITE_PEER_HOST=localhost:9000 npm run dev
 
 | File | What to change there |
 | --- | --- |
+| `src/sim/mini.ts` | The list of mini games, their names and rules text, and which comes up when |
+| `src/sim/minis` | Rules and bots of each mini game. `base.ts` has what they share |
+| `src/render/minis.ts` | What each mini game looks like |
 | `src/sim/upgrades.ts` | Upgrades, base speed, jump, health and cooldowns |
 | `src/sim/track.ts` | Course pieces and how they are mixed |
 | `src/sim/toys.ts` | Loops, walls, dives, cannons and pipes, and the things that swing, spin, stomp and roll |

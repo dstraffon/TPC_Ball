@@ -5,7 +5,7 @@ import { Brain, Mini, Wish, flat } from './base';
 /** Egg Heist: bring eggs home one at a time, from the middle or from someone else's nest. */
 export const NESTS = [[-8.6, -8.6], [8.6, -8.6], [8.6, 8.6], [-8.6, 8.6]].map(([x, z]) => v3(x, 0, z));
 export const NEST_R = 2.7;
-const COUNT = 10;
+const COUNT = 14;
 const GOLD_AT = 22;
 export const GOLD_WORTH = 3;
 /** How hard a bump knocks an egg loose. */
@@ -29,7 +29,7 @@ export class Eggs extends Mini {
   constructor(seed: number) {
     super(seed, { half: 12, walls: true }, 1, 11);
     const ring = Array.from({ length: COUNT }, (_, k) => {
-      const [a, r] = k < 3 ? [(k * Math.PI * 2) / 3, 1.1] : [((k - 3) * Math.PI * 2) / (COUNT - 3), 3];
+      const [a, r] = k < 4 ? [(k * Math.PI) / 2, 1.3] : [((k - 4) * Math.PI * 2) / (COUNT - 4), 3.3];
       return { p: v3(Math.sin(a) * r, 0, Math.cos(a) * r), at: -1, gold: false };
     });
     this.eggs = [...ring, { p: v3(), at: -2, gold: true }];

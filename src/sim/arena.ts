@@ -99,9 +99,9 @@ class Builder {
   hazards: Hazard[] = [];
   samples: Sample[] = [];
 
-  constructor(readonly rng: Rng) {
+  constructor(readonly rng: Rng, reach = RINGS[0]) {
     // Something for the scenery to stand clear of.
-    for (let r = 2; r <= RINGS[0]; r += 3) {
+    for (let r = 2; r <= reach; r += 3) {
       const n = Math.max(3, Math.round((TAU * r) / 3));
       for (let k = 0; k < n; k++) this.anchor(polar(r, (k * TAU) / n), (k * TAU) / n, 4);
     }
@@ -204,7 +204,7 @@ const trackOf = (seed: number, b: Builder): Track => {
   };
 };
 /** An empty platform, for the scenery of a mini game to stand clear of. */
-export const bareTrack = (seed: number) => trackOf(seed, new Builder(new Rng(seed)));
+export const bareTrack = (seed: number, reach: number) => trackOf(seed, new Builder(new Rng(seed), reach));
 
 export function makeArena(seed: number, which = new Rng(seed ^ 0xa7e4a).int(0, PLANS.length - 1)): Arena {
   const rng = new Rng(seed ^ 0x3c6ef);

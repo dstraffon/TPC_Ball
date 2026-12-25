@@ -36,6 +36,11 @@
         <label><input type="radio" name="rounds" value="races"><span>Races</span></label>
         <label><input type="radio" name="rounds" value="battles"><span>Battles</span></label>
       </fieldset>
+      <fieldset id="draft-by">
+        <legend>Draft order</legend>
+        <label><input type="radio" name="draft-by" value="place" checked><span>Last first</span></label>
+        <label><input type="radio" name="draft-by" value="mini"><span>Mini games</span></label>
+      </fieldset>
       <fieldset id="looks">
         <legend>Race as</legend>
         <label><input type="radio" name="look" value="ball"><span>Balls</span></label>
@@ -49,7 +54,7 @@
 <section id="help" class="screen">
   <div class="panel">
     <h2>How to play</h2>
-    <p>Race or battle in each round. Every place scores, and first to 50 points wins. Between rounds everyone drafts an upgrade, and last place picks first.</p>
+    <p>Race or battle in each round. Every place scores, and first to 50 points wins. Between rounds everyone drafts an upgrade, and last place picks first. In Settings you can have a mini game decide who picks first instead.</p>
     <ul class="keys">
       <li><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span> Move</li>
       <li><span><kbd>Space</kbd></span> Jump</li>
@@ -101,6 +106,11 @@
           <label><input type="radio" name="lobby-rounds" value="races"><span>Races</span></label>
           <label><input type="radio" name="lobby-rounds" value="battles"><span>Battles</span></label>
         </fieldset>
+        <fieldset id="lobby-draft-by">
+          <legend>Draft order</legend>
+          <label><input type="radio" name="lobby-draft-by" value="place" checked><span>Last first</span></label>
+          <label><input type="radio" name="lobby-draft-by" value="mini"><span>Mini games</span></label>
+        </fieldset>
       </div>
       <button class="go" id="start">Start the match</button>
     </form>
@@ -115,6 +125,8 @@
   <ul id="feed"></ul>
   <div id="marks" aria-hidden="true"></div>
   <div id="where"></div>
+  <div id="call"></div>
+  <div id="intro"></div>
   <div id="big" role="status"></div>
   <div id="place"></div>
   <div id="speedo" role="img" aria-label="Speedometer">

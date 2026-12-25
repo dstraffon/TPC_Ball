@@ -62,8 +62,8 @@ export abstract class Mini extends Race {
   /** Settles what is still level after that. */
   private luck: number[];
 
-  constructor(protected seed: number, readonly area: Floor, tries = 1, start = 7) {
-    super(bareTrack(seed), Array.from({ length: 4 }, emptyLoadout), seed);
+  constructor(protected seed: number, readonly area: Floor, readonly tries = 1, start = 7) {
+    super(bareTrack(seed, area.half - 1), Array.from({ length: 4 }, emptyLoadout), seed);
     this.time = -INTRO;
     this.tally = this.balls.map(() => 0);
     this.since = this.balls.map(() => 0);
@@ -245,8 +245,10 @@ export abstract class Mini extends Race {
   }
 
   protected lost(b: Ball) {
-    b.lives--;
     b.respawnT = 0.9;
+    // Once it is decided, a tumble no longer counts.
+    if (this.closing < Infinity) return;
+    b.lives--;
     if (b.lives > 0) return;
     b.finishTime = this.time;
     const left = this.alive;

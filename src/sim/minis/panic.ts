@@ -28,7 +28,7 @@ export class Panic extends Mini {
   private calls: Call[] = [];
 
   constructor(seed: number) {
-    super(seed, { half: (PANIC_GRID * PANIC_TILE) / 2 }, 2);
+    super(seed, { half: (PANIC_GRID * PANIC_TILE) / 2 }, 3);
   }
 
   /** The n-th call. Everyone works out the same ones from the seed. */
@@ -37,10 +37,10 @@ export class Panic extends Mini {
       const rng = new Rng((this.seed ^ Math.imul(k + 1, 0x9e3779b1)) >>> 0);
       const show = k ? this.calls[k - 1].back : 0;
       const call = show + (k ? PEEK : 1);
-      const drop = call + Math.max(0.7, 3.2 * 0.87 ** k);
+      const drop = call + Math.max(0.8, 3.4 * 0.89 ** k);
       let color = rng.int(0, PANIC_COLORS - 1);
       if (k && color === this.calls[k - 1].color) color = (color + 1) % PANIC_COLORS;
-      const safe = Math.max(1, Math.round(13 * 0.75 ** k));
+      const safe = Math.max(1, Math.round(15 * 0.8 ** k));
       const spots = rng.shuffle(Array.from({ length: PANIC_GRID ** 2 }, (_, i) => i));
       const tiles: number[] = [];
       spots.forEach((s, i) => (tiles[s] = i < safe ? color : (color + 1 + (i % (PANIC_COLORS - 1))) % PANIC_COLORS));

@@ -17,18 +17,17 @@ export interface MiniDef {
   name: string;
   /** The whole idea in a sentence or two, read during the countdown. */
   how: string;
-  jump: boolean;
   /** What is counted, for one and for more. Leave out when the last one left wins. */
   unit?: [string, string];
   make: (seed: number) => Mini;
 }
 export const MINIS = {
-  panic: { name: 'Color Panic', how: 'Get to the color that is called before every other tile drops. Two lives.', jump: true, make: (s) => new Panic(s) },
-  potato: { name: 'Hot Potato', how: 'Whoever holds the bomb when it blows is out. Touch someone to hand it over.', jump: true, make: (s) => new Potato(s) },
-  skip: { name: 'Bar Hop', how: 'Jump the sweeping bar. It speeds up and turns back without asking. Two lives.', jump: true, make: (s) => new Skip(s) },
-  paint: { name: 'Paint Party', how: 'Roll over tiles to paint them. Buckets make a big splash. Most tiles wins.', jump: true, unit: ['tile', 'tiles'], make: (s) => new Paint(s) },
-  candy: { name: 'Candy Rain', how: 'Grab the candy. Stars are worth three. A bomb costs you three.', jump: true, unit: ['candy', 'candies'], make: (s) => new Candy(s) },
-  eggs: { name: 'Egg Heist', how: 'Bring eggs home, one at a time. Rob other nests, and ram whoever robs yours.', jump: true, unit: ['point', 'points'], make: (s) => new Eggs(s) },
+  panic: { name: 'Color Panic', how: 'Get to the color that is called before every other tile drops. Three lives.', make: (s) => new Panic(s) },
+  potato: { name: 'Hot Potato', how: 'Whoever holds the bomb when it blows is out. Touch someone to hand it over.', make: (s) => new Potato(s) },
+  skip: { name: 'Bar Hop', how: 'Jump the sweeping bar. It speeds up and turns back without asking. Three lives.', make: (s) => new Skip(s) },
+  paint: { name: 'Paint Party', how: 'Roll over tiles to paint them. Buckets make a big splash. Most tiles wins.', unit: ['tile', 'tiles'], make: (s) => new Paint(s) },
+  candy: { name: 'Candy Rain', how: 'Grab the candy. Stars are worth three. A bomb costs you three.', unit: ['candy', 'candies'], make: (s) => new Candy(s) },
+  eggs: { name: 'Egg Heist', how: 'Bring eggs home, one at a time. Rob other nests, and ram whoever robs yours.', unit: ['point', 'points'], make: (s) => new Eggs(s) },
 } as const satisfies Record<string, MiniDef>;
 export type MiniId = keyof typeof MINIS;
 export const MINI_IDS = Object.keys(MINIS) as MiniId[];

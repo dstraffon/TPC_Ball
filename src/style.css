@@ -200,6 +200,26 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 #slots strong { position: absolute; right: -6px; bottom: -5px; padding: 3px 6px 1px; border-radius: 99px; background: var(--ink); font-size: 13px; line-height: 1; text-shadow: none; }
 #slots strong:empty { display: none; }
 
+/* Mini games: no road, no abilities, and one thing to watch at the top. */
+.mini :is(#course, #speedo, #health, #slots) { display: none; }
+.mini #board b { min-width: 1em; }
+.mini #board li { grid-template-columns: 12px 96px auto; }
+.mini #place small { font-size: .5em; margin-left: .4em; }
+body:not(.mini) :is(#call, #intro) { display: none; }
+#call { top: 14px; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: auto auto; align-items: center; justify-content: center; gap: 6px 16px; padding: 10px 24px 10px; background: #1a1030e6; border-radius: 24px; text-shadow: none; }
+#call:empty { display: none; }
+#call svg { width: 60px; height: 60px; }
+#call b { font: 400 40px/1 Chango, sans-serif; font-variant-numeric: tabular-nums; }
+#call .late { color: var(--yellow); }
+#call u { grid-column: 1 / -1; height: 9px; border-radius: 99px; background: #ffffff40; overflow: hidden; }
+#call i { display: block; height: 100%; background: #fff; }
+#intro { left: 50%; bottom: 24px; transform: translateX(-50%); width: min(560px, 92vw); padding: 20px 28px 18px; border-radius: 28px; background: var(--paper); color: var(--ink); text-shadow: none; text-align: center; }
+#intro h2 { font-size: clamp(30px, 4vw, 44px); }
+#intro p { margin: 8px 0 12px; font-size: 20px; line-height: 1.25; font-weight: 700; text-wrap: balance; }
+#intro .keys { justify-content: center; }
+#intro kbd { box-shadow: 0 0 0 2px var(--ink); }
+#intro small { display: block; margin-top: 10px; font-size: 15px; }
+
 /* Results, champion, pause */
 #results, #champion { justify-items: start; align-content: center; padding: 24px clamp(16px, 5vw, 72px); overflow: auto; }
 .panel { background: var(--paper); border-radius: 32px; padding: clamp(22px, 4vw, 40px); width: min(620px, 100%); }

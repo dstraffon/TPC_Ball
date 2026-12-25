@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import { RACERS } from '../racers';
 import { GOO_RADIUS, PULL_RADIUS, Race, RaceEvent, TICK } from '../sim/race';
 import { GLOVE_REACH, isBattle } from '../sim/battle';
+import { Mini, isMini } from '../sim/mini';
 import { Vec3, clamp, lerp, wrapAngle } from '../sim/vec';
 import { ArenaStage, Punch } from './arena';
 import { BallMesh } from './ballMesh';
 import { Course } from './course';
 import { discard } from './discard';
+import { MINI_FOV, MiniStage, miniEye } from './minis';
 import { Podium } from './podium';
 import { sky } from './sky';
 import { ENVIRONMENTS, Theme } from './theme';
@@ -35,7 +37,7 @@ export class View {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(62, 1, 0.1, 900);
-  private course: Course | ArenaStage | null = null;
+  private course: Course | ArenaStage | MiniStage | null = null;
   private punches: { by: BallMesh; o: Punch }[] = [];
   private dome: ReturnType<typeof sky> | null = null;
   private balls: BallMesh[] = [];
@@ -88,9 +90,10 @@ export class View {
   load(race: Race, theme: Theme, focus: number, names: readonly string[]) {
     this.clear();
     this.theme = theme;
-    this.course = isBattle(race) ? new ArenaStage(race, this.theme, this.calm) : new Course(race.track, this.theme);
+    const mini = isMini(race);
+    this.course = isMini(race) ? new MiniStage(race, this.theme, focus, this.calm, (i) => this.balls[i].group.position) : isBattle(race) ? new ArenaStage(race, this.theme, this.calm) : new Course(race.track, this.theme);
     this.dome = sky(this.theme);
-    this.scene.fog = new THREE.Fog(theme.skyLow, ...theme.haze);
+    this.scene.fog = new THREE.Fog(theme.skyLow, ...(mini ? ([110, 520] as const) : theme.haze));
     this.sun.color.set(theme.sun[0]);
     this.sun.intensity = theme.sun[1];
     this.fill.color.set(theme.fill[0]);
@@ -98,6 +101,9 @@ export class View {
     this.fill.intensity = theme.fill[2];
     this.scene.add(this.course.group, this.dome);
     this.addRacers(race, focus, names);
+    this.camera.fov = mini ? MINI_FOV : 62;
+    this.camera.updateProjectionMatrix();
+    this.camera.up.copy(Y);
     this.snap = true;
   }
 
@@ -110,7 +116,7 @@ export class View {
 
   private addRacers(race: Race, focus: number, names: readonly string[]) {
     this.balls = race.balls.map((b) => {
-      const m = new BallMesh({ ...RACERS[b.id], name: names[b.id] }, b.id !== focus, this.calm);
+      const m = new BallMesh({ ...RACERS[b.id], name: names[b.id] }, b.id !== focus || isMini(race), this.calm);
       m.scale = b.stats.radius;
       this.scene.add(m.group, m.shadow);
       if (m.tag) this.scene.add(m.tag.sprite);
@@ -203,6 +209,7 @@ export class View {
 
   onEvent(e: RaceEvent, race: Race, focus: number) {
     if (this.stage) return;
+    if (this.course instanceof MiniStage) this.course.onEvent(e);
     switch (e.type) {
       case 'bump':
         this.burst(e.p, Math.min(18, 4 + e.power * 1.5), 7, ['#ffffff', '#ffe14d'], 0.22);
@@ -269,6 +276,14 @@ export class View {
         break;
       case 'crumble':
         this.shake = 0.7;
+        break;
+      case 'gain':
+        this.burst(e.p, 10, 7, e.n > 0 ? [RACERS[e.ball].color, '#ffffff', '#ffe14d'] : ['#2a2140', '#ff3b2f'], 0.35);
+        break;
+      case 'mini':
+        if (e.what === 'splash') this.burst(e.p, 60, 15, [RACERS[e.ball].color, RACERS[e.ball].color, '#ffffff'], 0.55);
+        else if (e.what === 'pass' || e.what === 'steal') this.burst(e.p, 20, 9, ['#ff3b2f', '#ffe14d', '#ffffff'], 0.4);
+        else if (e.what === 'golden') this.burst(e.p, 60, 14, ['#ffc61a', '#fff3b0'], 0.5);
         break;
       case 'hit':
         if (e.blocked) this.ring(e.target, '#3fd4ff', 1.4, 3.5, 0.3);
@@ -352,9 +367,10 @@ export class View {
       }
       if (m.tag) {
         // Names far down the road only pile up on each other.
-        m.tag.sprite.visible = m.group.visible && m.group.position.distanceTo(this.camera.position) < 45;
+        m.tag.sprite.visible = m.group.visible && (isMini(race) || m.group.position.distanceTo(this.camera.position) < 45);
         m.tag.sprite.position.set(x, y + m.scale * (2.2 + m.rig.lift) + 1.1, z);
-        m.tag.draw(b.health / b.stats.maxHealth);
+        if (isMini(race)) m.tag.drawName();
+        else m.tag.draw(b.health / b.stats.maxHealth);
       }
     });
 
@@ -552,7 +568,25 @@ export class View {
     this.shake = 0;
   }
 
+  /** Mini games: the whole floor, from a spot that never moves. */
+  private overlook(game: Mini, dt: number) {
+    const { eye, look } = miniEye(this.camera.aspect);
+    // Swoops in while the rules are up.
+    const k = this.calm ? 0 : clamp(-(game.time + 4) / 3, 0, 1) ** 2;
+    this.camera.position.copy(eye).multiplyScalar(1 + k * 0.7);
+    if (this.shake > 0 && !this.calm) {
+      this.camera.position.x += (Math.random() - 0.5) * this.shake;
+      this.camera.position.y += (Math.random() - 0.5) * this.shake;
+    }
+    this.shake = Math.max(0, this.shake - dt * 2);
+    // Leaves room for the rules, then settles in the middle.
+    look.z += 7 * clamp(-(game.time + 1) / 1.5, 0, 1);
+    this.camera.lookAt(look);
+    this.snap = false;
+  }
+
   private moveCamera(race: Race, alpha: number, dt: number, focus: number, orbit: boolean, up: THREE.Vector3) {
+    if (isMini(race)) return this.overlook(race, dt);
     const b = race.balls[focus];
     if (b.state === 'out' && isBattle(race)) return this.watch(race.radius, dt);
     const p = this.balls[focus].group.position;
