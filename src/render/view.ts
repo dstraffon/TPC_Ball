@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { RACERS } from '../racers';
 import { GOO_RADIUS, PULL_RADIUS, Race, RaceEvent, TICK } from '../sim/race';
-import { roadBelow } from '../sim/track';
+import { GLOVE_REACH, isBattle } from '../sim/battle';
 import { Vec3, clamp, lerp, wrapAngle } from '../sim/vec';
+import { ArenaStage, Punch } from './arena';
 import { BallMesh } from './ballMesh';
 import { Course } from './course';
 import { discard } from './discard';
@@ -34,7 +35,8 @@ export class View {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(62, 1, 0.1, 900);
-  private course: Course | null = null;
+  private course: Course | ArenaStage | null = null;
+  private punches: { by: BallMesh; o: Punch }[] = [];
   private dome: ReturnType<typeof sky> | null = null;
   private balls: BallMesh[] = [];
   /** Set while the champions screen is up, in place of a race. */
@@ -86,7 +88,7 @@ export class View {
   load(race: Race, theme: Theme, focus: number, names: readonly string[]) {
     this.clear();
     this.theme = theme;
-    this.course = new Course(race.track, this.theme);
+    this.course = isBattle(race) ? new ArenaStage(race, this.theme, this.calm) : new Course(race.track, this.theme);
     this.dome = sky(this.theme);
     this.scene.fog = new THREE.Fog(theme.skyLow, ...theme.haze);
     this.sun.color.set(theme.sun[0]);
@@ -116,6 +118,7 @@ export class View {
     });
   }
   private dropRacers() {
+    this.punches = [];
     for (const b of this.balls) {
       this.scene.remove(b.group, b.shadow);
       discard(b.group);
@@ -241,6 +244,32 @@ export class View {
         if (e.ability === 'superjump') this.burst(race.balls[e.ball].p, 24, 9, ['#5ee0b0', '#ffffff']);
         if (e.ability === 'shield') this.ring(e.ball, '#3fd4ff', 3, 1.4, 0.3);
         break;
+      case 'box':
+        this.burst(e.p, 26, 9, ['#ffc400', '#ffffff', RACERS[e.ball].color], 0.4);
+        break;
+      case 'weapon':
+        if (e.weapon === 'glove') {
+          const o = new Punch(GLOVE_REACH);
+          this.balls[e.ball].rig.group.add(o.group);
+          this.punches.push({ by: this.balls[e.ball], o });
+        } else if (e.weapon === 'mega') {
+          this.ring(e.ball, RACERS[e.ball].color, 1, 7, 0.5);
+          this.burst(race.balls[e.ball].p, 40, 12, [RACERS[e.ball].color, '#ffe14d', '#ffffff'], 0.4);
+        }
+        break;
+      case 'blast': {
+        if (this.course instanceof ArenaStage) this.course.blast(e.p);
+        this.burst(e.p, 60, 17, ['#d3122e', '#ff9a1f', '#ffe14d', '#ffffff'], 0.45);
+        const { p } = race.balls[focus];
+        this.shake = Math.max(this.shake, 0.8 - Math.hypot(p.x - e.p.x, p.z - e.p.z) * 0.04);
+        break;
+      }
+      case 'out':
+        this.burst({ ...race.balls[e.ball].p, y: 1 }, 90, 18, [RACERS[e.ball].color, RACERS[e.ball].accent, '#ffffff'], 0.45);
+        break;
+      case 'crumble':
+        this.shake = 0.7;
+        break;
       case 'hit':
         if (e.blocked) this.ring(e.target, '#3fd4ff', 1.4, 3.5, 0.3);
         else if (e.with === 'reverse') this.burst(race.balls[e.target].p, 24, 8, ['#ff4fd0', '#ffe94a']);
@@ -271,7 +300,7 @@ export class View {
       const dx = x - m.group.position.x;
       const dz = z - m.group.position.z;
       m.group.position.set(x, y, z);
-      m.group.visible = b.state !== 'popped';
+      m.group.visible = b.state !== 'popped' && b.state !== 'out';
       m.scale += (b.stats.radius - m.scale) * Math.min(1, dt * 6);
       m.group.scale.setScalar(m.scale);
       const dist = Math.hypot(dx, dz);
@@ -279,7 +308,7 @@ export class View {
         const axis = new THREE.Vector3(dz, 0, -dx).normalize();
         m.shell.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, dist / b.stats.radius));
       }
-      const road = m.group.visible ? roadBelow(race.track, { x, y, z }) : null;
+      const road = m.group.visible ? race.floor({ x, y, z }) : null;
       let yaw = lerp(b.prevYaw, b.yaw, alpha);
       if (m.car) {
         const q = this.stance(race, b, yaw, road);
@@ -295,7 +324,7 @@ export class View {
         m.hat.rotation.copy(m.car.sway);
       } else m.group.quaternion.slerp(this.lean(race, b), Math.min(1, dt * 14));
       m.hat.rotation.y = m.rig.group.rotation.y = yaw;
-      if (b.state === 'popped') m.rig.clear();
+      if (!m.group.visible) m.rig.clear();
       m.rig.update(dt, b, (to) => this.bearing(i, to));
       m.hat.position.y = m.rig.lift + (m.car?.dip ?? 0);
       const spin = m.hat.getObjectByName('spin');
@@ -311,6 +340,8 @@ export class View {
       m.dizzy.visible = b.reversedT > 0;
       m.dizzy.rotation.y -= dt * 6;
       if (b.boostT > 0 && b.state === 'racing') this.trail(x, y, z, b.v);
+      // Dust from a ball that has been sent flying.
+      if (b.reelT > 0.25 && b.state === 'racing') this.burst({ x, y: y - 0.4, z }, 1, 2, ['#ffffff', RACERS[i].color], 0.5);
 
       m.shadow.visible = !!road;
       if (road) {
@@ -327,6 +358,12 @@ export class View {
       }
     });
 
+    this.punches = this.punches.filter(({ by, o }) => {
+      if (o.update(dt, by.scale)) return true;
+      by.rig.group.remove(o.group);
+      discard(o.group);
+      return false;
+    });
     this.drawMissiles(race, alpha, dt);
     this.drawGoos(race);
     this.drawBits(dt);
@@ -432,7 +469,7 @@ export class View {
   }
 
   /** How a car sits: flat on the road, or nose first along its flight. */
-  private stance(race: Race, b: Race['balls'][number], yaw: number, road: ReturnType<typeof roadBelow>): THREE.Quaternion {
+  private stance(race: Race, b: Race['balls'][number], yaw: number, road: ReturnType<Race['floor']>): THREE.Quaternion {
     const q = new THREE.Quaternion();
     const kind = race.track.rides[b.ride]?.kind;
     if (kind === 'wall' || kind === 'loop') return this.lean(race, b);
@@ -502,8 +539,22 @@ export class View {
     this.bitMesh.instanceMatrix.needsUpdate = true;
   }
 
+  /** Out of a battle: circle the platform and see how it ends. */
+  private watch(radius: number, dt: number) {
+    this.camYaw += dt * (this.calm ? 0 : 0.12);
+    const far = 14 + radius * 1.05;
+    const want = new THREE.Vector3(-Math.sin(this.camYaw) * far, 10 + radius * 0.65, -Math.cos(this.camYaw) * far);
+    this.camPos.lerp(want, Math.min(1, dt * 1.8));
+    this.camLook.lerp(new THREE.Vector3(0, -2, 0), Math.min(1, dt * 2.5));
+    this.camera.position.copy(this.camPos);
+    this.camera.up.lerp(Y, Math.min(1, dt * 9)).normalize();
+    this.camera.lookAt(this.camLook);
+    this.shake = 0;
+  }
+
   private moveCamera(race: Race, alpha: number, dt: number, focus: number, orbit: boolean, up: THREE.Vector3) {
     const b = race.balls[focus];
+    if (b.state === 'out' && isBattle(race)) return this.watch(race.radius, dt);
     const p = this.balls[focus].group.position;
     const speed = Math.hypot(b.v.x, b.v.z);
     const size = Math.max(0, b.stats.radius - 1);

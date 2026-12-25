@@ -1,4 +1,4 @@
-import { Input } from './sim/race';
+import { Input, WEAPON_SLOT } from './sim/race';
 
 /** Keyboard state, turned into the same input a bot or a remote player would send. */
 export class Keys {
@@ -21,6 +21,7 @@ export class Keys {
       if (e.code === 'Space') this.jumpT = 0.14;
       const digit = /^(?:Digit|Numpad)([1-5])$/.exec(e.code);
       if (digit) this.queued = Number(digit[1]) - 1;
+      if (e.code === 'KeyE') this.queued = WEAPON_SLOT;
     });
     addEventListener('keyup', (e) => this.down.delete(e.code));
     addEventListener('blur', () => this.clear());

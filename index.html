@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>TPC Ball</title>
-<meta name="claude:search" content="A 3D party racing game played with a keyboard. Roll a ball along thin roads high above candyland, a jungle, a desert, a neon city, Atlantis, snowy peaks and a volcano against computer rivals or friends with a lobby code, then draft an upgrade between races. First to 50 points. Bold, whimsical look; similar to kart racers and marble rolling games.">
+<meta name="claude:search" content="A 3D party racing game played with a keyboard. Roll a ball along thin roads high above candyland, a jungle, a desert, a neon city, Atlantis, snowy peaks and a volcano against computer rivals or friends with a lobby code, fight platform battles with weapon boxes and three lives, and draft an upgrade between rounds. First to 50 points. Bold, whimsical look; similar to kart racers and marble rolling games.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 </head>
 <body data-screen="title">
@@ -12,7 +12,7 @@
 <section id="title" class="screen">
   <div>
     <h1><span>TPC</span><span>Ball</span></h1>
-    <p class="lead">Race, draft an upgrade, knock your rivals off the road. Every place scores, and first to 50 points wins.</p>
+    <p class="lead">Race, battle and draft upgrades between rounds. Every place scores, and first to 50 points wins.</p>
     <p class="lead touch">You need a keyboard to play this version.</p>
   </div>
   <form id="play-form">
@@ -24,6 +24,12 @@
       <label><input type="radio" name="difficulty" id="d-normal" value="normal" checked><span>Normal</span></label>
       <label><input type="radio" name="difficulty" id="d-wild" value="wild"><span>Wild</span></label>
     </fieldset>
+    <fieldset id="rounds">
+      <legend>Rounds</legend>
+      <label><input type="radio" name="rounds" value="mix" checked><span>Mix</span></label>
+      <label><input type="radio" name="rounds" value="races"><span>Races</span></label>
+      <label><input type="radio" name="rounds" value="battles"><span>Battles</span></label>
+    </fieldset>
     <fieldset id="looks">
       <legend>Race as</legend>
       <label><input type="radio" name="look" value="ball"><span>Balls</span></label>
@@ -33,6 +39,7 @@
       <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</li>
       <li><kbd>Space</kbd> Jump</li>
       <li><kbd>1</kbd>to<kbd>5</kbd> Abilities</li>
+      <li><kbd>E</kbd> Box weapon</li>
       <li><kbd>Tab</kbd> Hold for stats</li>
       <li><kbd>Esc</kbd> Pause</li>
     </ul>
@@ -69,6 +76,12 @@
         <label><input type="radio" name="difficulty" value="chill"><span>Chill</span></label>
         <label><input type="radio" name="difficulty" value="normal" checked><span>Normal</span></label>
         <label><input type="radio" name="difficulty" value="wild"><span>Wild</span></label>
+      </fieldset>
+      <fieldset id="lobby-rounds">
+        <legend>Rounds</legend>
+        <label><input type="radio" name="lobby-rounds" value="mix" checked><span>Mix</span></label>
+        <label><input type="radio" name="lobby-rounds" value="races"><span>Races</span></label>
+        <label><input type="radio" name="lobby-rounds" value="battles"><span>Battles</span></label>
       </fieldset>
       <button class="go" id="start">Start the match</button>
     </form>
@@ -107,7 +120,7 @@
 <section id="draft" class="screen">
   <header><h2 aria-live="polite"><span id="draft-title"></span> <span id="draft-clock" hidden></span></h2><p id="draft-sub"></p></header>
   <div id="cards"></div>
-  <div id="counter"><ol id="draft-order"></ol><div id="build"></div><button class="go" id="draft-next" hidden>Next race</button></div>
+  <div id="counter"><ol id="draft-order"></ol><div id="build"></div><button class="go" id="draft-next" hidden>Next round</button></div>
 </section>
 
 <section id="champion" class="screen">
@@ -119,9 +132,9 @@
   <h2 id="pause-title">Paused</h2>
   <p id="pause-race"></p>
   <ul class="keys">
-    <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</li><li><kbd>Space</kbd> Jump</li><li><kbd>1</kbd>to<kbd>5</kbd> Abilities</li><li><kbd>Tab</kbd> Hold for stats</li>
+    <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</li><li><kbd>Space</kbd> Jump</li><li><kbd>1</kbd>to<kbd>5</kbd> Abilities</li><li><kbd>E</kbd> Box weapon</li><li><kbd>Tab</kbd> Hold for stats</li>
   </ul>
-  <button class="go" id="resume">Keep racing</button>
+  <button class="go" id="resume">Keep playing</button>
   <button class="plain" id="mute">Sound is on</button>
   <button class="plain" id="quit">Quit to title</button>
 </div>

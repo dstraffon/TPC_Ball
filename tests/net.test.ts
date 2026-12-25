@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { checkSync, cleanName, Sync } from '../src/net/protocol';
 import { Predictor, RemoteInput, SNAPSHOT_EVERY, snapshot } from '../src/net/sync';
+import { makeArena } from '../src/sim/arena';
+import { Battle } from '../src/sim/battle';
+import { BattleBot } from '../src/sim/battleBot';
 import { Bot } from '../src/sim/bot';
 import { Match } from '../src/sim/match';
 import { Input, Race, TICK, noInput } from '../src/sim/race';
@@ -15,15 +18,17 @@ function loadouts() {
 }
 
 /** A host with three bots and one guest whose keys a bot presses, over a bad connection. */
-function play(seed: number, { delay, jitter, loss, seconds }: { delay: number; jitter: number; loss: number; seconds: number }) {
+function play(seed: number, { delay, jitter, loss, seconds }: { delay: number; jitter: number; loss: number; seconds: number }, battle = false) {
   const rng = new Rng(seed);
-  const track = generateTrack(seed);
-  const host = new Race(track, loadouts(), seed);
-  const guest = new Race(track, loadouts(), seed);
+  const track = battle ? null : generateTrack(seed);
+  const make = () => (track ? new Race(track, loadouts(), seed) : new Battle(makeArena(seed), loadouts(), seed));
+  const [host, guest] = [make(), make()];
+  const brain = (i: number) => (battle ? new BattleBot(i, seed, 'normal') : new Bot(i, seed, 'normal'));
   const p = new Predictor(guest, 1, 7);
   const remote = new RemoteInput();
-  const bots = [0, 2, 3].map((i) => new Bot(i, seed, 'normal'));
-  const driver = new Bot(1, seed, 'normal');
+  const seats = [0, 2, 3];
+  const bots = seats.map(brain);
+  const driver = brain(1);
   const wire: { at: number; go: () => void }[] = [];
   const send = (now: number, go: () => void) => {
     if (!rng.chance(loss)) wire.push({ at: now + delay + rng.range(0, jitter), go });
@@ -36,7 +41,7 @@ function play(seed: number, { delay, jitter, loss, seconds }: { delay: number; j
     for (let i = wire.length - 1; i >= 0; i--) if (wire[i].at <= now) wire.splice(i, 1)[0].go();
     for (let k = 0; k < 2; k++) {
       const inputs: Input[] = host.balls.map(noInput);
-      for (const b of bots) inputs[b['id']] = b.think(host, TICK);
+      bots.forEach((b, i) => (inputs[seats[i]] = b.think(host, TICK)));
       inputs[1] = remote.take(host.tick);
       host.step(inputs);
       used.host += host.events.filter((e) => e.type === 'use' && e.ball === 1).length;
@@ -93,6 +98,15 @@ describe('online races', () => {
     }
   });
 
+  it('keep up in a battle too, lives and all', () => {
+    for (const seed of [5, 21, 99, 7]) {
+      const r = play(seed, { delay: 0.05, jitter: 0.02, loss: 0.02, seconds: 45 }, true);
+      expect(r.median).toBeLessThan(0.5);
+      // The guest runs a little ahead, so it may see one fall sooner.
+      r.guest.balls.forEach((b, i) => expect(Math.abs(b.lives - r.host.balls[i].lives)).toBeLessThanOrEqual(1));
+    }
+  });
+
   it('let the ball of a silent guest coast', () => {
     const r = new RemoteInput();
     const race = new Race(generateTrack(1), loadouts(), 1);
@@ -109,7 +123,7 @@ describe('online races', () => {
 
 describe('messages from other players', () => {
   const sync = (): Sync => ({
-    t: 'sync', phase: 'draft', you: 1, difficulty: 'normal', raceId: 1, times: [1, null, null, 2], pickLeft: 3,
+    t: 'sync', phase: 'draft', you: 1, difficulty: 'normal', rounds: 'mix', raceId: 1, times: [1, null, null, 2], pickLeft: 3,
     seats: Array.from({ length: 4 }, () => ({ name: 'A', human: true })),
     match: { ...new Match(4, 5).save(), draft: { options: ['boost', 'size'], order: [3, 1, 2, 0], picks: ['boost'] } },
   });
@@ -124,6 +138,7 @@ describe('messages from other players', () => {
     expect(checkSync(scores).match.history).toHaveLength(1);
     scores.match.history = [[0, 1, 1, 3]];
     expect(() => checkSync(scores)).toThrow();
+    expect(() => checkSync({ ...sync(), rounds: 'naps' as 'mix' })).toThrow();
   });
   it('have tidy names', () => {
     expect(cleanName('  Sam \n the   Great and Powerful')).toBe('Sam the Grea');

@@ -25,7 +25,7 @@ const decode = (c: number): Input => ({
   throttle: (c % 3) - 1,
   steer: (Math.floor(c / 3) % 3) - 1,
   jump: Math.floor(c / 9) % 2 === 1,
-  use: Math.min(5, Math.floor(c / 18)) - 1,
+  use: Math.min(6, Math.floor(c / 18)) - 1,
 });
 
 /** Host side: the inputs of one guest. */

@@ -14,7 +14,7 @@ const at = (s: { p: Vec3; r: Vec3; n: Vec3 }, lat: number, up: number): [number,
   s.p.z + s.r.z * lat + s.n.z * up,
 ];
 
-class Quads {
+export class Quads {
   pos: number[] = [];
   col: number[] = [];
   uv: number[] = [];
