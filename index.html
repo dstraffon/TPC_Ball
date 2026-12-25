@@ -28,7 +28,7 @@
       <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</li>
       <li><kbd>Space</kbd> Jump</li>
       <li><kbd>1</kbd>to<kbd>5</kbd> Abilities</li>
-      <li><kbd>Tab</kbd> Rivals’ stats</li>
+      <li><kbd>Tab</kbd> Hold for stats</li>
       <li><kbd>Esc</kbd> Pause</li>
     </ul>
   </form>
@@ -73,32 +73,26 @@
 </section>
 
 <section id="hud" class="screen">
-  <div id="progress"><div id="round"></div><div id="course"><b></b><i class="ball p0"></i><i class="ball p1"></i><i class="ball p2"></i><i class="ball p3"></i></div></div>
+  <div id="course"><b></b><i class="ball p0"></i><i class="ball p1"></i><i class="ball p2"></i><i class="ball p3"></i></div>
   <ol id="board"></ol>
   <ul id="feed"></ul>
-  <aside id="stats" aria-label="Ball stats"></aside>
   <div id="marks" aria-hidden="true"></div>
-  <ul id="hits" role="status"></ul>
-  <div id="place"></div>
   <div id="where"></div>
   <div id="big" role="status"></div>
-  <div id="alert"></div>
+  <div id="place"></div>
   <div id="speedo" role="img" aria-label="Speedometer">
-    <svg viewBox="0 0 200 200">
-      <circle class="face" cx="100" cy="100" r="98"/>
+    <svg viewBox="0 0 200 170">
       <path class="track" pathLength="100" d="M43.4 156.6A80 80 0 1 1 156.6 156.6"/>
       <path class="fill" id="speedo-fill" pathLength="100" d="M43.4 156.6A80 80 0 1 1 156.6 156.6"/>
-      <g id="speedo-ticks"></g>
-      <path class="peak" id="speedo-peak" d="M100 8L93 -3L107 -3Z"/>
-      <path class="needle" id="speedo-needle" d="M96.5 100L98.8 30L101.2 30L103.5 100Z"/>
-      <circle class="hub" cx="100" cy="100" r="9"/>
     </svg>
     <b id="speedo-num">0</b><span>km/h</span>
   </div>
   <div id="dash">
+    <p id="line" role="status"></p>
     <ul id="slots"></ul>
-    <div id="health"><div id="health-fill"></div><span id="health-num"></span></div>
+    <div id="health" role="img"><div id="health-fill"></div></div>
   </div>
+  <div id="compare" hidden></div>
 </section>
 
 <section id="results" class="screen">
@@ -106,9 +100,9 @@
 </section>
 
 <section id="draft" class="screen">
-  <header><div><h2><span id="draft-title"></span> <span id="draft-clock" hidden></span></h2><p id="draft-sub"></p></div><ol id="draft-order"></ol></header>
+  <header><h2 aria-live="polite"><span id="draft-title"></span> <span id="draft-clock" hidden></span></h2><p id="draft-sub"></p></header>
   <div id="cards"></div>
-  <div class="bottom"><div id="build"></div><button class="go" id="draft-next" hidden>Next race</button></div>
+  <div id="counter"><ol id="draft-order"></ol><div id="build"></div><button class="go" id="draft-next" hidden>Next race</button></div>
 </section>
 
 <section id="champion" class="screen">
@@ -118,8 +112,9 @@
 
 <div id="pause" hidden>
   <h2 id="pause-title">Paused</h2>
+  <p id="pause-race"></p>
   <ul class="keys">
-    <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</li><li><kbd>Space</kbd> Jump</li><li><kbd>1</kbd>to<kbd>5</kbd> Abilities</li><li><kbd>Tab</kbd> Rivals’ stats</li>
+    <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</li><li><kbd>Space</kbd> Jump</li><li><kbd>1</kbd>to<kbd>5</kbd> Abilities</li><li><kbd>Tab</kbd> Hold for stats</li>
   </ul>
   <button class="go" id="resume">Keep racing</button>
   <button class="plain" id="mute">Sound is on</button>
