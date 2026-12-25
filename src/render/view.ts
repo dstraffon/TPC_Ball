@@ -279,7 +279,8 @@ export class View {
         m.shadow.scale.setScalar(b.stats.radius * (0.95 + Math.min(h, 12) * 0.03));
       }
       if (m.tag) {
-        m.tag.sprite.visible = m.group.visible;
+        // Names far down the road only pile up on each other.
+        m.tag.sprite.visible = m.group.visible && m.group.position.distanceTo(this.camera.position) < 45;
         m.tag.sprite.position.set(x, y + m.scale * 2.2 + 1.1, z);
         m.tag.draw(b.health / b.stats.maxHealth);
       }
