@@ -4,7 +4,7 @@ import { RaceEvent } from '../sim/race';
 import { UPGRADES } from '../sim/upgrades';
 
 /** Raise this whenever the messages or the race rules change, so mismatched copies refuse to mix. */
-export const VERSION = 1;
+export const VERSION = 2;
 export const NAME_LENGTH = 12;
 
 export type Phase = 'lobby' | 'race' | 'results' | 'draft' | 'champion';
@@ -41,7 +41,7 @@ export function checkSync(s: Sync): Sync {
   const m = s.match;
   const ok =
     s.seats.length === 4 && seat(s.you) && num(s.raceId) && num(s.pickLeft) &&
-    num(m.seed) && num(m.round) && m.wins.length === 4 && m.wins.every(num) && m.lastOrder.every(seat) &&
+    num(m.seed) && num(m.round) && m.history.length <= 50 && m.history.every((o) => o.length === 4 && o.every(seat) && new Set(o).size === 4) &&
     s.times.every((t) => t === null || num(t)) && m.loadouts.length === 4 &&
     m.loadouts.every((l) => l.actives.length <= 5 && l.actives.every((a) => upgrade(a.id) && num(a.level)) && Object.entries(l.passives).every(([k, n]) => upgrade(k) && num(n))) &&
     (!m.draft || (m.draft.options.every(upgrade) && m.draft.picks.every(upgrade) && m.draft.order.every(seat)));

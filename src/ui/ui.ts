@@ -2,7 +2,7 @@ import { RACERS } from '../racers';
 import { Seat, cleanName } from '../net/protocol';
 import { CODE_LENGTH, cleanCode } from '../net/room';
 import { Difficulty } from '../sim/bot';
-import { Match, WINS_NEEDED } from '../sim/match';
+import { Match, POINTS, POINTS_TO_WIN } from '../sim/match';
 import { Race } from '../sim/race';
 import { UPGRADES, UpgradeId, draftEffect, statsFor } from '../sim/upgrades';
 import { icon } from './icons';
@@ -19,8 +19,9 @@ const html = (id: string, s: string) => {
 };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const ball = (i: number, cls = '') => `<i class="ball p${i | 0} ${cls}"></i>`;
-const pips = (n: number, i: number) =>
-  `<span class="pips" aria-label="${n} of ${WINS_NEEDED} wins">${Array.from({ length: WINS_NEEDED }, (_, k) => `<i class="${k < n ? `won p${i}` : ''}"></i>`).join('')}</span>`;
+/** Points so far, with a bar that fills up towards the target. */
+const score = (n: number, i: number) =>
+  `<span class="score" aria-label="${n} of ${POINTS_TO_WIN} points"><b>${n}</b><u><i class="p${i}" style="width:${Math.min(100, (n / POINTS_TO_WIN) * 100)}%"></i></u></span>`;
 const time = (t: number) => (t < Infinity ? `${t.toFixed(1)} s` : 'Did not finish');
 
 export type Screen = 'title' | 'friends' | 'lobby' | 'hud' | 'results' | 'draft' | 'champion';
@@ -88,6 +89,8 @@ export class UI {
     $('results-next').addEventListener('click', () => this.onNext());
     $('draft-next').addEventListener('click', () => this.onNext());
     $('champ-next').addEventListener('click', () => this.onNext());
+    // The scores wait for the podium, and so does the button.
+    $('champ-panel').addEventListener('animationend', () => document.body.dataset.screen === 'champion' && $('champ-next').focus({ preventScroll: true }));
     $('resume').addEventListener('click', () => this.onResume());
     $('quit').addEventListener('click', () => this.onQuit());
     $('mute').addEventListener('click', () => this.onMute());
@@ -179,7 +182,8 @@ export class UI {
     const place = order.indexOf(me);
     html('place', ORD[place]);
     html('round', `Race ${match.round}`);
-    html('board', order.map((i) => `<li class="${i === me ? 'me' : ''}">${ball(i)}<span>${esc(this.names[i])}</span>${pips(match.wins[i], i)}</li>`).join(''));
+    const scores = match.scores();
+    html('board', order.map((i) => `<li class="${i === me ? 'me' : ''}">${ball(i)}<span>${esc(this.names[i])}</span>${score(scores[i], i)}</li>`).join(''));
     for (const o of race.balls) {
       const dot = $('course').children[o.id + 1] as HTMLElement;
       dot.classList.toggle('me', o.id === me);
@@ -230,9 +234,14 @@ export class UI {
 
   results(times: readonly number[], match: Match, me: number) {
     const order = match.lastOrder;
+    const scores = match.scores();
     $('results-title').textContent = order[0] === me ? 'You win the race!' : `${this.names[order[0]]} wins the race`;
-    html('results-list', order.map((i, k) => `<li class="${i === me ? 'me' : ''}"><strong>${ORD[k]}</strong>${ball(i, 'lg')}<span>${esc(this.names[i])}</span><small>${time(times[i])}</small>${pips(match.wins[i], i)}</li>`).join(''));
-    this.nextButton('results-next', match.champion() >= 0 ? 'See the champion' : 'Go to the draft');
+    const lead = match.standings()[0];
+    const champ = match.champion();
+    $('results-sub').textContent = champ >= 0 ? `${lead === me ? 'You have' : `${this.names[lead]} has`} ${scores[lead]} points. That decides the match!`
+      : `${lead === me ? 'You lead' : `${this.names[lead]} leads`} with ${scores[lead]} points. First to ${POINTS_TO_WIN} wins the match.`;
+    html('results-list', order.map((i, k) => `<li class="${i === me ? 'me' : ''}"><strong>${ORD[k]}</strong>${ball(i, 'lg')}<span>${esc(this.names[i])}</span><small>${time(times[i])}</small><em>+${POINTS[k]}</em>${score(scores[i], i)}</li>`).join(''));
+    this.nextButton('results-next', champ >= 0 ? 'See the champion' : 'Go to the draft');
   }
 
   draft(match: Match, me: number) {
@@ -280,8 +289,18 @@ export class UI {
   champion(match: Match, champ: number, me: number) {
     this.nextButton('champ-next', this.role === 'solo' ? 'Play again' : 'Back to the lobby');
     $('champ-title').textContent = champ === me ? 'You are the champion!' : `${this.names[champ]} takes the match`;
-    $('champ-sub').textContent = `${WINS_NEEDED} wins in ${match.round} races`;
-    const order = match.wins.map((_, i) => i).sort((a, b) => match.wins[b] - match.wins[a]);
-    html('champ-list', order.map((i) => `<li class="${i === me ? 'me' : ''}">${ball(i, 'lg')}<span>${esc(this.names[i])}</span>${pips(match.wins[i], i)}<small class="loot">${[...match.loadouts[i].actives.map((a) => a.id), ...Object.entries(match.loadouts[i].passives).filter(([, n]) => n).map(([id]) => id as UpgradeId)].map((id) => `<span title="${UPGRADES[id].name}">${icon(id)}</span>`).join('')}</small></li>`).join(''));
+    const scores = match.scores();
+    const races = match.history.length;
+    $('champ-sub').textContent = `${scores[champ]} points in ${races} races. Here is how every race paid out.`;
+    const loot = (i: number) => {
+      const l = match.loadouts[i];
+      const ids = [...l.actives.map((a) => a.id), ...Object.entries(l.passives).filter(([, n]) => n).map(([id]) => id as UpgradeId)];
+      return ids.map((id) => `<span title="${UPGRADES[id].name}">${icon(id)}</span>`).join('');
+    };
+    html('champ-table', `<thead><tr><th scope="col" colspan="2">Player</th>${match.history.map((_, r) => `<th scope="col"><abbr title="Race ${r + 1}">${r + 1}</abbr></th>`).join('')}<th scope="col">Total</th></tr></thead>
+      <tbody>${match.standings().map((i, k) => `<tr class="${i === me ? 'me' : ''}"><td>${ORD[k]}</td><th scope="row"><div>${ball(i, 'lg')}<span>${esc(this.names[i])}<small class="loot">${loot(i)}</small></span></div></th>${match.history.map((o) => {
+        const place = o.indexOf(i);
+        return `<td class="${place ? '' : 'won'}" title="${ORD[place]}">${POINTS[place]}</td>`;
+      }).join('')}<td class="total">${scores[i]}</td></tr>`).join('')}</tbody>`);
   }
 }

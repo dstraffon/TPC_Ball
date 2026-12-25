@@ -102,8 +102,12 @@ class Tag {
     this.r = { ...this.r, name };
     this.shown = -1;
   }
-  draw(frac: number) {
-    const v = Math.round(frac * 40);
+  /** The name alone, for when health no longer matters. */
+  drawName() {
+    this.draw(null);
+  }
+  draw(frac: number | null) {
+    const v = frac === null ? -2 : Math.round(frac * 40);
     if (v === this.shown) return;
     this.shown = v;
     const c = this.cv.getContext('2d')!;
@@ -116,6 +120,8 @@ class Tag {
     c.strokeText(this.r.name, 128, 40, 240);
     c.fillStyle = '#ffffff';
     c.fillText(this.r.name, 128, 40, 240);
+    this.tex.needsUpdate = true;
+    if (frac === null) return;
     c.fillStyle = '#1a1030';
     c.beginPath();
     c.roundRect(48, 56, 160, 24, 12);
@@ -126,7 +132,6 @@ class Tag {
       c.roundRect(53, 61, Math.max(14, 150 * frac), 14, 7);
       c.fill();
     }
-    this.tex.needsUpdate = true;
   }
 }
 

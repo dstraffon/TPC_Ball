@@ -1,6 +1,6 @@
 # TPC Ball
 
-A party racing game. Four balls race along thin roads in the sky, and between races everyone drafts an upgrade. First to five wins takes the match.
+A party racing game. Four balls race along thin roads in the sky, and between races everyone drafts an upgrade. Every finishing place scores points, and the first to 50 takes the match.
 
 This is a browser prototype. Play alone against three bots, or with up to three friends using a lobby code.
 
@@ -29,6 +29,7 @@ npm run build    # one self-contained file: dist/index.html
 - Every race is on a new random course with bends, hills, spirals, drops, jumps and bounce pads.
 - Fall off, and you are put back on the road after a delay. You are moved back if you need a run-up.
 - Hits from rivals and abilities cost health. At zero you pop, then return with full health.
+- 1st to 4th place earn 10, 7, 4 and 2 points. The match ends after the race in which someone reaches 50, which takes 5 to 9 races, and the most points wins. Level on points, the most wins counts, then the most 2nd places, and so on.
 - After each race, five upgrades go up for draft. Last place picks first, and a taken upgrade is gone for that round.
 - Picking an upgrade again makes it stronger. A sixth ability replaces your lowest-level one.
 - 25 seconds after the first finisher, everyone still racing is ranked by distance.
@@ -58,9 +59,9 @@ VITE_PEER_HOST=localhost:9000 npm run dev
 | `src/sim/track.ts` | Course pieces and how they are mixed |
 | `src/sim/race.ts` | Physics, collisions, damage, respawns, abilities |
 | `src/sim/bot.ts` | Bot driving, difficulty and draft taste |
-| `src/sim/match.ts` | Wins needed and draft rules |
+| `src/sim/match.ts` | Points for each place, the winning score and draft rules |
 | `src/net/sync.ts` | Prediction and correction, which hide lag |
 | `src/net/protocol.ts` | Messages between host and guests. Raise `VERSION` when they or the race rules change |
 | `src/net/room.ts` | Lobby codes and connections |
-| `src/render` | three.js view, camera, effects and colour themes |
+| `src/render` | three.js view, camera, effects and colour themes. `podium.ts` is the champions screen |
 | `src/ui`, `src/style.css` | Menus, HUD and draft screen |

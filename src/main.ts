@@ -144,14 +144,19 @@ function pickMine(id: UpgradeId) {
   else pick(id);
 }
 
+/** Everyone steps onto the podium. */
+function showChampion() {
+  ui.champion(match, match.champion(), me);
+  view.podium(match.standings(), ui.names);
+}
+
 function next() {
   if (online?.role === 'guest') return;
   if (screen === 'results') {
     const champ = match.champion();
     if (champ < 0) openDraft();
     else {
-      ui.champion(match, champ, me);
-      sound.fanfare();
+      showChampion();
       show('champion');
       syncAll('champion');
     }
@@ -386,8 +391,11 @@ function follow(s: Sync) {
       ui.draft(match, me);
       if (!fresh && match.draft!.picks.length > picked) sound.pick();
     }
-    if (s.phase === 'champion') ui.champion(match, match.champion(), me);
-    if (fresh && s.phase !== 'draft') sound.fanfare();
+    if (s.phase === 'champion') {
+      if (fresh) showChampion();
+      else ui.champion(match, match.champion(), me);
+    }
+    if (fresh && s.phase === 'results') sound.fanfare();
   }
   if (fresh) show(s.phase);
 }
@@ -398,6 +406,8 @@ const isLocal = (e: RaceEvent) =>
   ((e.type === 'jump' || e.type === 'land' || e.type === 'pad' || e.type === 'use' || e.type === 'respawn') && e.ball === me);
 
 /* ---- Input ---- */
+
+view.onLanding = (place) => (place ? sound.land() : sound.fanfare());
 
 const keys = new Keys((code) => {
   sound.unlock();

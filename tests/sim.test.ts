@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Bot, botDraft } from '../src/sim/bot';
-import { Match, WINS_NEEDED, rollDraft } from '../src/sim/match';
+import { Match, POINTS_TO_WIN, rollDraft } from '../src/sim/match';
 import { Race, TICK, noInput } from '../src/sim/race';
 import { Rng } from '../src/sim/rng';
 import { generateTrack } from '../src/sim/track';
@@ -93,6 +93,32 @@ describe('races', () => {
   });
 });
 
+describe('scoring', () => {
+  const after = (...orders: number[][]) => {
+    const m = new Match(4, 1);
+    for (const o of orders) m.finishRace(o);
+    return m;
+  };
+
+  it('pays every place', () => {
+    const m = after([0, 1, 2, 3], [2, 1, 3, 0]);
+    expect(m.scores()).toEqual([12, 14, 14, 6]);
+    expect(m.champion()).toBe(-1);
+  });
+
+  it('splits equal points by wins, then by the latest race', () => {
+    expect(after([0, 1, 2, 3], [2, 1, 3, 0]).standings()).toEqual([2, 1, 0, 3]);
+    expect(after([0, 1, 2, 3], [1, 0, 3, 2]).standings()).toEqual([1, 0, 3, 2]);
+  });
+
+  it('crowns whoever has the most points, not whoever won the last race', () => {
+    const m = after(...Array(4).fill([0, 1, 2, 3]), [1, 2, 0, 3], [1, 0, 2, 3]);
+    expect(m.scores().slice(0, 2)).toEqual([51, 48]);
+    expect(m.champion()).toBe(0);
+    expect(Match.load(structuredClone(m.save())).champion()).toBe(0);
+  });
+});
+
 describe('drafting', () => {
   it('goes last place first, and nobody can take a taken upgrade', () => {
     const m = new Match(4, 3);
@@ -118,7 +144,7 @@ describe('drafting', () => {
     expect(statsFor(l).radius).toBeGreaterThan(1);
   });
 
-  it('plays a full match to five wins with upgraded bots', () => {
+  it('plays a full match to the points target with upgraded bots', () => {
     const m = new Match(4, 77);
     const rng = new Rng(5);
     expect(rollDraft(rng)).toHaveLength(5);
@@ -131,7 +157,8 @@ describe('drafting', () => {
       while (m.picker() >= 0) m.pick(botDraft(m.available(), m.loadouts[m.picker()], rng));
       m.nextRound();
     }
-    expect(m.wins[champ]).toBe(WINS_NEEDED);
-    expect(m.round).toBeLessThanOrEqual(17);
+    expect(m.scores()[champ]).toBeGreaterThanOrEqual(POINTS_TO_WIN);
+    expect(m.scores()[champ]).toBe(Math.max(...m.scores()));
+    expect(m.round).toBeLessThanOrEqual(9);
   });
 });
