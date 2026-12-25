@@ -1,3 +1,4 @@
+import { look, worded } from '../look';
 import { RACERS } from '../racers';
 import { Seat, cleanName } from '../net/protocol';
 import { CODE_LENGTH, cleanCode } from '../net/room';
@@ -72,6 +73,7 @@ export class UI {
   names: string[] = RACERS.map((r) => r.name);
   /** Guests watch the host move things along. */
   role: 'solo' | 'host' | 'guest' = 'solo';
+  onLook: (look: string) => void = () => {};
   onMute: () => void = () => {};
   private bigT = 0;
   private slotCount = -1;
@@ -87,6 +89,10 @@ export class UI {
         e.preventDefault();
         this.onPlay(new FormData(f).get('difficulty') as Difficulty);
       });
+    document.querySelectorAll<HTMLInputElement>('#looks input').forEach((r) => {
+      r.checked = r.value === look();
+      r.addEventListener('change', () => this.onLook(r.value));
+    });
     const nameBox = $('name') as HTMLInputElement;
     const codeBox = $('code') as HTMLInputElement;
     codeBox.addEventListener('input', () => {
@@ -203,7 +209,7 @@ export class UI {
 
   /** Names the environment and this race's twist while the countdown runs. */
   where(place: string, twist: Twist, round: number) {
-    const rule = twist === 'none' ? '' : `${TWISTS[twist].name}: ${TWISTS[twist].blurb}`;
+    const rule = twist === 'none' ? '' : worded(`${TWISTS[twist].name}: ${TWISTS[twist].blurb}`);
     const e = $('where').cloneNode() as HTMLElement;
     e.textContent = place;
     if (rule) e.append(Object.assign(document.createElement('small'), { textContent: rule }));
@@ -274,7 +280,7 @@ export class UI {
         });
         const has = [...loadout.actives.map((a) => [a.id, a.level] as const), ...PASSIVE_IDS.filter((id) => loadout.passives[id]).map((id) => [id, loadout.passives[id]] as const)];
         return `<tbody class="${i === me ? 'me' : ''}"><tr><th scope="row">${this.name(i)}</th>${cells.join('')}</tr>
-          <tr><td colspan="${STAT_COLS.length + 1}">${has.map(([id, n]) => `<span title="${UPGRADES[id].name}">${icon(id)}${n > 1 ? n : ''}</span>`).join('') || 'No upgrades yet'}</td></tr></tbody>`;
+          <tr><td colspan="${STAT_COLS.length + 1}">${has.map(([id, n]) => `<span title="${worded(UPGRADES[id].name)}">${icon(id)}${n > 1 ? n : ''}</span>`).join('') || 'No upgrades yet'}</td></tr></tbody>`;
       }).join('')}</table>`);
   }
 
@@ -327,7 +333,7 @@ export class UI {
       $('slots').dataset.k = key;
       this.slotCount = acts.length;
       $('slots').innerHTML = acts
-        .map((a, i) => `<li><div class="aim" id="aim-${i}"></div><span>${UPGRADES[a.id].name}</span><div class="key">${icon(a.id)}<em></em></div><kbd>${i + 1}</kbd></li>`)
+        .map((a, i) => `<li><div class="aim" id="aim-${i}"></div><span>${worded(UPGRADES[a.id].name)}</span><div class="key">${icon(a.id)}<em></em></div><kbd>${i + 1}</kbd></li>`)
         .join('');
     }
     acts.forEach((_, i) => {
@@ -387,7 +393,7 @@ export class UI {
     html('draft-order', d.order.map((i, k) => {
       const got = d.picks[k];
       return `<li class="${k === d.picks.length ? 'now' : got ? 'done' : ''}${k === latest ? ' fresh' : ''}">
-        <span class="held" ${got ? `title="${UPGRADES[got].name}"` : ''}>${got ? icon(got) : ''}</span>${racer(i, got ? 'happy' : 'calm')}<b>${esc(this.names[i])}</b><small>${got ? UPGRADES[got].name : ''}</small></li>`;
+        <span class="held" ${got ? `title="${worded(UPGRADES[got].name)}"` : ''}>${got ? icon(got) : ''}</span>${racer(i, got ? 'happy' : 'calm')}<b>${esc(this.names[i])}</b><small>${got ? worded(UPGRADES[got].name) : ''}</small></li>`;
     }).join(''));
     const l = match.loadouts[me];
     html('cards', d.options.map((id, k) => {
@@ -399,14 +405,14 @@ export class UI {
         e.kind === 'passive' ? (e.level > 1 ? `Stacks with your ${e.level - 1}` : '')
         : e.kind === 'new' ? `Goes on key ${e.slot + 1}`
         : e.kind === 'levelup' ? `Makes key ${e.slot + 1} level ${e.level}`
-        : `Replaces ${UPGRADES[e.old].name} on key ${e.slot + 1}`;
+        : `Replaces ${worded(UPGRADES[e.old].name)} on key ${e.slot + 1}`;
       return `<button type="button" class="card ${u.type}${taken ? ' taken' : latest < 0 ? ' deal' : ''}${taken && t === latest ? ' fresh' : ''}" style="--tint:${tint(id)};--k:${k}" data-id="${id}" ${mine && !taken ? '' : 'disabled'}>
         <span class="capsule"><span class="dome">${taken ? '' : figure(id)}</span>${taken ? racer(d.order[t], 'happy') : ''}<span class="base"></span><kbd>${k + 1}</kbd></span>
-        <span class="tag"><strong>${u.name}</strong><small>${u.type === 'active' ? `Ability, ${u.cooldown} s recharge` : 'Passive, always on'}</small>
-        <span>${u.blurb}</span><em>${taken ? (d.order[t] === me ? 'Yours!' : `${esc(this.names[d.order[t]])} got it`) : note}</em></span></button>`;
+        <span class="tag"><strong>${worded(u.name)}</strong><small>${u.type === 'active' ? `Ability, ${u.cooldown} s recharge` : 'Passive, always on'}</small>
+        <span>${worded(u.blurb)}</span><em>${taken ? (d.order[t] === me ? 'Yours!' : `${esc(this.names[d.order[t]])} got it`) : note}</em></span></button>`;
     }).join(''));
     const tile = (id: UpgradeId, n: number, key = 0) =>
-      `<li title="${UPGRADES[id].name}${n > 1 ? `, level ${n}` : ''}">${icon(id)}${key ? `<kbd>${key}</kbd>` : ''}${n > 1 ? `<b>×${n}</b>` : ''}</li>`;
+      `<li title="${worded(UPGRADES[id].name)}${n > 1 ? `, level ${n}` : ''}">${icon(id)}${key ? `<kbd>${key}</kbd>` : ''}${n > 1 ? `<b>×${n}</b>` : ''}</li>`;
     const have = [...l.actives.map((a, i) => tile(a.id, a.level, i + 1)), ...PASSIVE_IDS.filter((id) => l.passives[id]).map((id) => tile(id, l.passives[id]))];
     html('build', have.length ? `<b>Your upgrades</b><ul>${have.join('')}</ul>` : '');
     this.nextButton('draft-next', 'Next race');
@@ -456,7 +462,7 @@ export class UI {
     const loot = (i: number) => {
       const l = match.loadouts[i];
       const ids = [...l.actives.map((a) => a.id), ...Object.entries(l.passives).filter(([, n]) => n).map(([id]) => id as UpgradeId)];
-      return ids.map((id) => `<span title="${UPGRADES[id].name}">${icon(id)}</span>`).join('');
+      return ids.map((id) => `<span title="${worded(UPGRADES[id].name)}">${icon(id)}</span>`).join('');
     };
     html('champ-table', `<thead><tr><th scope="col" colspan="2">Player</th>${match.history.map((_, r) => `<th scope="col"><abbr title="Race ${r + 1}">${r + 1}</abbr></th>`).join('')}<th scope="col">Total</th></tr></thead>
       <tbody>${match.standings().map((i, k) => `<tr class="${i === me ? 'me' : ''}"><td>${ORD[k]}</td><th scope="row"><div>${ball(i, 'lg')}<span>${esc(this.names[i])}<small class="loot">${loot(i)}</small></span></div></th>${match.history.map((o) => {
