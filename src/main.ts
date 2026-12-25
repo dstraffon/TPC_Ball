@@ -6,6 +6,7 @@ import './style.css';
 import { Sound } from './audio';
 import { Keys } from './keys';
 import { RACERS } from './racers';
+import { pickTheme } from './render/theme';
 import { View } from './render/view';
 import { FromGuest, FromHost, Phase, Seat, Sync, VERSION, checkSync, cleanName } from './net/protocol';
 import { Link, Room, cleanCode, hostRoom, joinRoom } from './net/room';
@@ -69,7 +70,7 @@ function startDemo() {
   race.time = -0.01; // No countdown.
   bots = RACERS.map((_, i) => new Bot(i, seed, difficulty));
   focus = 1 + (seed % (PLAYERS - 1));
-  view.load(race, seed % 4, -1, RACERS.map((r, i) => (i ? r.name : 'Jellybean')));
+  view.load(race, pickTheme(seed, 1), -1, RACERS.map((r, i) => (i ? r.name : 'Jellybean')));
 }
 
 const newBot = (seat: number) => new Bot(seat, match.trackSeed(), difficulty, humans);
@@ -79,7 +80,9 @@ function startRace() {
   race = new Race(generateTrack(seed), match.loadouts, seed);
   bots = RACERS.map((_, i) => (online?.role === 'guest' || humans.includes(i) ? null : newBot(i)));
   focus = me;
-  view.load(race, match.round - 1 + (match.seed % 4), focus, ui.names);
+  const theme = pickTheme(match.seed, match.round);
+  view.load(race, theme, focus, ui.names);
+  ui.where(theme.name);
   keys.clear();
   ui.newRace(focus);
   if (online?.role === 'host') {

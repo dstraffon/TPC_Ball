@@ -186,6 +186,14 @@ export class UI {
     this.bigT = seconds;
   }
 
+  /** Names the environment while the countdown runs. */
+  where(text: string) {
+    const e = $('where').cloneNode() as HTMLElement;
+    e.textContent = text;
+    // A fresh element starts its animation again.
+    $('where').replaceWith(e);
+  }
+
   /** Plain text for the feed. */
   note = (text: string) => this.feed(esc(text));
   feed(parts: string) {

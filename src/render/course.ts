@@ -1,7 +1,9 @@
 import * as THREE from 'three';
-import { Rng } from '../sim/rng';
 import { Track } from '../sim/track';
 import { Vec3 } from '../sim/vec';
+import { discard } from './discard';
+import { canvasTexture } from './scenery/kit';
+import { scenery } from './scenery';
 import { Theme } from './theme';
 
 const THICK = 0.9;
@@ -30,43 +32,40 @@ class Quads {
   }
 }
 
-function canvasTexture(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
-  const cv = document.createElement('canvas');
-  cv.width = w;
-  cv.height = h;
-  draw(cv.getContext('2d')!);
-  const t = new THREE.CanvasTexture(cv);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
+const paved = (theme: Theme, i: number, k: number) =>
+  theme.paving === 'planks' ? Math.floor(i / 2) % 2 : theme.paving === 'lanes' ? Math.floor(i / 12) % 2 : (Math.floor(i / 3) + k) % 2;
+
+/** One link of the guard rail. They stand a metre apart. */
+function railShape(theme: Theme): THREE.BufferGeometry {
+  switch (theme.rail) {
+    case 'posts': return new THREE.CylinderGeometry(0.34, 0.4, 1.5, 8);
+    case 'cones': return new THREE.ConeGeometry(0.5, 1.4, 10).translate(0, 0.2, 0);
+    case 'spikes': return new THREE.ConeGeometry(0.55, 1.7, 5).translate(0, 0.3, 0);
+    default: return new THREE.SphereGeometry(0.55, 12, 8);
+  }
 }
 
-/** Everything that stays put during a race. */
+/** The road and everything around it. */
 export class Course {
   group = new THREE.Group();
   private padTextures: THREE.Texture[] = [];
+  private stage;
 
   constructor(track: Track, theme: Theme) {
-    const rng = new Rng(track.seed ^ 0xbeef);
     this.road(track, theme);
     this.pads(track);
     this.arches(track, theme);
-    this.supports(track, theme);
-    this.surroundings(track, theme, rng);
+    this.stage = scenery(track, theme);
+    this.group.add(this.stage.group);
   }
 
-  update(time: number) {
+  update(time: number, eye: THREE.Vector3) {
+    this.stage.update(time, eye);
     for (const t of this.padTextures) t.offset.y = -time * 1.6;
   }
 
   dispose() {
-    this.group.traverse((o) => {
-      const m = o as THREE.Mesh;
-      m.geometry?.dispose();
-      const mat = m.material as THREE.MeshLambertMaterial | undefined;
-      mat?.map?.dispose();
-      mat?.dispose();
-    });
+    discard(this.group);
   }
 
   private road(track: Track, theme: Theme) {
@@ -88,7 +87,7 @@ export class Course {
       q.quad(at(a, -a.hw, 0), at(b, -b.hw, 0), at(b, -b.hw + EDGE, 0), at(a, -a.hw + EDGE, 0), edge);
       q.quad(at(a, a.hw - EDGE, 0), at(b, b.hw - EDGE, 0), at(b, b.hw, 0), at(a, a.hw, 0), edge);
       for (let k = 0; k < COLS; k++) {
-        const base = (Math.floor(i / 3) + k) % 2 ? c0 : c1;
+        const base = paved(theme, i, k) ? c0 : c1;
         const color = gap && (gap.i0 - 1 - i) % 4 < 2 ? warn : base;
         q.quad(at(a, cell(a.hw, k), 0), at(b, cell(b.hw, k), 0), at(b, cell(b.hw, k + 1), 0), at(a, cell(a.hw, k + 1), 0), color);
       }
@@ -102,19 +101,31 @@ export class Course {
     }
     this.group.add(new THREE.Mesh(q.geometry(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
 
-    // Rails are strings of beads.
+    if (theme.paving === 'lanes') this.lanes(track);
+
     const beads: [number, number, number][] = [];
     for (let i = 0; i < S.length; i++) {
       if (S[i].railL) beads.push(at(S[i], -S[i].hw, 0.45));
       if (S[i].railR) beads.push(at(S[i], S[i].hw, 0.45));
     }
-    const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.55, 12, 8), new THREE.MeshPhongMaterial({ shininess: 70 }), beads.length);
+    const mesh = new THREE.InstancedMesh(railShape(theme), new THREE.MeshPhongMaterial({ shininess: 70 }), beads.length);
     const m = new THREE.Matrix4();
     beads.forEach((p, i) => {
       mesh.setMatrixAt(i, m.makeTranslation(...p));
       mesh.setColorAt(i, i % 2 ? edge : warn);
     });
     this.group.add(mesh);
+  }
+
+  /** A dashed white line down the middle. */
+  private lanes(track: Track) {
+    const S = track.samples;
+    const q = new Quads();
+    for (let i = 0; i < S.length - 1; i++) {
+      if (i % 8 > 3 || S[i].gap || S[i + 1].gap) continue;
+      q.quad(at(S[i], -0.16, 0.03), at(S[i + 1], -0.16, 0.03), at(S[i + 1], 0.16, 0.03), at(S[i], 0.16, 0.03));
+    }
+    this.group.add(new THREE.Mesh(q.geometry(), new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide })));
   }
 
   private pads(track: Track) {
@@ -201,138 +212,4 @@ export class Course {
     }
     this.group.add(new THREE.Mesh(q.geometry(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
   }
-
-  private supports(track: Track, theme: Theme) {
-    const S = track.samples;
-    const spots: Vec3[] = [];
-    for (let i = 10; i < S.length; i += 26) {
-      const s = S[i];
-      if (s.gap) continue;
-      const blocked = S.some((o, j) => Math.abs(j - i) > 20 && o.p.y < s.p.y - 3 && Math.hypot(o.p.x - s.p.x, o.p.z - s.p.z) < 9);
-      if (!blocked) spots.push({ x: s.p.x, y: s.p.y - THICK - 0.1, z: s.p.z });
-    }
-    const map = canvasTexture(32, 64, (c) => {
-      c.fillStyle = '#ffffff';
-      c.fillRect(0, 0, 32, 64);
-      c.fillStyle = theme.side;
-      for (const y of [-32, 0, 32, 64]) {
-        c.beginPath();
-        c.moveTo(0, y); c.lineTo(32, y - 32); c.lineTo(32, y - 16); c.lineTo(0, y + 16);
-        c.fill();
-      }
-    });
-    map.wrapS = map.wrapT = THREE.RepeatWrapping;
-    map.repeat.set(3, 9);
-    const mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.8, 0.8, 30, 14, 1, true), new THREE.MeshLambertMaterial({ map }), spots.length);
-    const m = new THREE.Matrix4();
-    spots.forEach((p, i) => mesh.setMatrixAt(i, m.makeTranslation(p.x, p.y - 15, p.z)));
-    this.group.add(mesh);
-  }
-
-  /** A ball pit under the whole course, with lollipops and clouds around it. */
-  private surroundings(track: Track, theme: Theme, rng: Rng) {
-    const S = track.samples;
-    const G = 9;
-    const REACH = 9;
-    const low = new Map<string, { x: number; z: number; y: number; d: number }>();
-    for (let i = 0; i < S.length; i += 4) {
-      const p = S[i].p;
-      const cx = Math.round(p.x / G);
-      const cz = Math.round(p.z / G);
-      for (let a = -REACH; a <= REACH; a++)
-        for (let b = -REACH; b <= REACH; b++) {
-          const d = Math.hypot(a, b);
-          if (d > REACH) continue;
-          const key = `${cx + a},${cz + b}`;
-          const cur = low.get(key);
-          // The pit follows the lowest road nearby, so a fall always lands in it.
-          const y = p.y + d * 0.5;
-          if (!cur) low.set(key, { x: (cx + a) * G, z: (cz + b) * G, y, d });
-          else {
-            cur.y = Math.min(cur.y, y);
-            cur.d = Math.min(cur.d, d);
-          }
-        }
-    }
-    const cells = [...low.values()];
-    const pit = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 10), new THREE.MeshPhongMaterial({ shininess: 60, specular: 0x666666 }), cells.length);
-    // Washed towards the sky colour, so the road and the racers stand out.
-    const haze = new THREE.Color(theme.skyLow);
-    const colors = theme.pit.map((c) => new THREE.Color(c).lerp(haze, 0.38));
-    const m = new THREE.Matrix4();
-    cells.forEach((c, i) => {
-      const r = rng.range(5.6, 7.4);
-      m.makeScale(r, r, r).setPosition(c.x + rng.range(-2, 2), c.y - 24 + rng.range(-1.5, 1.5), c.z + rng.range(-2, 2));
-      pit.setMatrixAt(i, m);
-      pit.setColorAt(i, rng.pick(colors));
-    });
-    this.group.add(pit);
-
-    const clear = (x: number, z: number, r: number) => !S.some((s, i) => i % 3 === 0 && Math.hypot(s.p.x - x, s.p.z - z) < r);
-    const candy = canvasTexture(256, 256, (c) => {
-      c.fillStyle = '#ffffff';
-      c.fillRect(0, 0, 256, 256);
-      c.fillStyle = '#ffffff';
-      c.translate(128, 128);
-      for (let k = 0; k < 6; k++) {
-        c.rotate(Math.PI / 3);
-        c.beginPath();
-        c.moveTo(0, 0);
-        for (let r = 0; r <= 128; r += 8) c.lineTo(Math.cos(r / 70) * r, Math.sin(r / 70) * r);
-        for (let r = 128; r >= 0; r -= 8) c.lineTo(Math.cos(r / 70 + 0.52) * r, Math.sin(r / 70 + 0.52) * r);
-        c.fillStyle = '#ffb3c8';
-        c.fill();
-      }
-    });
-    const pops: { x: number; y: number; z: number; r: number; h: number; yaw: number }[] = [];
-    for (let i = 20; i < S.length; i += 14) {
-      const s = S[i];
-      const lat = rng.sign() * rng.range(20, 58);
-      const x = s.p.x + s.r.x * lat;
-      const z = s.p.z + s.r.z * lat;
-      if (!clear(x, z, 17)) continue;
-      pops.push({ x, y: s.p.y - 22, z, r: rng.range(3.5, 6.5), h: rng.range(22, 38), yaw: s.heading + rng.range(-0.5, 0.5) });
-    }
-    const disc = new THREE.CylinderGeometry(1, 1, 0.35, 28).rotateX(Math.PI / 2);
-    const discs = new THREE.InstancedMesh(disc, new THREE.MeshLambertMaterial({ map: candy }), pops.length);
-    const sticks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.45, 0.45, 1, 10), new THREE.MeshLambertMaterial({ color: '#ffffff' }), pops.length);
-    const quat = new THREE.Quaternion();
-    const Y = new THREE.Vector3(0, 1, 0);
-    pops.forEach((p, i) => {
-      quat.setFromAxisAngle(Y, p.yaw);
-      discs.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, p.y + p.h, p.z), quat, new THREE.Vector3(p.r, p.r, p.r)));
-      discs.setColorAt(i, new THREE.Color(rng.pick(theme.pit)));
-      sticks.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, p.y + p.h / 2, p.z), quat, new THREE.Vector3(1, p.h, 1)));
-    });
-    this.group.add(discs, sticks);
-
-    const puffs: [number, number, number, number][] = [];
-    for (let i = 0; i < S.length; i += 30) {
-      const s = S[i];
-      const lat = rng.sign() * rng.range(35, 110);
-      const x = s.p.x + s.r.x * lat;
-      const z = s.p.z + s.r.z * lat;
-      const y = s.p.y + rng.range(6, 40);
-      if (!clear(x, z, 26)) continue;
-      for (let k = 0; k < 5; k++) puffs.push([x + (k - 2) * 4.2, y + rng.range(-1, 1), z + rng.range(-3, 3), 5 - Math.abs(k - 2) * 1.2 + rng.range(-0.5, 0.5)]);
-    }
-    const clouds = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#8f9bb5' }), puffs.length);
-    puffs.forEach(([x, y, z, r], i) => clouds.setMatrixAt(i, m.makeScale(r, r * 0.8, r).setPosition(x, y, z)));
-    this.group.add(clouds);
-    for (const o of [pit, discs, sticks, clouds]) o.frustumCulled = false;
-  }
 }
-
-export const sky = (theme: Theme) =>
-  new THREE.Mesh(
-    new THREE.SphereGeometry(600, 24, 16),
-    new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      fog: false,
-      uniforms: { top: { value: new THREE.Color(theme.skyTop) }, low: { value: new THREE.Color(theme.skyLow) } },
-      vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader:
-        'uniform vec3 top; uniform vec3 low; varying float h; void main(){ gl_FragColor = vec4(mix(low, top, smoothstep(-0.02, 0.55, h)), 1.0);\n #include <colorspace_fragment>\n }',
-    }),
-  );
