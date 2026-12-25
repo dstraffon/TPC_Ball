@@ -1,5 +1,5 @@
 import { Rng } from './rng';
-import { Gate, Hazard, HazardKind, Ride, WALL_DEPTH, divePath, loopPath, rightOf, shotPath, tubePath, wallPath } from './toys';
+import { Gate, Hazard, HazardKind, RIDE_STEP, Ride, WALL_DEPTH, divePath, loopPath, rightOf, shotPath, tubePath, wallPath } from './toys';
 import { Vec3, clamp, lerp, smooth, wrapAngle } from './vec';
 
 /**
@@ -743,7 +743,7 @@ function planPieces(rng: Rng): PieceKind[] {
   return out;
 }
 
-/** Rides away from the main road: the mystery pipes, and side entrances that skip a big piece of the course. */
+/** Rides away from the main road: the mystery pipes, and side entrances that skip a small piece of the course. */
 function addWarps(b: Builder, seed: number) {
   const rng = new Rng(seed ^ 0x9a9e);
   const S = b.samples;
@@ -754,7 +754,7 @@ function addWarps(b: Builder, seed: number) {
     return true;
   };
   const quiet = (i: number, j: number) => !b.hazards.some((h) => h.to < j && h.idx > i) && !b.pads.some((p) => p.kind !== 'boost' && p.i0 < j && p.i1 > i);
-  const add = (from: number, lat: number, to: number, kind: 'tube' | 'cannon', up = 0): number => {
+  const path = (from: number, lat: number, to: number, kind: 'tube' | 'cannon', up = 0): Vec3[] => {
     const p = pointAt(S[from], lat);
     p.y += up;
     const q = pointAt(S[to]);
@@ -769,27 +769,48 @@ function addWarps(b: Builder, seed: number) {
       const hits = (o: Vec3) => mid.some((m) => Math.abs(m.y - o.y) < 9 && (m.x - o.x) ** 2 + (m.z - o.z) ** 2 < 100);
       if (!S.some((s, i) => i % 4 === 0 && hits(s.p)) && !inAir.some((o, i) => i % 2 === 0 && hits(o))) break;
     }
+    return pts;
+  };
+  const add = (from: number, to: number, kind: 'tube' | 'cannon', pts: Vec3[]): number => {
     inAir.push(...pts);
     b.rides.push({ kind, pts, hoops: [], side: rightOf(S[from].heading), spread: 0, s0: from, s1: to, yaw: S[to].heading });
     return b.rides.length - 1;
   };
-  /** The best place to come out between `lo` and `hi`: far along the course but close by. */
-  const exit = (from: number, lo: number, hi: number): number => {
-    let best = -1;
-    let bestD = Infinity;
-    for (let j = Math.max(20, from + lo); j < Math.min(last, from + hi); j += 5) {
-      if (!clear(j, 26) || !quiet(j - 4, j + 12)) continue;
-      const d = Math.hypot(S[j].p.x - S[from].p.x, S[j].p.z - S[from].p.z) / Math.sqrt(Math.abs(j - from));
-      if (d < bestD) [best, bestD] = [j, d];
+  /** Seconds a good racer needs to reach each sample by road. */
+  const byRoad = new Float64Array(S.length + 1);
+  for (let i = 0; i < S.length; i++) byRoad[i + 1] = byRoad[i] + 1 / CRUISE;
+  for (const r of b.rides) {
+    const extra = r.pts.length * RIDE_STEP - (r.s1 - r.s0) / CRUISE;
+    for (let i = r.s0 + 1; i <= S.length; i++) byRoad[i] += extra * Math.min(1, (i - r.s0) / (r.s1 - r.s0));
+  }
+  const landing = (j: number) => clear(j, 26) && quiet(j - 4, j + 12);
+  /** A ride that comes out somewhere further on and saves between `lo` and `hi` seconds, or -1. */
+  const shortcut = (from: number, lat: number, lo: number, hi: number, kind: 'tube' | 'cannon', up = 0): number => {
+    const ends: number[] = [];
+    for (let j = from + 60; j < Math.min(last, from + 460); j += 5) {
+      const best = byRoad[j] - byRoad[from] - Math.hypot(S[j].p.x - S[from].p.x, S[j].p.z - S[from].p.z) / 75;
+      if (best > lo && landing(j)) ends.push(j);
     }
-    return best;
+    for (const to of rng.shuffle(ends).slice(0, 14)) {
+      const pts = path(from, lat, to, kind, up);
+      const saved = byRoad[to] - byRoad[from] - pts.length * RIDE_STEP;
+      if (saved > lo && saved < hi) return add(from, to, kind, pts);
+    }
+    return -1;
+  };
+  /** Somewhere to come out a little way back, or -1. */
+  const behind = (from: number): number => {
+    for (let j = from - 50; j > Math.max(20, from - 170); j -= 5) if (landing(j)) return j;
+    return -1;
   };
 
   for (const m of b.mysteries) {
-    // One pipe goes a long way, one hops just past the wall, and one goes back.
+    // One pipe saves a few seconds, one hops just past the wall, and one goes back.
     const next = m + 16;
-    const to = [Math.max(exit(m, 220, 520), exit(m, 60, 220), next), next, exit(m, -170, -50)];
-    const rides = to.map((t, k) => add(m, (k - 1) * 3, t < 0 ? next : t, 'tube'));
+    const back = behind(m);
+    const lucky = shortcut(m, -3, 1, 3, 'tube');
+    const plain = (lat: number, to: number) => add(m, to, 'tube', path(m, lat, to, 'tube'));
+    const rides = [lucky < 0 ? plain(-3, next) : lucky, plain(0, next), plain(3, back < 0 ? next : back)];
     // A ride keeps the ball where it went in, so any pipe can lead anywhere.
     // The outer two reach well past the edges, so nobody slips by.
     for (let k = 0; k < 3; k++) b.gates.push({ i0: m - 2, i1: m + 3, lat: (k - 1) * 10.5, halfWidth: k === 1 ? 1.5 : 9, rides, slot: k });
@@ -800,16 +821,16 @@ function addWarps(b: Builder, seed: number) {
   const spots = rng.shuffle(Array.from({ length: Math.floor((last - 70) / 5) }, (_, i) => 70 + i * 5));
   let made = 0;
   for (const i of spots) {
-    if (made >= 4) break;
+    if (made >= 3) break;
     if (used.some((u) => Math.abs(u - i) < 110) || !clear(i - 46, 52) || !quiet(i - 50, i + 6)) continue;
     if (b.shortcuts.some((c) => i > c.from - 6 && i < c.off + 12)) continue;
-    const to = exit(i, 170, 560);
-    if (to < 0) continue;
     const up = made % 2 ? -4.2 : 2.8;
-    const lat = rng.sign() * (S[i].hw + 3.2);
+    const lat = rng.sign() * (S[i].hw + 4.2);
     const mouth = pointAt(S[i], lat);
     if (S.some((s, j) => Math.abs(j - i) > 24 && Math.abs(s.p.y - S[i].p.y) < 11 && (s.p.x - mouth.x) ** 2 + (s.p.z - mouth.z) ** 2 < 144)) continue;
-    b.gates.push({ i0: i - 3, i1: i + 4, lat, halfWidth: 1.9, up, rides: [add(i, lat, to, made > 1 ? 'cannon' : 'tube', up - 1.2)], slot: 0 });
+    const ride = shortcut(i, lat, 0.7, 2.2, made > 1 ? 'cannon' : 'tube', up - 1.2);
+    if (ride < 0) continue;
+    b.gates.push({ i0: i - 3, i1: i + 3, lat, halfWidth: 1.2, up, rides: [ride], slot: 0 });
     used.push(i);
     made++;
   }

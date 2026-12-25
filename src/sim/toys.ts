@@ -43,6 +43,10 @@ export interface Gate {
   slot: number;
 }
 
+const HATCH = 2.6;
+/** Hidden entrances have a hatch that keeps opening and shutting. */
+export const hatchOpen = (g: Gate, time: number) => g.up === undefined || (((time + g.i0 * 0.37) % HATCH) + HATCH) % HATCH < HATCH * 0.55;
+
 export type HazardKind = 'bumper' | 'wrecker' | 'sweeper' | 'boulder' | 'geyser' | 'stomper';
 export interface Hazard {
   kind: HazardKind;

@@ -1,6 +1,6 @@
 import { Ball, Input, Race, noInput } from './race';
 import { Rng } from './rng';
-import { Gate, Hazard, bodyOf, nearestOn } from './toys';
+import { Gate, Hazard, bodyOf, hatchOpen, nearestOn } from './toys';
 import { Shortcut, nextGap } from './track';
 import { clamp, wrapAngle } from './vec';
 import { Loadout, UPGRADES, UpgradeId, draftEffect } from './upgrades';
@@ -169,6 +169,12 @@ export class Bot {
   /** Lines up for a pipe or cannon at the side of the road, if this bot fancies it. */
   private pickGate(race: Race, me: Ball) {
     if (this.gate) {
+      // Last chance to see whether the hatch will be open.
+      const left = this.gate.i0 - me.idx;
+      if (left < 34 && left > 30 && !this.careless && !hatchOpen(this.gate, race.time + left / Math.max(15, Math.hypot(me.v.x, me.v.z)))) {
+        this.gate = null;
+        return;
+      }
       if (me.idx > this.gate.i1 || me.idx < this.gate.i0 - 70) this.gate = null;
       return;
     }
