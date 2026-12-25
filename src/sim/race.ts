@@ -141,7 +141,7 @@ export type RaceEvent =
   | { type: 'crumble'; ring: number }
   /** Mini games: points won or lost, and whatever else is worth a sound. */
   | { type: 'gain'; ball: number; n: number; p: Vec3 }
-  | { type: 'mini'; what: 'call' | 'drop' | 'flip' | 'splash' | 'pass' | 'steal' | 'golden'; ball: number; p: Vec3 }
+  | { type: 'mini'; what: 'call' | 'drop' | 'flip' | 'splash' | 'pass' | 'steal' | 'golden' | 'throw' | 'splat' | 'burst' | 'fire'; ball: number; p: Vec3 }
   | { type: 'over' };
 
 const COUNTDOWN = 3;

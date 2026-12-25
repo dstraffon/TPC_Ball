@@ -7,6 +7,8 @@ import { DROPS, WARNING } from '../sim/arena';
 import { Battle, LIVES, isBattle } from '../sim/battle';
 import { DraftBy, Match, POINTS, POINTS_TO_WIN, Rounds } from '../sim/match';
 import { Mini, MiniDef, isMini, miniDef } from '../sim/mini';
+import { BALLOON_OPEN, BALLOON_ROUNDS, Balloon } from '../sim/minis/balloon';
+import { Crown } from '../sim/minis/crown';
 import { Panic } from '../sim/minis/panic';
 import { Potato } from '../sim/minis/potato';
 import { Ball, HitWith, Race, RaceEvent, WEAPON_SLOT } from '../sim/race';
@@ -260,7 +262,7 @@ export class UI {
     document.body.classList.remove('battle');
     document.body.classList.add('mini');
     $('where').textContent = '';
-    html('intro', `<h2>${def.name}</h2><p>${worded(def.how)}</p><ul class="keys"><li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</li><li><kbd>Space</kbd> Jump</li></ul><small>The better you do, the sooner you draft.</small>`);
+    html('intro', `<h2>${def.name}</h2><p>${worded(def.how)}</p><ul class="keys">${def.still ? '' : '<li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</li>'}<li><kbd>Space</kbd> ${def.space ?? 'Jump'}</li></ul><small>The better you do, the sooner you draft.</small>`);
     $('pause-race').textContent = `${def.name} · ${worded(def.how)}`;
   }
 
@@ -427,6 +429,8 @@ export class UI {
     html('board', (scoring ? race.order() : race.balls.map((o) => o.id)).map((i) => `<li class="${i === me ? 'me' : ''}${race.balls[i].lives <= 0 ? ' gone' : ''}">${ball(i)}<span>${esc(this.names[i])}</span>${tally(i)}</li>`).join(''));
     html('place', scoring ? `${race.tally[me]}<small>${def.unit![race.tally[me] === 1 ? 0 : 1]}</small>` : tries > 1 && b.lives > 0 ? hearts(b.lives, tries) : '');
 
+    // Balloon Bounce counts down each round, and the others the whole game.
+    const clock = race instanceof Balloon ? Math.max(0, BALLOON_OPEN - race.into) : race.left;
     // What everyone needs to look at: the color that is called, or the clock.
     const call = race instanceof Panic && race.time > 0 && race.closing === Infinity ? race.now : null;
     if (call && race.time >= call.call) {
@@ -434,13 +438,15 @@ export class UI {
       html('call', `<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="12" fill="${c.color}"/><path d="${c.shape}" fill="${c.mark}"/></svg><b>${c.name}!</b><u><i></i></u>`);
       const left = Math.max(0, (call.drop - race.time) / (call.drop - call.call));
       ($('call').querySelector('i') as HTMLElement).style.width = `${left * 100}%`;
-    } else html('call', scoring && race.time > 0 && race.closing === Infinity ? `<b class="${race.left <= 10 ? 'late' : ''}">${Math.ceil(race.left)}</b>` : '');
+    } else html('call', scoring && race.time > 0 && race.closing === Infinity ? `<b class="${(race instanceof Balloon ? clock <= 2 : clock <= 10) ? 'late' : ''}">${Math.ceil(clock)}</b>` : '');
 
     this.saidT -= dt;
     html('line',
       race.closing < Infinity || race.over ? ''
       : b.state === 'out' ? (this.role === 'solo' ? 'Press Enter to skip ahead' : 'You are out')
       : race instanceof Potato && race.holder >= 0 ? (race.holder === me ? 'You have the bomb! Touch someone!' : `${this.name(race.holder)} has the bomb`)
+      : race instanceof Crown && race.holder >= 0 ? (race.holder === me ? 'You have the crown! Run!' : `${this.name(race.holder)} has the crown`)
+      : race instanceof Balloon && race.time > 0 ? `Round ${race.round + 1} of ${BALLOON_ROUNDS}${race.pumps[me] < 0 ? '. It burst!' : race.open ? '' : '. Points in!'}`
       : this.saidT > 0 ? this.said : '');
   }
 

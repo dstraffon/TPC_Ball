@@ -617,7 +617,7 @@ function onEvent(e: RaceEvent) {
       if (e.ball === me) e.n > 0 ? sound.pick() : sound.reverse();
       break;
     case 'mini':
-      ({ call: () => sound.checkpoint(), drop: () => sound.rumble(), flip: () => sound.reverse(), golden: () => sound.box(), splash: () => e.ball === me && sound.goo(), pass: () => sound.toss(), steal: () => e.ball === me && sound.swap() })[e.what]();
+      ({ call: () => sound.checkpoint(), drop: () => sound.rumble(), flip: () => sound.reverse(), golden: () => sound.box(), splash: () => e.ball === me && sound.goo(), pass: () => sound.toss(), steal: () => e.ball === me && sound.swap(), throw: () => e.ball === me && sound.toss(), splat: () => e.ball >= 0 && sound.bonk(), burst: () => sound.boom(), fire: () => sound.punch() })[e.what]();
       break;
     case 'box':
       if (e.ball !== me) break;

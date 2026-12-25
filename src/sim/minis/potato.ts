@@ -1,7 +1,7 @@
 import { Ball } from '../race';
 import { Rng } from '../rng';
 import { addScaled, v3 } from '../vec';
-import { Brain, Mini, Wish, flat } from './base';
+import { Brain, Mini, Wish, flat, passPosts } from './base';
 
 /** Hot Potato: whoever holds the bomb when it goes off is out. Touch someone to hand it over. */
 const FUSES: [number, number][] = [[15, 20], [13, 17], [11, 15]];
@@ -90,7 +90,7 @@ export class Potato extends Mini {
       }
       const o = this.balls[brain.key];
       const lead = Math.min(0.45, flat(o.p, b.p) / 24);
-      return { to: this.around(b, v3(o.p.x + o.v.x * lead, 0, o.p.z + o.v.z * lead)), jump: o.p.y > 2.2 && b.grounded && flat(o.p, b.p) < 4 };
+      return { to: passPosts(b, v3(o.p.x + o.v.x * lead, 0, o.p.z + o.v.z * lead), POTATO_POSTS), jump: o.p.y > 2.2 && b.grounded && flat(o.p, b.p) < 4 };
     }
     // Run, away from the bomb and out of the corners.
     if (brain.t <= 0 || !brain.goal || flat(brain.goal, b.p) < 1) {
@@ -110,20 +110,6 @@ export class Potato extends Mini {
       }
     }
     const close = flat(chaser.p, b.p);
-    return { to: close > 11 ? null : brain.goal && this.around(b, brain.goal), jump: close < 3.6 && b.grounded && brain.rng.chance(0.012) };
-  }
-
-  /** Steers past a post that stands in the way. */
-  private around(b: Ball, to: { x: number; y: number; z: number }) {
-    const d = flat(to, b.p) || 1;
-    const [ux, uz] = [(to.x - b.p.x) / d, (to.z - b.p.z) / d];
-    for (const o of POTATO_POSTS) {
-      const along = (o.x - b.p.x) * ux + (o.z - b.p.z) * uz;
-      const aside = (o.x - b.p.x) * uz - (o.z - b.p.z) * ux;
-      if (along < 0 || along > Math.min(d, 5) || Math.abs(aside) > 2.4) continue;
-      const side = aside > 0 ? -1 : 1;
-      return v3(o.x + uz * side * 3, 0, o.z - ux * side * 3);
-    }
-    return to;
+    return { to: close > 11 ? null : brain.goal && passPosts(b, brain.goal, POTATO_POSTS), jump: close < 3.6 && b.grounded && brain.rng.chance(0.012) };
   }
 }
