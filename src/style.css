@@ -211,7 +211,7 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
   grid-template-rows: auto 1fr auto; align-items: center; overflow: hidden auto;
 }
 #draft :focus-visible { outline-color: #fff; }
-#draft header { position: relative; padding: calc(4vh + 40px) var(--side) 0; text-align: center; }
+#draft header { position: relative; z-index: 1; padding: calc(4vh + 40px) var(--side) 0; text-align: center; }
 #draft header::before {
   content: ''; position: absolute; inset: 0 0 auto; height: calc(4vh + 20px); --s: 72px;
   background: repeating-linear-gradient(90deg, var(--red) 0 var(--s), var(--paper) var(--s) calc(var(--s) * 2));
@@ -233,7 +233,7 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 .dome, .base { position: absolute; inset: 0; border-radius: 50%; }
 .dome { background: var(--tint); border: 4px solid var(--ink); transform-origin: 92% 62%; }
 .dome::after { content: ''; position: absolute; inset: 5%; border-radius: 50%; border: calc(var(--c) * .035) solid transparent; border-left-color: #fffc; transform: rotate(38deg); }
-.dome .figure { position: absolute; width: 62%; left: 19%; top: 5%; transition: transform .25s cubic-bezier(.3, 1.8, .5, 1); }
+.dome .figure { position: absolute; width: 62%; left: 19%; top: 5%; overflow: visible; transition: transform .25s cubic-bezier(.3, 1.8, .5, 1); }
 .base { background: linear-gradient(var(--shell) 0 0); border: 4px solid var(--ink); clip-path: inset(67% -5% -5% -5%); }
 .capsule::after { content: ''; position: absolute; left: -1.5%; right: -1.5%; top: 63%; height: 9%; border-radius: 99px; background: var(--lip); border: 4px solid var(--ink); }
 .capsule kbd { position: absolute; left: 50%; bottom: 5%; transform: translateX(-50%); z-index: 1; font: 400 calc(var(--c) * .1)/1 Chango, sans-serif; min-width: 1.9em; padding: .38em .5em .3em; visibility: hidden; background: var(--yellow); }
@@ -269,11 +269,12 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 #draft-order small { font-size: 14px; min-height: 1.2em; }
 /* Held up beside the hat, so the hat still shows. */
 .held { position: relative; height: 0; width: 66px; z-index: 1; }
-.held .icon { position: absolute; width: 46px; height: 46px; left: 48px; top: 2px; filter: drop-shadow(0 0 0 #fff); }
+.held .icon { position: absolute; width: 46px; height: 46px; left: 48px; top: 2px; }
+.held .icon, #build .icon { border-radius: 24%; box-shadow: 0 0 0 3px var(--ink); }
 @keyframes hop { 0% { transform: scale(1.08, .92); } 30% { transform: none; } 100% { transform: translateY(-16px) scale(.97, 1.04); } }
 #build { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: end; align-items: center; gap: 6px 14px; }
 #build b { font-weight: 800; }
-#build ul { display: flex; flex-wrap: wrap; gap: 8px; }
+#build ul { display: flex; flex-wrap: wrap; justify-content: end; gap: 12px; }
 #build li { position: relative; }
 #build .icon { display: block; width: 48px; height: 48px; }
 #build kbd { position: absolute; left: -5px; top: -5px; min-width: 20px; padding: 4px 5px 2px; font-size: 13px; box-shadow: none; }
