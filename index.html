@@ -83,6 +83,18 @@
   <div id="where"></div>
   <div id="big" role="status"></div>
   <div id="alert"></div>
+  <div id="speedo" role="img" aria-label="Speedometer">
+    <svg viewBox="0 0 200 200">
+      <circle class="face" cx="100" cy="100" r="98"/>
+      <path class="track" pathLength="100" d="M43.4 156.6A80 80 0 1 1 156.6 156.6"/>
+      <path class="fill" id="speedo-fill" pathLength="100" d="M43.4 156.6A80 80 0 1 1 156.6 156.6"/>
+      <g id="speedo-ticks"></g>
+      <path class="peak" id="speedo-peak" d="M100 8L93 -3L107 -3Z"/>
+      <path class="needle" id="speedo-needle" d="M96.5 100L98.8 30L101.2 30L103.5 100Z"/>
+      <circle class="hub" cx="100" cy="100" r="9"/>
+    </svg>
+    <b id="speedo-num">0</b><span>km/h</span>
+  </div>
   <div id="dash">
     <ul id="slots"></ul>
     <div id="health"><div id="health-fill"></div><span id="health-num"></span></div>

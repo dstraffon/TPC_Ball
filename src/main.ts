@@ -17,6 +17,7 @@ import { Match } from './sim/match';
 import { Race, RaceEvent, TICK, noInput } from './sim/race';
 import { Rng } from './sim/rng';
 import { generateTrack } from './sim/track';
+import { twistFor } from './sim/twist';
 import { ActiveId, UpgradeId, emptyLoadout } from './sim/upgrades';
 import { Screen, UI } from './ui/ui';
 
@@ -77,12 +78,12 @@ const newBot = (seat: number) => new Bot(seat, match.trackSeed(), difficulty, hu
 
 function startRace() {
   const seed = match.trackSeed();
-  race = new Race(generateTrack(seed), match.loadouts, seed);
+  race = new Race(generateTrack(seed), match.loadouts, seed, twistFor(seed, match.round));
   bots = RACERS.map((_, i) => (online?.role === 'guest' || humans.includes(i) ? null : newBot(i)));
   focus = me;
   const theme = pickTheme(match.seed, match.round);
   view.load(race, theme, focus, ui.names);
-  ui.where(theme.name);
+  ui.where(theme.name, race.twist);
   keys.clear();
   ui.newRace(focus);
   if (online?.role === 'host') {
@@ -407,7 +408,7 @@ function follow(s: Sync) {
 /** Things a guest hears from their own copy at once, rather than from the host a moment later. */
 const isLocal = (e: RaceEvent) =>
   e.type === 'count' || e.type === 'go' || e.type === 'over' ||
-  ((e.type === 'jump' || e.type === 'land' || e.type === 'pad' || e.type === 'use' || e.type === 'respawn') && e.ball === me);
+  ((e.type === 'jump' || e.type === 'land' || e.type === 'pad' || e.type === 'ride' || e.type === 'bonk' || e.type === 'use' || e.type === 'respawn') && e.ball === me);
 
 /* ---- Input ---- */
 
@@ -495,6 +496,15 @@ function onEvent(e: RaceEvent) {
     case 'jump': if (e.ball === me) sound.jump(); break;
     case 'land': if (e.ball === me) sound.land(); break;
     case 'pad': if (e.ball === me) e.kind === 'boost' ? sound.boost() : sound.bounce(); break;
+    case 'ride':
+      if (e.ball !== me) {
+        if (e.mystery && e.skip < 0) ui.feed(`${n(e.ball)} picked the wrong pipe`);
+        break;
+      }
+      if (e.kind === 'cannon') sound.cannon(); else if (e.kind === 'tube') sound.pipe(); else sound.loop();
+      if (e.mystery) ui.shout(e.skip > 40 ? 'Lucky pipe!' : e.skip < 0 ? 'Wrong way!' : 'Dud pipe!');
+      break;
+    case 'bonk': if (e.ball === me) sound.bonk(); break;
     case 'bump': if (e.a === me || e.b === me) sound.bump(e.power); break;
     case 'boom':
       if (e.target === me || e.owner === me) sound.boom();

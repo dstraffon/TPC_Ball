@@ -1,5 +1,6 @@
 import { Ball, Input, Race, noInput } from './race';
 import { Rng } from './rng';
+import { Gate, Hazard, bodyOf, nearestOn } from './toys';
 import { Shortcut, nextGap } from './track';
 import { clamp, wrapAngle } from './vec';
 import { Loadout, UPGRADES, UpgradeId, draftEffect } from './upgrades';
@@ -30,6 +31,12 @@ export class Bot {
   private cut: Shortcut | null = null;
   private judgedCut: Shortcut | null = null;
   private aimOff = 0;
+  /** A side entrance this bot has its eye on. */
+  private gate: Gate | null = null;
+  private judgedGate: Gate | null = null;
+  /** How far to one side it means to pass the next thing in the way. */
+  private dodge = 0;
+  private dodgeT = 0;
   private lastP = { x: 0, z: 0 };
 
   /** `pacers` are the racers (the humans) the bots try not to run away from. */
@@ -47,6 +54,11 @@ export class Bot {
     const me = race.balls[this.id];
     if (me.state !== 'racing' || race.time < 0) {
       this.cut = null;
+      return out;
+    }
+    if (me.ride >= 0) {
+      this.cut = this.gate = null;
+      this.lastP = { x: me.p.x, z: me.p.z };
       return out;
     }
     const S = race.track.samples;
@@ -69,14 +81,21 @@ export class Bot {
         this.laneT = 1;
       }
     }
-    const look = Math.round(clamp(speed * 0.42, 5, 13));
-    const q = at(look);
+    const look = Math.round(clamp(speed * 0.36, 5, 17));
+    let q = at(look);
     const room = Math.max(0, q.hw - me.stats.radius - 0.9);
     // Hug the inside a little in bends, otherwise wander.
     let lat = this.careless ? this.lane * (q.hw + 0.3) : clamp(this.lane * room + clamp(q.k * 30, -1, 1) * room * 0.5, -room, room);
     // Without a plan for it, a launch pad is something to steer around.
-    const pad = race.track.pads.find((p) => p.kind === 'launch' && me.idx > p.i0 - 26 && me.idx < p.i1);
+    const pad = race.track.pads.find((p) => p.kind === 'launch' && me.idx > p.i0 - 34 && me.idx < p.i1);
     if (pad && me.grounded) lat = -Math.sign(pad.lat) * room * 0.6;
+    this.pickGate(race, me);
+    if (this.gate) {
+      // Look no further than the entrance, so the line stays true.
+      const to = this.gate.i0 + 1 - me.idx;
+      if (to > 0 && to < look) q = at(to);
+      lat = this.gate.lat;
+    } else if (me.grounded) lat = this.dodged(race, me, lat, room, speed, dt);
     let aim = { x: q.p.x + q.r.x * lat, z: q.p.z + q.r.z * lat };
     const cut = this.cut;
     let along = 0;
@@ -85,7 +104,7 @@ export class Bot {
       const dz = cut.b.z - cut.a.z;
       const D = Math.hypot(dx, dz);
       along = ((me.p.x - cut.a.x) * dx + (me.p.z - cut.a.z) * dz) / D;
-      const u = (along + 12) / D;
+      const u = (along + 15) / D;
       aim = { x: cut.a.x + dx * u - (dz / D) * this.aimOff, z: cut.a.z + dz * u + (dx / D) * this.aimOff };
     }
     const want = Math.atan2(aim.x - me.p.x, aim.z - me.p.z);
@@ -95,7 +114,7 @@ export class Bot {
     // Slow for bends the ball cannot turn through, and to its own pace.
     let limit = me.stats.topSpeed * this.skill.pace * this.form * this.slack(race, me) * (me.boostT > 0 ? 1.5 : 1);
     // A shortcut is straight, so it can be taken flat out.
-    for (let i = 4; i < 32 && !cut; i += 3) {
+    for (let i = 4; i < 42 && !cut; i += 3) {
       const k = Math.abs(at(i).k);
       if (k > 0.005) limit = Math.min(limit, (me.stats.turn * 0.72) / k + i * 0.4);
     }
@@ -117,6 +136,9 @@ export class Bot {
       if (toGap < this.jumpAt + speed * 0.03) out.jump = true;
     } else if (!gap || toGap > 20) this.judgedGap = -1;
 
+    // Hop over a bar as it comes round.
+    if (me.grounded && race.track.hazards.some((h) => h.kind === 'sweeper' && Math.abs(h.idx - me.idx) < 16 && this.barNear(race, me, h, speed))) out.jump = !me.jumpHeld;
+
     // A spare mid-air jump is for saving a fall.
     if (!this.cut && !me.grounded && me.airJumps > 0 && me.v.y < -6 && me.p.y < S[me.idx].p.y) out.jump = !me.jumpHeld;
 
@@ -136,6 +158,58 @@ export class Bot {
     return out;
   }
 
+  /** Lines up for a pipe or cannon at the side of the road, if this bot fancies it. */
+  private pickGate(race: Race, me: Ball) {
+    if (this.gate) {
+      if (me.idx > this.gate.i1 || me.idx < this.gate.i0 - 60) this.gate = null;
+      return;
+    }
+    if (this.cut || race.track.samples[me.idx].strip) return;
+    const next = race.track.gates.find((g) => g.halfWidth < 2 && g.rides.length === 1 && me.idx < g.i0 - 12 && me.idx > g.i0 - 45);
+    if (!next || next === this.judgedGate) return;
+    this.judgedGate = next;
+    if (this.rng.chance(this.skill.daring)) this.gate = next;
+  }
+
+  private barNear(race: Race, me: Ball, h: Hazard, speed: number): boolean {
+    if (this.careless || this.id % 4 === Math.floor(race.time) % 4) return false;
+    const t = 0.22;
+    const p = { x: me.p.x + me.v.x * t, y: me.p.y, z: me.p.z + me.v.z * t };
+    const q = nearestOn(bodyOf(race.track.samples, h, race.time + t), p);
+    return speed > 6 && Math.hypot(q.x - p.x, q.z - p.z) < 2.6;
+  }
+
+  /** Where to steer to miss whatever is swinging or rolling ahead. */
+  private dodged(race: Race, me: Ball, lat: number, room: number, speed: number, dt: number): number {
+    this.dodgeT -= dt;
+    if (this.dodgeT <= 0) {
+      this.dodgeT = this.skill.think * 0.25;
+      this.dodge = NaN;
+      const S = race.track.samples;
+      let first = Infinity;
+      for (const h of race.track.hazards) {
+        if (h.to > me.idx + 45 || h.idx < me.idx) continue;
+        const now = bodyOf(S, h, race.time);
+        const dist = Math.hypot(now.a.x - me.p.x, now.a.z - me.p.z);
+        const rolling = h.kind === 'boulder';
+        const eta = dist / Math.max(12, speed + (rolling ? h.speed : 0));
+        const then = bodyOf(S, h, race.time + eta);
+        // A bar covers the whole road: nothing for it but luck.
+        if (h.kind === 'sweeper' || dist > 45 || eta > first) continue;
+        const near = S[me.idx];
+        if (rolling && (now.a.x - me.p.x) * near.t.x + (now.a.z - me.p.z) * near.t.z < 0) continue;
+        const s = S[h.idx];
+        const c = rolling ? h.lat : (then.a.x - s.p.x) * s.r.x + (then.a.z - s.p.z) * s.r.z;
+        const need = then.r + me.stats.radius + 0.7;
+        if (Math.abs(me.lat - c) > need + 1) continue;
+        first = eta;
+        const side = Math.sign(me.lat - c) || 1;
+        this.dodge = Math.abs(c + side * need) < room + 0.6 ? c + side * need : c - side * need;
+      }
+    }
+    return Number.isNaN(this.dodge) ? lat : clamp(this.dodge, -room - 0.4, room + 0.4);
+  }
+
   /** Decides whether to go for the next shortcut, and notices when one is over. */
   private pickShortcut(race: Race, me: Ball) {
     const { samples, shortcuts } = race.track;
@@ -144,7 +218,7 @@ export class Bot {
     if (cut) {
       const speed = Math.hypot(me.v.x, me.v.z);
       const left = cut.off - me.idx;
-      const tooSlow = onMain && me.grounded && left > 8 && left < 14 && speed < cut.minSpeed;
+      const tooSlow = onMain && me.grounded && left > 8 && left < 16 && speed < cut.minSpeed;
       // Back on the main road, by plan or not.
       const back = onMain && me.grounded && me.idx > cut.off + 12;
       const stuck = me.grounded && speed < 5;
