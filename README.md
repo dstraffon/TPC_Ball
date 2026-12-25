@@ -28,6 +28,7 @@ npm run build    # one self-contained file: dist/index.html
 
 - Every race is on a new random course with bends, hills, steep dives, floating steps, drops, jumps and bounce pads.
 - Every course has three shortcuts, marked by arrows and rings: a launch pad onto a high bridge, a leap off a bend onto a low road, and a spiral you can plunge past or be launched to the top of. Launch pads and leaps need speed. Fall off a shortcut and you restart from where you left the main road.
+- A match visits every environment before one comes back: candyland, jungle, desert, neon city, Atlantis, snowy peaks and a volcano.
 - Fall off, and you are put back on the road after a delay. You are moved back if you need a run-up.
 - Hits from rivals and abilities cost health. At zero you pop, then return with full health.
 - After each race, five upgrades go up for draft. Last place picks first, and a taken upgrade is gone for that round.
@@ -63,5 +64,7 @@ VITE_PEER_HOST=localhost:9000 npm run dev
 | `src/net/sync.ts` | Prediction and correction, which hide lag |
 | `src/net/protocol.ts` | Messages between host and guests. Raise `VERSION` when they or the race rules change |
 | `src/net/room.ts` | Lobby codes and connections |
-| `src/render` | three.js view, camera, effects and colour themes |
+| `src/render/theme.ts` | Environments: names, colours, light, and the order they come up in |
+| `src/render/scenery` | What each environment is built from, one file each. `kit.ts` has the shared tools |
+| `src/render` | three.js view, camera, effects |
 | `src/ui`, `src/style.css` | Menus, HUD and draft screen |
