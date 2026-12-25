@@ -272,7 +272,7 @@ describe('races', () => {
       const race = runRace(seed);
       expect(race.balls.filter((b) => b.state === 'finished').length, `seed ${seed}`).toBeGreaterThanOrEqual(3);
     }
-  }, 30_000);
+  });
 
   it('put a fallen ball back on the road after a delay', () => {
     const race = new Race(generateTrack(1), [emptyLoadout(), emptyLoadout()], 1);
