@@ -101,5 +101,6 @@ VITE_PEER_HOST=localhost:9000 npm run dev
 | `src/render/arena.ts` | Battle platforms, boxes, bombs and the glove |
 | `src/render/car.ts` | The four cars, their paint, wheels and springs. `src/look.ts` switches between balls and cars |
 | `src/render/gadgets.ts` | The contraption that pops out of a ball for each active ability. For show only, and it should match the icon |
+| `src/render/flames.ts` | The burning tail and tracks of anyone who is boosted, by a pad or by Speed Boost |
 | `src/ui/icons.ts` | The character and colour for each upgrade |
 | `src/ui`, `src/style.css` | Menus, HUD and draft screen |

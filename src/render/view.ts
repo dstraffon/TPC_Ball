@@ -1,18 +1,20 @@
 import * as THREE from 'three';
 import { RACERS } from '../racers';
-import { GOO_RADIUS, PULL_RADIUS, Race, RaceEvent, TICK } from '../sim/race';
+import { GOO_RADIUS, PULL_RADIUS, PULSE_RADIUS, Race, RaceEvent, TICK } from '../sim/race';
 import { GLOVE_REACH, isBattle } from '../sim/battle';
 import { Vec3, clamp, lerp, wrapAngle } from '../sim/vec';
 import { ArenaStage, Punch } from './arena';
 import { BallMesh } from './ballMesh';
 import { Course } from './course';
 import { discard } from './discard';
+import { Tracks } from './flames';
 import { Podium } from './podium';
 import { sky } from './sky';
 import { ENVIRONMENTS, Theme } from './theme';
 
 const Y = new THREE.Vector3(0, 1, 0);
 const CONFETTI = ['#ff3b2f', '#ffe14d', '#2bb8ff', '#ff7ac8', '#5ee0b0', '#ffffff'];
+const FIRE = ['#ff3b1f', '#ff7a1a', '#ffd21f', '#fff6c9'];
 const MAX_BITS = 500;
 
 interface Bit {
@@ -47,6 +49,7 @@ export class View {
   private bitMesh: THREE.InstancedMesh;
   private bitNext = 0;
   private rings: Ring[] = [];
+  private tracks: Tracks;
   private camYaw = 0;
   private camPos = new THREE.Vector3();
   private camLook = new THREE.Vector3();
@@ -75,7 +78,8 @@ export class View {
       this.bitMesh.setMatrixAt(i, zero);
       this.bitMesh.setColorAt(i, new THREE.Color('#fff'));
     }
-    this.scene.add(this.bitMesh);
+    this.tracks = new Tracks(this.calm);
+    this.scene.add(this.bitMesh, this.tracks.mesh);
     const fit = () => {
       this.renderer.setSize(innerWidth, innerHeight, false);
       this.camera.aspect = innerWidth / innerHeight;
@@ -171,6 +175,8 @@ export class View {
     this.goos.clear();
     for (const r of this.rings) this.scene.remove(r.mesh);
     this.rings = [];
+    this.tracks.clear();
+    this.tracks.draw(0, 1);
   }
 
   /** A bot and a person can swap a seat mid-race. */
@@ -234,13 +240,18 @@ export class View {
         if (e.ball === focus) this.shake = 0.6;
         break;
       case 'pad':
-        this.burst(race.balls[e.ball].p, 14, 8, e.kind === 'boost' ? ['#12d8ff', '#ffffff'] : ['#ff2f7d', '#ffe94a']);
+        if (e.kind === 'boost') this.burst(race.balls[e.ball].p, 26, 10, FIRE, 0.36);
+        else this.burst(race.balls[e.ball].p, 14, 8, ['#ff2f7d', '#ffe94a']);
         break;
       case 'use':
         // Both ends of a swap get their hoops when it lands.
         if (e.ability !== 'swap') this.balls[e.ball].rig.use(e.ability, RACERS[e.ball].color, e.target);
-        if (e.ability === 'pulse') for (let i = 0; i < 3; i++) this.ring(e.ball, i % 2 ? '#ffe14d' : '#ffffff', 1, 13 - i * 3, 0.45);
+        if (e.ability === 'pulse') for (let i = 0; i < 3; i++) this.ring(e.ball, i % 2 ? '#ffe14d' : '#ffffff', 1, PULSE_RADIUS - i * 4, 0.5);
         if (e.ability === 'pull') for (let i = 0; i < 4; i++) this.ring(e.ball, i % 2 ? '#ffffff' : '#7b2ff2', PULL_RADIUS * (0.35 + i * 0.2), 1, 0.6 + i * 0.5);
+        if (e.ability === 'boost') {
+          this.burst(race.balls[e.ball].p, 44, 14, FIRE, 0.42);
+          if (e.ball === focus) this.shake = 0.35;
+        }
         if (e.ability === 'superjump') this.burst(race.balls[e.ball].p, 24, 9, ['#5ee0b0', '#ffffff']);
         if (e.ability === 'shield') this.ring(e.ball, '#3fd4ff', 3, 1.4, 0.3);
         break;
@@ -339,7 +350,9 @@ export class View {
       m.ice.visible = b.slowT > 0;
       m.dizzy.visible = b.reversedT > 0;
       m.dizzy.rotation.y -= dt * 6;
-      if (b.boostT > 0 && b.state === 'racing') this.trail(x, y, z, b.v);
+      const lit = b.boostT > 0 && b.state === 'racing';
+      m.tail.update(this.time, dt, lit);
+      this.tracks.lay(b, m.rig.group, lit, dt);
       // Dust from a ball that has been sent flying.
       if (b.reelT > 0.25 && b.state === 'racing') this.burst({ x, y: y - 0.4, z }, 1, 2, ['#ffffff', RACERS[i].color], 0.5);
 
@@ -367,6 +380,7 @@ export class View {
     this.drawMissiles(race, alpha, dt);
     this.drawGoos(race);
     this.drawBits(dt);
+    this.tracks.draw(this.time, dt);
     this.rings = this.rings.filter((r) => {
       r.t += dt / r.dur;
       const c = race.balls[r.follow];
@@ -477,10 +491,6 @@ export class View {
     const climb = Math.atan2(b.v.y, Math.max(6, Math.hypot(b.v.x, b.v.z)));
     const left = kind ? new THREE.Vector3(b.v.z, 0, -b.v.x) : new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
     return left.lengthSq() ? q.setFromAxisAngle(left.normalize(), -climb * (kind ? 1 : 0.65)) : q;
-  }
-
-  private trail(x: number, y: number, z: number, v: { x: number; y: number; z: number }) {
-    this.burst({ x: x - v.x * 0.03, y: y - 0.3, z: z - v.z * 0.03 }, 1, 2, [CONFETTI[Math.floor(Math.random() * CONFETTI.length)]], 0.45);
   }
 
   private drawMissiles(race: Race, alpha: number, dt: number) {
