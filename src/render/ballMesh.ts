@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Racer } from '../racers';
+import { Rig } from './gadgets';
 
 function pattern(r: Racer): THREE.Texture {
   const cv = document.createElement('canvas');
@@ -142,14 +143,19 @@ export class BallMesh {
   shield: THREE.Mesh;
   /** Bubble Shield. */
   bubble: THREE.Mesh;
+  /** Seconds since the bubble began to grow. */
+  blown = 0;
   ice: THREE.Mesh;
   dizzy: THREE.Group;
+  /** Whatever its abilities have popped out of it. */
+  rig: Rig;
   shadow: THREE.Mesh;
   tag: Tag | null;
   /** Rendered size, eased towards the real radius. */
   scale = 1;
 
-  constructor(public racer: Racer, showTag: boolean) {
+  constructor(public racer: Racer, showTag: boolean, calm = false) {
+    this.rig = new Rig(calm);
     this.shell = new THREE.Mesh(
       new THREE.SphereGeometry(1, 36, 24),
       new THREE.MeshPhongMaterial({ map: pattern(racer), shininess: 90, specular: 0x888888 }),
@@ -178,7 +184,7 @@ export class BallMesh {
       new THREE.CircleGeometry(1, 24),
       new THREE.MeshBasicMaterial({ color: '#14082e', transparent: true, opacity: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
     );
-    this.group.add(this.shell, this.hat, this.shield, this.bubble, this.ice, this.dizzy);
+    this.group.add(this.shell, this.hat, this.shield, this.bubble, this.ice, this.dizzy, this.rig.group);
     this.tag = showTag ? new Tag(racer) : null;
   }
 }
