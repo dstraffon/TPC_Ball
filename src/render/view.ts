@@ -61,6 +61,8 @@ export class View {
   private snap = true;
   private shake = 0;
   private time = 0;
+  /** Fireworks still to go off around whoever won. */
+  private salute = { who: 0, left: 0, t: 0 };
   private calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   /** Someone reached their podium block. Place 0 is the champion. */
   onLanding: (place: number) => void = () => {};
@@ -163,6 +165,7 @@ export class View {
   /** Takes away the race, podium or garage on show. */
   private clear() {
     this.offsets = null;
+    this.salute.left = 0;
     if (this.stage) {
       this.scene.remove(this.stage.group);
       this.stage.dispose();
@@ -250,7 +253,11 @@ export class View {
         if (e.ball === focus) this.snap = true;
         break;
       case 'finish':
-        this.burst(race.balls[e.ball].p, 90, 17);
+        this.burst(race.balls[e.ball].p, e.place === 1 ? 160 : 90, e.place === 1 ? 21 : 17, CONFETTI, e.place === 1 ? 0.45 : 0.28);
+        if (e.place > 1) break;
+        this.salute = { who: e.ball, left: 6, t: 0.3 };
+        // No jolt for someone still driving.
+        if (e.ball === focus || isMini(race) || isBattle(race)) this.shake = 0.9;
         break;
       case 'land':
         this.burst(race.balls[e.ball].p, 6, 5, ['#ffffff'], 0.2);
@@ -418,6 +425,7 @@ export class View {
       discard(o.group);
       return false;
     });
+    this.fireworks(dt);
     this.drawMissiles(race, alpha, dt);
     this.drawGoos(race);
     this.drawBits(dt);
@@ -438,6 +446,16 @@ export class View {
     this.course?.update(this.time, race.time + (alpha - 1) * TICK, this.camera.position);
     this.moveSky();
     this.renderer.render(this.scene, this.camera);
+  }
+
+  private fireworks(dt: number) {
+    const s = this.salute;
+    if (s.left <= 0 || this.calm || (s.t -= dt) > 0) return;
+    s.left--;
+    s.t = 0.32;
+    const { x, y, z } = this.balls[s.who].group.position;
+    const a = Math.random() * Math.PI * 2;
+    this.burst({ x: x + Math.cos(a) * 6, y: y + 3 + Math.random() * 4, z: z + Math.sin(a) * 6 }, 45, 13, [RACERS[s.who].color, '#ffe14d', '#ffffff'], 0.4);
   }
 
   private moveSky() {

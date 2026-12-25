@@ -16,6 +16,7 @@ import { CALLS } from '../calls';
 import { figure, icon, tint } from './icons';
 import { worded } from '../style';
 import { racer } from './racer';
+import { WinnerBanner } from './winner';
 
 const ORD = ['1st', '2nd', '3rd', '4th'];
 const $ = (id: string) => document.getElementById(id)!;
@@ -93,6 +94,7 @@ export class UI {
   onGarage: () => void = () => {};
   onMute: () => void = () => {};
   private bigT = 0;
+  private winner = new WinnerBanner($('win'));
   private slotCount = -1;
   /** The one line of text during a race, and how long it has left. */
   private said = '';
@@ -165,6 +167,7 @@ export class UI {
     const from = document.body.dataset.screen;
     document.body.dataset.screen = s;
     if (s !== 'hud') this.big('');
+    if (s !== 'hud' && s !== 'results') this.winner.clear();
     const focus = { title: from === 'settings' || from === 'help' || from === 'friends' || from === 'garage' ? `to-${from}` : 'play', settings: 'settings-done', help: 'help-done', friends: ($('name') as HTMLInputElement).value ? 'code' : 'name', garage: 'garage-done', lobby: from === 'garage' ? 'lobby-garage' : '', results: 'results-next', champion: 'champ-next', draft: '', hud: '' }[s];
     if (focus) $(focus).focus({ preventScroll: true });
     else (document.activeElement as HTMLElement | null)?.blur();
@@ -239,6 +242,24 @@ export class UI {
     this.bigT = seconds;
   }
 
+  /** What the winner of the round on now has won. */
+  private prize(match: Match, round: number) {
+    return match.mini ? miniDef(match.mini.id).name : match.isBattle(round) ? 'the battle' : 'the race';
+  }
+  /** Someone just won. `driving` means we are still on the road, so it keeps out of the way. */
+  won(seat: number, match: Match, me: number, driving: boolean) {
+    this.big('');
+    this.winner.show({ seat, name: this.names[seat], mine: seat === me, prize: this.prize(match, match.round) }, driving ? 2.4 : 3, driving);
+  }
+  /** Puts the winner beside the results. Returns whether that set off a new explosion. */
+  crown(match: Match, me: number): boolean {
+    const fresh = !this.winner.up;
+    const seat = (match.mini?.order ?? match.lastOrder)[0];
+    if (fresh) this.winner.show({ seat, name: this.names[seat], mine: seat === me, prize: this.prize(match, match.history.length) }, 0);
+    this.winner.hold();
+    return fresh;
+  }
+
   /** Names the environment and this race's twist while the countdown runs. */
   where(place: string, twist: Twist, round: number, battle = false) {
     document.body.classList.toggle('battle', battle);
@@ -292,6 +313,7 @@ export class UI {
 
   /** Clears messages from the last race. */
   newRace() {
+    this.winner.clear();
     this.needle = 0;
     this.saidT = 0;
     this.compare(false);
@@ -351,6 +373,7 @@ export class UI {
   name = (i: number) => `${ball(i)}<b>${esc(this.names[i] ?? '')}</b>`;
 
   hud(race: Race, match: Match, me: number, dt: number) {
+    this.winner.tick(dt);
     if (this.bigT > 0 && (this.bigT -= dt) <= 0) this.big('');
     if (isMini(race)) return this.miniHud(race, match, me, dt);
     const b = race.balls[me];
@@ -475,7 +498,7 @@ export class UI {
     const { id, order, tally } = match.mini!;
     const def = miniDef(id);
     const did = (i: number) => def.unit ? `${tally[i]} ${def.unit[tally[i] === 1 ? 0 : 1]}` : tally[i] < 0 ? 'Still standing' : `Out after ${Math.round(tally[i])} s`;
-    $('results-title').textContent = order![0] === me ? `You win ${def.name}!` : `${this.names[order![0]]} wins ${def.name}`;
+    $('results-title').textContent = def.name;
     $('results-sub').textContent = 'That settles who drafts first.';
     html('results-list', order!.map((i, k) => `<li class="${i === me ? 'me' : ''}"><strong>${ORD[k]}</strong>${ball(i, 'lg')}<span>${esc(this.names[i])}</span><small>${did(i)}</small></li>`).join(''));
     this.nextButton('results-next', 'Go to the draft');
@@ -484,11 +507,10 @@ export class UI {
   results(times: readonly number[], match: Match, me: number) {
     if (match.mini?.order) return this.miniResults(match, me);
     const battle = match.isBattle(match.history.length);
-    const kind = battle ? 'battle' : 'race';
     const fate = (t: number) => (t < Infinity ? `Out after ${Math.round(t)} s` : 'Still standing');
     const order = match.lastOrder;
     const scores = match.scores();
-    $('results-title').textContent = order[0] === me ? `You win the ${kind}!` : `${this.names[order[0]]} wins the ${kind}`;
+    $('results-title').textContent = battle ? 'Battle results' : 'Race results';
     const lead = match.standings()[0];
     const champ = match.champion();
     $('results-sub').textContent = champ >= 0 ? `${lead === me ? 'You have' : `${this.names[lead]} has`} ${scores[lead]} points. That decides the match!`
