@@ -6,7 +6,7 @@ import { RaceEvent } from '../sim/race';
 import { UPGRADES } from '../sim/upgrades';
 
 /** Raise this whenever the messages or the race rules change, so mismatched copies refuse to mix. */
-export const VERSION = 16;
+export const VERSION = 17;
 export const NAME_LENGTH = 12;
 
 export type Phase = 'lobby' | 'race' | 'results' | 'draft' | 'champion';
@@ -50,6 +50,7 @@ export function checkSync(s: Sync): Sync {
   const ok =
     s.seats.length === 4 && seat(s.you) && num(s.raceId) && num(s.pickLeft) && ROUNDS.includes(s.rounds) && DRAFT_BY.includes(s.draftBy) &&
     num(m.seed) && num(m.round) && ROUNDS.includes(m.rounds) && DRAFT_BY.includes(m.draftBy) && m.history.length <= 50 && m.history.every(everyone) &&
+    m.minis.length <= m.history.length && m.minis.every(everyone) &&
     (!m.mini || (Object.hasOwn(MINIS, m.mini.id) && (!m.mini.order || everyone(m.mini.order)) && m.mini.tally.length <= 4 && m.mini.tally.every(num))) &&
     s.times.every((t) => t === null || num(t)) && m.loadouts.length === 4 &&
     m.loadouts.every((l) => l.actives.length <= 5 && l.actives.every((a) => upgrade(a.id) && num(a.level)) && Object.entries(l.passives).every(([k, n]) => upgrade(k) && num(n))) &&

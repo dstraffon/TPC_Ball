@@ -13,6 +13,8 @@ export interface Win {
   mine: boolean;
   /** What they won, such as "the race" or a mini game's name. */
   prize: string;
+  /** Points from the Nutback Bonus, if they earned it. */
+  nutback?: number;
 }
 
 const CONFETTI = ['#ff3b2f', '#ffe14d', '#2bb8ff', '#ff7ac8', '#5ee0b0', '#ffffff'];
@@ -30,6 +32,17 @@ function blast(size: number, spikes: number) {
 const BLAST = `<svg class="blast" viewBox="-104 -79 208 158" aria-hidden="true">
   <path d="${blast(1, 17)}" fill="#fff8e8" stroke="#1a1030" stroke-width="3" stroke-linejoin="round"/>
   <path d="${blast(0.87, 17)}" fill="var(--who)"/></svg>`;
+
+/** An acorn with a grudge, and an arrow for the way back up. */
+export const NUT = `<svg class="nut" viewBox="-52 -56 104 112" aria-hidden="true"><g stroke="#1a1030" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M2 -34Q4 -48 14 -52" fill="none" stroke-width="9"/>
+  <path d="M-30 -8Q-32 30 0 50Q32 30 30 -8Z" fill="#f59a2e"/>
+  <path d="M-38 -8Q-38 -36 0 -37Q38 -36 38 -8Q0 4 -38 -8Z" fill="#8a4a1c"/>
+  <path d="M-18 4L-5 10M18 4L5 10" fill="none"/>
+  <path d="M-13 26Q2 36 15 22" fill="#fff"/></g>
+  <circle cx="-10" cy="15" r="4.5" fill="#1a1030"/><circle cx="10" cy="15" r="4.5" fill="#1a1030"/></svg>`;
+const PLATE = `<svg class="plate" viewBox="-100 -34 200 68" preserveAspectRatio="none" aria-hidden="true">
+  <path d="M-97 -14L-86 -20L-92 -30L-30 -25L-24 -33L10 -26L70 -32L74 -24L96 -26L88 -12L98 -2L89 8L96 24L60 23L54 32L20 25L-40 33L-46 25L-90 29L-84 14L-98 4Z" fill="#2fae4a" stroke="#1a1030" stroke-width="3" stroke-linejoin="round"/></svg>`;
 
 const el = (tag: string, cls: string, text = '') => Object.assign(document.createElement(tag), { className: cls, textContent: text });
 
@@ -75,6 +88,17 @@ export class WinnerBanner {
     words.append(line(who, 21, 0), line(verb, 21, [...who].length), el('span', 'prize', w.prize));
     // Read out as one sentence instead of letter by letter.
     badge.append(words, el('span', 'spoken', `${who} ${w.mine ? 'win' : 'wins'} ${w.prize}!`));
+    if (w.nutback) {
+      badge.classList.add('bonus');
+      const nut = el('div', 'nutback');
+      nut.setAttribute('aria-hidden', 'true');
+      nut.innerHTML = PLATE + NUT;
+      const text = el('p', 'shout');
+      text.append(line('Nutback', 19, 0), line(`Bonus +${w.nutback}`, 12, 7));
+      nut.append(text);
+      badge.append(nut);
+      badge.querySelector('.spoken')!.append(` Nutback Bonus: ${w.nutback} extra points.`);
+    }
     if (!aside) {
       for (let i = 0; i < PIECES; i++) {
         const bit = el('i', 'bit');

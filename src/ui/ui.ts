@@ -4,7 +4,7 @@ import { CODE_LENGTH, cleanCode } from '../net/room';
 import { Difficulty } from '../sim/bot';
 import { DROPS, WARNING } from '../sim/arena';
 import { Battle, LIVES, isBattle } from '../sim/battle';
-import { DraftBy, Match, POINTS, POINTS_TO_WIN, Rounds } from '../sim/match';
+import { DraftBy, MINI_POINTS, Match, NUTBACK, POINTS, POINTS_TO_WIN, Rounds } from '../sim/match';
 import { Mini, MiniDef, isMini, miniDef } from '../sim/mini';
 import { BALLOON_OPEN, BALLOON_ROUNDS, Balloon } from '../sim/minis/balloon';
 import { Crown } from '../sim/minis/crown';
@@ -18,7 +18,7 @@ import { CALLS } from '../calls';
 import { figure, icon, tint } from './icons';
 import { worded } from '../style';
 import { racer } from './racer';
-import { WinnerBanner } from './winner';
+import { NUT, WinnerBanner } from './winner';
 
 const ORD = ['1st', '2nd', '3rd', '4th'];
 const $ = (id: string) => document.getElementById(id)!;
@@ -248,28 +248,33 @@ export class UI {
   private prize(match: Match, round: number) {
     return match.mini ? miniDef(match.mini.id).name : match.isBattle(round) ? 'the battle' : 'the race';
   }
-  /** Someone just won. `driving` means we are still on the road, so it keeps out of the way. */
-  won(seat: number, match: Match, me: number, driving: boolean) {
+  /** Someone just won. `driving` means we are still on the road, so it keeps out of the way. Returns whether they got the Nutback Bonus. */
+  won(seat: number, match: Match, me: number, driving: boolean): boolean {
     this.big('');
-    this.winner.show({ seat, name: this.names[seat], mine: seat === me, prize: this.prize(match, match.round) }, driving ? 2.4 : 3, driving);
+    // Mini games come after their round, so the bonus is not at stake in them.
+    const bonus = !match.mini && match.trailing(seat);
+    this.winner.show({ seat, name: this.names[seat], mine: seat === me, prize: this.prize(match, match.round), nutback: bonus ? NUTBACK.points : 0 }, (driving ? 2.4 : 3) + (bonus ? 2 : 0), driving);
+    return bonus;
   }
-  /** Puts the winner beside the results. Returns whether that set off a new explosion. */
-  crown(match: Match, me: number): boolean {
+  /** Puts the winner beside the results. Returns whether that set off a new explosion, and with the Nutback Bonus in it. */
+  crown(match: Match, me: number): { fresh: boolean; bonus: boolean } {
     const fresh = !this.winner.up;
     const seat = (match.mini?.order ?? match.lastOrder)[0];
-    if (fresh) this.winner.show({ seat, name: this.names[seat], mine: seat === me, prize: this.prize(match, match.history.length) }, 0);
+    const bonus = !match.mini?.order && match.nutbacks().at(-1) === seat;
+    if (fresh) this.winner.show({ seat, name: this.names[seat], mine: seat === me, prize: this.prize(match, match.history.length), nutback: bonus ? NUTBACK.points : 0 }, 0);
     this.winner.hold();
-    return fresh;
+    return { fresh, bonus };
   }
 
   /** Names the environment and this race's twist while the countdown runs. */
-  where(place: string, twist: Twist, round: number, battle = false) {
+  where(place: string, twist: Twist, round: number, battle = false, trailing = false) {
     document.body.classList.toggle('battle', battle);
     document.body.classList.remove('mini');
     const rule = battle ? 'Battle! Knock everyone off. Three lives each.' : twist === 'none' ? '' : worded(`${TWISTS[twist].name}: ${TWISTS[twist].blurb}`);
     const e = $('where').cloneNode() as HTMLElement;
     e.textContent = place;
     if (rule) e.append(Object.assign(document.createElement('small'), { textContent: rule }));
+    if (trailing) e.append(Object.assign(document.createElement('small'), { className: 'chance', textContent: `Win this for a Nutback Bonus! +${NUTBACK.points}` }));
     // A fresh element starts its animation again.
     $('where').replaceWith(e);
     $('pause-race').textContent = [`Round ${round}`, place, rule].filter(Boolean).join(' · ');
@@ -280,7 +285,7 @@ export class UI {
     document.body.classList.remove('battle');
     document.body.classList.add('mini');
     $('where').textContent = '';
-    html('intro', `<h2>${def.name}</h2><p>${worded(def.how)}</p><ul class="keys">${def.still ? '' : '<li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</li>'}<li><kbd>Space</kbd> ${def.space ?? 'Jump'}</li></ul><small>The better you do, the sooner you draft.</small>`);
+    html('intro', `<h2>${def.name}</h2><p>${worded(def.how)}</p><ul class="keys">${def.still ? '' : '<li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</li>'}<li><kbd>Space</kbd> ${def.space ?? 'Jump'}</li></ul><small>The better you do, the sooner you draft. The top three also score ${MINI_POINTS[0]}, ${MINI_POINTS[1]} and ${MINI_POINTS[2]} points.</small>`);
     $('pause-race').textContent = `${def.name} · ${worded(def.how)}`;
   }
 
@@ -506,9 +511,19 @@ export class UI {
     const def = miniDef(id);
     const did = (i: number) => def.unit ? `${tally[i]} ${def.unit[tally[i] === 1 ? 0 : 1]}` : tally[i] < 0 ? 'Still standing' : `Out after ${Math.round(tally[i])} s`;
     $('results-title').textContent = def.name;
-    $('results-sub').textContent = 'That settles who drafts first.';
-    html('results-list', order!.map((i, k) => `<li class="${i === me ? 'me' : ''}"><strong>${ORD[k]}</strong>${ball(i, 'lg')}<span>${esc(this.names[i])}</span><small>${did(i)}</small></li>`).join(''));
-    this.nextButton('results-next', 'Go to the draft');
+    const scores = match.scores();
+    const over = match.champion() >= 0;
+    $('results-sub').textContent = over ? this.lead(match, me) : `That settles who drafts first. ${this.lead(match, me)}`;
+    html('results-list', order!.map((i, k) => `<li class="${i === me ? 'me' : ''}"><strong>${ORD[k]}</strong>${ball(i, 'lg')}<span>${esc(this.names[i])}</span><small>${did(i)}</small><em>+${MINI_POINTS[k]}</em>${score(scores[i], i)}</li>`).join(''));
+    this.nextButton('results-next', over ? 'See the champion' : 'Go to the draft');
+  }
+
+  /** Who is in front, and what that means. */
+  private lead(match: Match, me: number) {
+    const [first] = match.standings();
+    const points = `${match.scores()[first]} points`;
+    return match.champion() >= 0 ? `${first === me ? 'You have' : `${this.names[first]} has`} ${points}. That decides the match!`
+      : `${first === me ? 'You lead' : `${this.names[first]} leads`} with ${points}. First to ${POINTS_TO_WIN} wins the match.`;
   }
 
   results(times: readonly number[], match: Match, me: number) {
@@ -518,11 +533,10 @@ export class UI {
     const order = match.lastOrder;
     const scores = match.scores();
     $('results-title').textContent = battle ? 'Battle results' : 'Race results';
-    const lead = match.standings()[0];
     const champ = match.champion();
-    $('results-sub').textContent = champ >= 0 ? `${lead === me ? 'You have' : `${this.names[lead]} has`} ${scores[lead]} points. That decides the match!`
-      : `${lead === me ? 'You lead' : `${this.names[lead]} leads`} with ${scores[lead]} points. First to ${POINTS_TO_WIN} wins the match.`;
-    html('results-list', order.map((i, k) => `<li class="${i === me ? 'me' : ''}"><strong>${ORD[k]}</strong>${ball(i, 'lg')}<span>${esc(this.names[i])}</span><small>${battle ? fate(times[i]) : time(times[i])}</small><em>+${POINTS[k]}</em>${score(scores[i], i)}</li>`).join(''));
+    const nutback = match.nutbacks().at(-1);
+    $('results-sub').textContent = this.lead(match, me);
+    html('results-list', order.map((i, k) => `<li class="${i === me ? 'me' : ''}"><strong>${ORD[k]}</strong>${ball(i, 'lg')}<span>${esc(this.names[i])}</span><small>${battle ? fate(times[i]) : time(times[i])}</small>${i === nutback ? `<span class="extra" title="Nutback Bonus">${NUT}+${NUTBACK.points}</span>` : ''}<em>+${POINTS[k]}</em>${score(scores[i], i)}</li>`).join(''));
     this.nextButton('results-next', champ >= 0 ? 'See the champion' : match.miniDue ? 'Play for draft order' : 'Go to the draft');
   }
 
@@ -603,16 +617,19 @@ export class UI {
     $('champ-title').textContent = champ === me ? 'You are the champion!' : `${this.names[champ]} takes the match`;
     const scores = match.scores();
     const races = match.history.length;
-    $('champ-sub').textContent = `${scores[champ]} points in ${races} rounds. Here is how every round paid out.`;
+    $('champ-sub').textContent = `${scores[champ]} points in ${races} rounds. Here is how every round paid out.${match.minis.length ? ' Small numbers are from mini games.' : ''}`;
+    const nutbacks = match.nutbacks();
     const loot = (i: number) => {
       const l = match.loadouts[i];
       const ids = [...l.actives.map((a) => a.id), ...Object.entries(l.passives).filter(([, n]) => n).map(([id]) => id as UpgradeId)];
       return ids.map((id) => `<span title="${worded(UPGRADES[id].name)}">${icon(id)}</span>`).join('');
     };
     html('champ-table', `<thead><tr><th scope="col" colspan="2">Player</th>${match.history.map((_, r) => `<th scope="col"><abbr title="${match.isBattle(r + 1) ? 'Battle' : 'Race'}, round ${r + 1}">${r + 1}</abbr></th>`).join('')}<th scope="col">Total</th></tr></thead>
-      <tbody>${match.standings().map((i, k) => `<tr class="${i === me ? 'me' : ''}"><td>${ORD[k]}</td><th scope="row"><div>${ball(i, 'lg')}<span>${esc(this.names[i])}<small class="loot">${loot(i)}</small></span></div></th>${match.history.map((o) => {
+      <tbody>${match.standings().map((i, k) => `<tr class="${i === me ? 'me' : ''}"><td>${ORD[k]}</td><th scope="row"><div>${ball(i, 'lg')}<span>${esc(this.names[i])}<small class="loot">${loot(i)}</small></span></div></th>${match.history.map((o, r) => {
         const place = o.indexOf(i);
-        return `<td class="${place ? '' : 'won'}" title="${ORD[place]}">${POINTS[place]}</td>`;
+        const extra = MINI_POINTS[match.minis[r]?.indexOf(i) ?? -1] ?? 0;
+        const nut = nutbacks[r] === i;
+        return `<td class="${place ? '' : 'won'}" title="${ORD[place]}${nut ? `, with the Nutback Bonus of ${NUTBACK.points}` : ''}"><b>${POINTS[place] + (nut ? NUTBACK.points : 0)}</b>${nut ? NUT : ''}${extra ? `<small title="Mini game">+${extra}</small>` : ''}</td>`;
       }).join('')}<td class="total">${scores[i]}</td></tr>`).join('')}</tbody>`);
   }
 }

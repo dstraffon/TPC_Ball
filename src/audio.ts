@@ -93,5 +93,12 @@ export class Sound {
     this.tone('sawtooth', 131, 131, 1.1, 0.22, 0.42);
     [0.75, 1, 1.15, 1.45].forEach((t, i) => this.hiss(5200 - i * 700, 0.3, 0.45, t));
   }
+  /** Comes in just after `win`: a springy leap back up, then a cheeky chord. */
+  nutback() {
+    this.tone('sine', 110, 1300, 0.4, 0.8, 0.95);
+    this.hiss(3000, 0.5, 0.8, 1.3);
+    [[494, 1.32], [659, 1.46], [831, 1.6], [988, 1.74]].forEach(([f, t]) => this.tone('square', f, f * 1.02, 0.16, 0.26, t));
+    [659, 831, 988, 1319].forEach((f) => this.tone('square', f, f, 0.9, 0.15, 1.92));
+  }
   fanfare() { [523, 659, 784, 1047].forEach((f, i) => this.tone('square', f, f, i === 3 ? 0.6 : 0.16, 0.3, i * 0.13)); }
 }
