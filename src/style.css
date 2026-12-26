@@ -84,7 +84,7 @@ kbd {
 .settings { display: grid; gap: 14px; width: 100%; }
 #settings .settings { margin: 24px 0 28px; }
 fieldset { border: 0; margin: 0; padding: 0; display: flex; align-items: center; }
-legend { float: left; width: 88px; flex: none; font-weight: 700; }
+legend { float: left; width: 104px; flex: none; font-weight: 700; }
 fieldset label { position: relative; flex: 1; background: #1a103014; }
 fieldset label:first-of-type { border-radius: 99px 0 0 99px; }
 fieldset label:last-of-type { border-radius: 0 99px 99px 0; }
@@ -428,6 +428,10 @@ body:not(.mini) :is(#call, #intro) { display: none; }
 #champ-table .won b { font-weight: 800; text-decoration: underline 3px; text-underline-offset: 4px; }
 #champ-table .won small { margin-top: 5px; }
 #champ-table .total { font: 400 22px/1 Chango, sans-serif; }
+/* Long matches scroll sideways under the totals. */
+#champ-table tr > :last-child { position: sticky; right: 0; }
+#champ-table thead th:last-child { background: #f7f6fa; }
+#champ-table tbody tr:not(.me) > .total { background: linear-gradient(#1a10300d 0 0) #f7f6fa; }
 #champ-table .loot svg { width: 16px; height: 16px; }
 @media (max-width: 1100px) {
   #champion { align-content: end; }

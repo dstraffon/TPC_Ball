@@ -17,7 +17,7 @@ import { makeArena } from './sim/arena';
 import { Battle, isBattle } from './sim/battle';
 import { BattleBot } from './sim/battleBot';
 import { Bot, Difficulty, botDraft } from './sim/bot';
-import { DraftBy, Match, Rounds } from './sim/match';
+import { DraftBy, Match, Rounds, TARGETS, Target, USUAL_TARGET } from './sim/match';
 import { MiniBot, isMini, miniDef } from './sim/mini';
 import { Race, RaceEvent, TICK, WEAPON_SLOT, noInput } from './sim/race';
 import { Rng } from './sim/rng';
@@ -46,6 +46,8 @@ let screen: Screen = 'title';
 let difficulty: Difficulty = 'normal';
 let rounds: Rounds = 'mix';
 let draftBy: DraftBy = 'place';
+/** Points that win the next match. */
+let target: Target = USUAL_TARGET;
 let match = new Match(PLAYERS, 1);
 let race: Race;
 let bots: (Bot | BattleBot | MiniBot | null)[] = [];
@@ -77,7 +79,7 @@ let stopTicker = () => {};
 /** Counts attempts to get online, so an abandoned one cannot finish later. */
 let attempt = 0;
 
-type Saved = 'name' | 'bots' | 'rounds' | 'draft';
+type Saved = 'name' | 'bots' | 'rounds' | 'draft' | 'target';
 const store = {
   get(key: Saved) {
     try { return localStorage.getItem(`tpc-ball-${key}`) ?? ''; } catch { return ''; }
@@ -96,6 +98,8 @@ function loadSettings() {
   const draft = store.get('draft');
   if (draft === 'place' || draft === 'mini') draftBy = draft;
   ui.draftBy(draftBy);
+  target = TARGETS.find((t) => String(t) === store.get('target')) ?? target;
+  ui.target(target);
   ui.difficulty(difficulty);
   ui.rounds(rounds);
 }
@@ -195,7 +199,7 @@ function skipSpin() {
 }
 
 function startMatch() {
-  match = new Match(PLAYERS, freshSeed(), rounds, draftBy);
+  match = new Match(PLAYERS, freshSeed(), rounds, draftBy, target);
   draftRng = new Rng(match.seed + 1);
   openRace();
 }
@@ -368,7 +372,7 @@ function showLobby() {
   if (!online) return;
   dressUp();
   garage.reserve(reserved());
-  ui.lobby(online.room.code, cast, me, difficulty, rounds, draftBy);
+  ui.lobby(online.room.code, cast, me, difficulty, rounds, draftBy, target);
 }
 
 /** Colors that the other people in the lobby wear. */
@@ -387,7 +391,7 @@ function syncAll(phase: Phase) {
 function syncTo(g: Guest) {
   if (online?.role !== 'host') return;
   g.link.send({
-    t: 'sync', phase: online.phase, you: g.seat, seats: online.seats, difficulty, rounds, draftBy, raceId: online.raceId,
+    t: 'sync', phase: online.phase, you: g.seat, seats: online.seats, difficulty, rounds, draftBy, target, raceId: online.raceId,
     match: match.save(), times: finishTimes().map((t) => (t < Infinity ? t : null)), pickLeft: pickT, spun: spinT,
   } satisfies Sync);
 }
@@ -502,6 +506,7 @@ function follow(s: Sync) {
   difficulty = s.difficulty;
   rounds = s.rounds;
   draftBy = s.draftBy;
+  target = s.target;
   applySeats(s.seats);
   if (online.raceId < 0) dressUp();
   match = Match.load(s.match);
@@ -631,6 +636,12 @@ ui.onDraftBy = (d) => {
   draftBy = d;
   store.set('draft', d);
   ui.draftBy(d);
+  syncAll('lobby');
+};
+ui.onTarget = (t) => {
+  target = t;
+  store.set('target', String(t));
+  ui.target(t);
   syncAll('lobby');
 };
 ui.onStart = () => online?.role === 'host' && startMatch();

@@ -1,12 +1,12 @@
 import { Style, cleanStyle } from '../racers';
 import { Difficulty } from '../sim/bot';
-import { DRAFT_BY, DraftBy, MatchData, ROUNDS, Rounds } from '../sim/match';
+import { DRAFT_BY, DraftBy, MatchData, ROUNDS, Rounds, TARGETS, Target } from '../sim/match';
 import { MINIS } from '../sim/mini';
 import { RaceEvent } from '../sim/race';
 import { UPGRADES } from '../sim/upgrades';
 
 /** Raise this whenever the messages or the race rules change, so mismatched copies refuse to mix. */
-export const VERSION = 18;
+export const VERSION = 19;
 export const NAME_LENGTH = 12;
 
 export type Phase = 'lobby' | 'spin' | 'race' | 'results' | 'draft' | 'champion';
@@ -27,6 +27,7 @@ export interface Sync {
   /** What the next match will be made of. */
   rounds: Rounds;
   draftBy: DraftBy;
+  target: Target;
   raceId: number;
   match: MatchData;
   /** Finishing times, or null for did not finish. */
@@ -50,8 +51,8 @@ export function checkSync(s: Sync): Sync {
   const everyone = (o: number[]) => o.length === 4 && o.every(seat) && new Set(o).size === 4;
   const m = s.match;
   const ok =
-    s.seats.length === 4 && seat(s.you) && num(s.raceId) && num(s.pickLeft) && num(s.spun) && ROUNDS.includes(s.rounds) && DRAFT_BY.includes(s.draftBy) &&
-    num(m.seed) && num(m.round) && ROUNDS.includes(m.rounds) && DRAFT_BY.includes(m.draftBy) && m.history.length <= 50 && m.history.every(everyone) &&
+    s.seats.length === 4 && seat(s.you) && num(s.raceId) && num(s.pickLeft) && num(s.spun) && ROUNDS.includes(s.rounds) && DRAFT_BY.includes(s.draftBy) && TARGETS.includes(s.target) &&
+    num(m.seed) && num(m.round) && ROUNDS.includes(m.rounds) && DRAFT_BY.includes(m.draftBy) && TARGETS.includes(m.target) && m.history.length <= 50 && m.history.every(everyone) &&
     m.minis.length <= m.history.length && m.minis.every(everyone) &&
     (!m.mini || (Object.hasOwn(MINIS, m.mini.id) && (!m.mini.order || everyone(m.mini.order)) && m.mini.tally.length <= 4 && m.mini.tally.every(num))) &&
     s.times.every((t) => t === null || num(t)) && m.loadouts.length === 4 &&

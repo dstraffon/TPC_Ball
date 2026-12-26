@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Bot, botDraft } from '../src/sim/bot';
-import { Match, POINTS_TO_WIN, rollDraft } from '../src/sim/match';
+import { Match, TARGETS, rollDraft } from '../src/sim/match';
 import { CRATE_BACK, Race, TICK, noInput, WEAPON_SLOT } from '../src/sim/race';
 import { Rng } from '../src/sim/rng';
 import { generateTrack } from '../src/sim/track';
@@ -521,7 +521,7 @@ describe('races', () => {
 
 describe('scoring', () => {
   const after = (...orders: number[][]) => {
-    const m = new Match(4, 1);
+    const m = new Match(4, 1, 'mix', 'place', 50);
     for (const o of orders) m.finishRace(o);
     return m;
   };
@@ -542,6 +542,15 @@ describe('scoring', () => {
     expect(m.scores().slice(0, 2)).toEqual([54, 48]);
     expect(m.champion()).toBe(0);
     expect(Match.load(structuredClone(m.save())).champion()).toBe(0);
+  });
+
+  it('ends the match at the chosen target', () => {
+    for (const target of TARGETS) {
+      const m = new Match(4, 1, 'mix', 'place', target);
+      while (m.champion() < 0) m.finishRace([0, 1, 2, 3]);
+      expect(m.history).toHaveLength(target / 10);
+      expect(Match.load(structuredClone(m.save())).target).toBe(target);
+    }
   });
 
   it('gives the Nutback Bonus for a win from 10 or more behind, and only then', () => {
@@ -599,9 +608,10 @@ describe('drafting', () => {
       while (m.picker() >= 0) m.pick(botDraft(m.available(), m.loadouts[m.picker()], rng));
       m.nextRound();
     }
-    expect(m.scores()[champ]).toBeGreaterThanOrEqual(POINTS_TO_WIN);
+    expect(m.scores()[champ]).toBeGreaterThanOrEqual(m.target);
     expect(m.scores()[champ]).toBe(Math.max(...m.scores()));
-    expect(m.round).toBeLessThanOrEqual(9);
+    expect(m.target).toBe(70);
+    expect(m.round).toBeLessThanOrEqual(13);
   });
 });
 
