@@ -747,6 +747,15 @@ describe('abilities', () => {
     expect(tough.foe.state).toBe('racing');
   });
 
+  it('reverse wears off long before it can be used again', () => {
+    const d = duel('reverse');
+    d.fire();
+    expect(d.foe.reversedT).toBeGreaterThan(4);
+    d.wait(5);
+    expect(d.foe.reversedT).toBe(0);
+    expect(d.me.cooldowns[0]).toBeGreaterThan(20);
+  });
+
   it('goo catches a rival but not its owner', () => {
     const d = duel('goo', -5);
     d.fire();

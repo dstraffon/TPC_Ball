@@ -20,7 +20,7 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
   missile: active('missile', 'Missile Launch', 8, 'Blows up the next ball ahead in one hit. If you lead, it turns back.'),
   pull: active('pull', 'Gravity Pull', 9, 'Hauls back every rival up ahead and slings you past.'),
   pulse: active('pulse', 'Pulse', 6, 'A huge shockwave. Half the health of everyone around you, and up they go.'),
-  reverse: active('reverse', 'Reverse Controls', 14, 'Flips the steering of every rival in reach for four and a half seconds.'),
+  reverse: active('reverse', 'Reverse Controls', 30, 'Flips the steering of every rival in reach for four and a half seconds.'),
   shield: active('shield', 'Bubble Shield', 14, 'Heals you, then seven seconds safe from everything. Rivals bounce off you.'),
   freeze: active('freeze', 'Freeze Ray', 9, 'Freezes the nearest rival almost to a stop for three seconds.'),
   goo: active('goo', 'Goo Puddle', 5, 'Covers the road behind you. The next rival through it gets stuck fast.'),
