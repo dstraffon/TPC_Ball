@@ -346,6 +346,11 @@ export class View {
     }
   }
 
+  /** Jumps to whoever the camera follows next, instead of flying there. */
+  cut() {
+    this.snap = true;
+  }
+
   /** `alpha` is how far we are between the last two simulation ticks. */
   frame(race: Race, alpha: number, dt: number, focus: number, orbit: boolean) {
     this.time += dt;

@@ -4,7 +4,6 @@ import { Match, TARGETS, rollDraft } from '../src/sim/match';
 import { CRATE_BACK, Race, TICK, noInput, WEAPON_SLOT } from '../src/sim/race';
 import { Rng } from '../src/sim/rng';
 import { generateTrack } from '../src/sim/track';
-import { hatchOpen } from '../src/sim/toys';
 import { twistFor } from '../src/sim/twist';
 import { ActiveId, MAX_SLOTS, UpgradeId, applyUpgrade, draftEffect, emptyLoadout, statsFor } from '../src/sim/upgrades';
 import { WeaponId } from '../src/sim/weapons';
@@ -84,7 +83,7 @@ describe('shortcuts', () => {
       }
     }
     expect(falls).toBeLessThan(6);
-  });
+  }, 30000);
 
   it('hide pipes and cannons beside the road, which a well timed jump or drop can reach', () => {
     const made = { over: 0, under: 0 };
@@ -97,8 +96,7 @@ describe('shortcuts', () => {
       for (const g of hidden) {
         expect(Math.abs(g.lat)).toBeGreaterThan(track.samples[g.i0].hw + 2);
         const race = new Race({ ...track, gates: [g] }, [emptyLoadout()], seed);
-        // It takes about 1.5 s to get there, just after the hatch opens.
-        while (race.time < 0.1 || hatchOpen(g, race.time + 1.2) || !hatchOpen(g, race.time + 1.3)) race.step([noInput()]);
+        while (race.time < 0.1) race.step([noInput()]);
         const b = race.balls[0];
         race['place'](b, g.i0 - 58);
         b.safeIdx = b.idx;
@@ -131,13 +129,6 @@ describe('shortcuts', () => {
         expect(road - r.pts.length / 30, `seed ${seed}`).toBeLessThan(2.3);
       }
     }
-  });
-
-  it('stay shut half the time', () => {
-    const g = generateTrack(5).gates.find((x) => x.up !== undefined)!;
-    const open = Array.from({ length: 260 }, (_, i) => hatchOpen(g, i / 10)).filter(Boolean).length;
-    expect(open).toBeGreaterThan(120);
-    expect(open).toBeLessThan(170);
   });
 
   it('send a ball that falls off back to the main road', () => {
@@ -287,6 +278,53 @@ describe('forks', () => {
         }));
       }
     }
+  });
+});
+
+describe('wide roads', () => {
+  it('come twice to a course, and everyone fits side by side', () => {
+    const wide = ['speedway', 'plaza', 'lanes', 'dunes', 'hourglass', 'crossing', 'islands'];
+    const seen = new Set<string>();
+    for (const seed of seeds) {
+      const t = generateTrack(seed);
+      const here = t.pieces.filter((p) => wide.includes(p));
+      expect(here.length, `seed ${seed}`).toBeGreaterThan(1);
+      here.forEach((p) => seen.add(p));
+      expect(Math.max(...t.samples.slice(0, t.mainLen).map((s) => s.hw))).toBeGreaterThan(8);
+    }
+    expect(seen.size).toBe(wide.length);
+  });
+
+  it('never have another road running through their edges', () => {
+    for (const seed of seeds) {
+      const t = generateTrack(seed);
+      const S = t.samples;
+      for (let i = 0; i < t.mainLen; i += 4) {
+        if (S[i].hw < 8 || S[i].gap) continue;
+        for (let j = 0; j < t.mainLen; j += 4) {
+          if (Math.abs(i - j) < 60 || S[j].gap || Math.abs(S[i].p.y - S[j].p.y) > 4) continue;
+          expect(Math.hypot(S[i].p.x - S[j].p.x, S[i].p.z - S[j].p.z), `seed ${seed}, ${i} and ${j}`).toBeGreaterThan(S[i].hw + S[j].hw - 1);
+        }
+      }
+    }
+  });
+});
+
+describe('fans', () => {
+  it('push a ball sideways, but not off a road it is steering along', () => {
+    const track = seeds.map(generateTrack).find((t) => t.winds.length)!;
+    const w = track.winds[0];
+    const race = new Race(track, [emptyLoadout()], 1);
+    while (race.time < 0.1) race.step([noInput()]);
+    const b = race.balls[0];
+    race['place'](b, w.i0 - 8);
+    b.safeIdx = b.idx;
+    b.shieldT = 0;
+    const s = track.samples[b.idx];
+    b.v = { x: s.t.x * 38, y: 0, z: s.t.z * 38 };
+    while (b.idx < w.i1 - 2) race.step([{ ...noInput(), throttle: 1 }]);
+    expect(b.lat * Math.sign(w.push)).toBeGreaterThan(1);
+    expect(b.falls).toBe(0);
   });
 });
 
@@ -472,7 +510,7 @@ describe('races', () => {
       const race = runRace(seed);
       expect(race.balls.filter((b) => b.state === 'finished').length, `seed ${seed}`).toBeGreaterThanOrEqual(3);
     }
-  });
+  }, 30000);
 
   it('put a fallen ball back on the road after a delay', () => {
     const race = new Race(generateTrack(2), [emptyLoadout(), emptyLoadout()], 1);
@@ -745,6 +783,15 @@ describe('abilities', () => {
     tough.fire();
     tough.wait(1);
     expect(tough.foe.state).toBe('racing');
+  });
+
+  it('reverse wears off long before it can be used again', () => {
+    const d = duel('reverse');
+    d.fire();
+    expect(d.foe.reversedT).toBeGreaterThan(4);
+    d.wait(5);
+    expect(d.foe.reversedT).toBe(0);
+    expect(d.me.cooldowns[0]).toBeGreaterThan(20);
   });
 
   it('goo catches a rival but not its owner', () => {

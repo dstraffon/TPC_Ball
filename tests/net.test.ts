@@ -123,7 +123,7 @@ describe('online races', () => {
 
 describe('messages from other players', () => {
   const sync = (): Sync => ({
-    t: 'sync', phase: 'draft', you: 1, difficulty: 'normal', rounds: 'mix', draftBy: 'mini', target: 70, raceId: 1, times: [1, null, null, 2], pickLeft: 3, spun: 0,
+    t: 'sync', phase: 'draft', you: 1, difficulty: 'normal', rounds: 'mix', draftBy: 'mini', target: 70, raceId: 1, times: [1, null, null, 2], pickLeft: 3, spun: 0, record: null,
     seats: Array.from({ length: 4 }, () => ({ name: 'A', human: true })),
     match: { ...new Match(4, 5).save(), draft: { options: ['boost', 'size'], order: [3, 1, 2, 0], picks: ['boost'] } },
   });
@@ -135,6 +135,9 @@ describe('messages from other players', () => {
     expect(() => checkSync({ ...sync(), you: 9 })).toThrow();
     expect(() => checkSync({ ...sync(), target: 7 as 70 })).toThrow();
     expect(() => checkSync({ ...sync(), spun: NaN })).toThrow();
+    const best = { time: 80, name: 'Sam \n' };
+    expect(checkSync({ ...sync(), record: { best, old: null, fresh: true } }).record).toEqual({ best: { time: 80, name: 'Sam' }, old: null, fresh: true });
+    expect(() => checkSync({ ...sync(), record: { best: { time: -1, name: '' }, old: null, fresh: true } })).toThrow();
     const scores = sync();
     scores.match.history = [[0, 1, 2, 3]];
     expect(checkSync(scores).match.history).toHaveLength(1);

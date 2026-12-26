@@ -30,7 +30,7 @@ export interface MiniDef {
   how: string;
   /** What the space bar does, when it is not a jump. Empty when it does nothing. */
   space?: string;
-  /** What the direction keys do, when they do not roll the ball. */
+  /** What to say about the direction keys, when they do something out of the ordinary. */
   move?: string;
   /** Which of W, A, S and D matter, when not all do. */
   keys?: string;
@@ -56,7 +56,7 @@ export const MINIS = {
   mash: { name: 'Button Basher', how: 'Hammer the space bar! Every press lifts your rocket. Three heats, and every press counts.', space: 'Hammer it', still: true, unit: ['press', 'presses'], make: (s) => new Mash(s) },
   count: { name: 'Critter Count', how: 'Count the animals you are asked for as they rush past. The closer your number, the more points.', space: 'Add one', keys: 'S', move: 'Take one back', unit: ['point', 'points'], make: (s) => new Count(s) },
   quick: { name: 'Quick Draw', how: 'Press Space as soon as the lamp turns green. Too early and you are out for that round. Other colors are a trick.', space: 'Draw', still: true, unit: ['point', 'points'], make: (s) => new Quick(s) },
-  copycat: { name: 'Copy Cat', how: 'Watch the arrows light up, then repeat them in the same order. One mistake ends your turn.', space: '', move: 'Repeat the arrows', unit: ['point', 'points'], make: (s) => new CopyCat(s) },
+  copycat: { name: 'Copy Cat', how: 'Watch the arrows light up, then repeat them in the same order. One mistake ends your turn.', space: '', unit: ['point', 'points'], make: (s) => new CopyCat(s) },
   owl: { name: 'Night Owl', how: 'Sneak across the floor and back while the owl sleeps. If it catches you touching a key, you go back to the start.', unit: ['crossing', 'crossings'], make: (s) => new Owl(s) },
 } as const satisfies Record<string, MiniDef>;
 export type MiniId = keyof typeof MINIS;
