@@ -25,9 +25,17 @@ export interface Ride {
   s1: number;
   /** Which way the ball faces as it comes out. */
   yaw: number;
-  /** Hoops that give a boost: which point they stand at, and how far to the side. */
-  hoops: { k: number; lat: number }[];
+  /** Flaming rings that give a boost. */
+  hoops: Hoop[];
 }
+export interface Hoop {
+  /** The point of the ride it stands at, how far to the side, and its radius. */
+  k: number;
+  lat: number;
+  r: number;
+}
+/** Rings at these shares of the way along a ride. */
+export const hoopsAt = (pts: Vec3[], at: number[], r: number, lat = () => 0): Hoop[] => at.map((u) => ({ k: Math.min(pts.length - 2, Math.round(u * pts.length)), lat: lat(), r }));
 
 /** A stretch of road that sends whoever touches it on a ride. */
 export interface Gate {
@@ -43,14 +51,14 @@ export interface Gate {
   slot: number;
 }
 
-export type HazardKind = 'bumper' | 'wrecker' | 'sweeper' | 'boulder' | 'geyser' | 'stomper' | 'pillar' | 'slider';
+export type HazardKind = 'bumper' | 'wrecker' | 'sweeper' | 'boulder' | 'geyser' | 'stomper' | 'pillar' | 'slider' | 'puncher' | 'windmill' | 'mole' | 'log';
 export interface Hazard {
   kind: HazardKind;
-  /** Sample it stands on, and for boulders the one it rolls to. */
+  /** Sample it stands on, and for boulders and logs the one it rolls to. */
   idx: number;
   to: number;
   lat: number;
-  /** Radians, or metres for boulders, a second. */
+  /** Radians, or metres for boulders and logs, a second. */
   speed: number;
   phase: number;
 }
@@ -62,11 +70,16 @@ export interface Body {
 }
 export const WRECKER_LENGTH = 15;
 export const GEYSER_HEIGHT = 11;
+/** How high a windmill's sails turn, and how long they are. At the edges of the road they pass overhead. */
+export const MILL_HEIGHT = 8;
+export const MILL_SAIL = 7;
+/** Half the length of a rolling log. */
+export const LOG_HALF = 2.7;
 
 const spot = (s: Sample, lat: number, up: number): Vec3 =>
   v3(s.p.x + s.r.x * lat + s.n.x * up, s.p.y + s.r.y * lat + s.n.y * up, s.p.z + s.r.z * lat + s.n.z * up);
 
-/** How far through its cycle a geyser or stomper is, from 0 to 1. */
+/** How far through its cycle a geyser, stomper, boxing glove or mole is, from 0 to 1. */
 export const turnOf = (h: Hazard, time: number) => (((h.phase + time * h.speed) / (Math.PI * 2)) % 1 + 1) % 1;
 
 /** Where a hazard is at `time`. */
@@ -105,17 +118,40 @@ export function bodyOf(S: Sample[], h: Hazard, time: number): Body {
       const up = 0.3 + 8 * (u < 0.45 ? 1 : u < 0.52 ? 1 - ((u - 0.45) / 0.07) ** 2 : u < 0.72 ? 0 : (u - 0.72) / 0.28);
       return { a: spot(s, h.lat, up + 1.8), b: spot(s, h.lat, up + 5), r: 1.8 };
     }
+    case 'puncher': {
+      // Draws back a little, shoots out over most of the road, and is slowly wound back in.
+      const u = turnOf(h, time);
+      const out = u < 0.5 ? 0 : u < 0.62 ? -0.08 * smooth((u - 0.5) / 0.12) : u < 0.67 ? lerp(-0.08, 1, (u - 0.62) / 0.05) : u < 0.78 ? 1 : 1 - smooth((u - 0.78) / 0.22);
+      const side = Math.sign(h.lat);
+      const from = s.hw + 1.8;
+      return { a: spot(s, side * (from - out * (s.hw * 1.3 + 0.6)), 1.4), b: spot(s, side * (from + 0.6), 1.4), r: 1.25 };
+    }
+    case 'windmill': {
+      const a = h.phase + time * h.speed;
+      const [x, y] = [Math.sin(a) * MILL_SAIL, Math.cos(a) * MILL_SAIL];
+      return { a: spot(s, x, MILL_HEIGHT + y), b: spot(s, -x, MILL_HEIGHT - y), r: 0.7 };
+    }
+    case 'mole': {
+      const u = turnOf(h, time);
+      const up = u < 0.5 ? 0 : u < 0.55 ? (u - 0.5) / 0.05 : u < 0.85 ? 1 : (1 - u) / 0.15;
+      return { a: spot(s, h.lat, -1.5), b: spot(s, h.lat, lerp(-1.5, 1.4, up)), r: up > 0.05 ? 1.15 : 0.01 };
+    }
+    case 'log':
     case 'boulder': {
       const span = h.idx - h.to;
       const u = (((h.phase + time * h.speed) % span) + span) % span;
       // Grows out of the ground at one end and shrinks away at the other.
-      const r = 2.3 * clamp(Math.min(u, span - u) / 6, 0.05, 1);
+      const log = h.kind === 'log';
+      const r = (log ? 0.85 : 2.3) * clamp(Math.min(u, span - u) / 6, 0.05, 1);
       const i = Math.min(S.length - 2, Math.floor(h.idx - u));
       const f = h.idx - u - i;
       const p = spot(S[i], h.lat, r);
       const q = spot(S[i + 1], h.lat, r);
       const c = v3(lerp(p.x, q.x, f), lerp(p.y, q.y, f), lerp(p.z, q.z, f));
-      return { a: c, b: c, r };
+      if (!log) return { a: c, b: c, r };
+      const side = S[i].r;
+      const end = (k: number) => v3(c.x + side.x * k, c.y + side.y * k, c.z + side.z * k);
+      return { a: end(-LOG_HALF), b: end(LOG_HALF), r };
     }
   }
 }

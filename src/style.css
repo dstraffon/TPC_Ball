@@ -253,6 +253,7 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 #line svg { width: 20px; height: 20px; margin-top: -2px; }
 #line .ball { width: 13px; height: 13px; margin-top: -2px; }
 #line b { font-weight: 800; }
+#line .reached { color: #3dffb0; }
 #health { width: min(260px, 40vw); height: 8px; background: #1a103099; border-radius: 99px; overflow: hidden; }
 #health-fill { height: 100%; background: #35d06a; border-radius: 99px; transition: width .15s; }
 #health-fill.low { background: var(--red); }

@@ -12,10 +12,10 @@ const heat = (k: number, out: THREE.Color) => {
   const at = Math.min(0.999, Math.max(0, k)) * (HEAT.length - 1);
   return out.copy(HEAT[Math.floor(at)]).lerp(HEAT[Math.floor(at) + 1], at % 1);
 };
-const fire = (opacity: number) => new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity, depthWrite: false });
+export const fire = (opacity: number) => new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity, depthWrite: false });
 
 /** A tongue of fire along +y, one unit tall, from a rounded foot to a point. */
-function tongue(sides: number): THREE.BufferGeometry {
+export function tongue(sides: number): THREE.BufferGeometry {
   const side = [[0, 0], [0.2, 0.05], [0.3, 0.2], [0.28, 0.36], [0.18, 0.6], [0.08, 0.82], [0, 1]];
   const geo = new THREE.LatheGeometry(side.map(([x, y]) => new THREE.Vector2(x, y)), sides);
   const p = geo.getAttribute('position');
