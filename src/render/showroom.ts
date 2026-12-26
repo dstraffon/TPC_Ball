@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Racer } from '../racers';
 import { BallMesh } from './ballMesh';
 import { discard } from './discard';
+import { logoSign } from './logo';
 import { ballPit } from './podium';
 import { Theme } from './theme';
 
@@ -33,7 +34,9 @@ export class Showroom {
       m.position.set(Math.sin(a) * 2.5, -1, Math.cos(a) * 2.5);
       this.table.add(m);
     }
-    this.group.add(this.table, ballPit(theme));
+    const logo = logoSign(4.6);
+    logo.position.set(2, 2.1, -7);
+    this.group.add(this.table, ballPit(theme), logo);
   }
 
   /** Swaps in another racer, which hops as it lands. */

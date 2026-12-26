@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RACERS } from '../racers';
 import { BallMesh } from './ballMesh';
 import { discard } from './discard';
+import { logoSign } from './logo';
 import { Theme } from './theme';
 
 /** Best first: where each place stands, how tall its block is and when its ball lands. The title in style.css waits for the last one. */
@@ -80,7 +81,9 @@ export class Podium {
       n.position.set(s.x, s.height - 1.1, s.z + WIDTH / 2 + 0.01);
       this.group.add(n);
     });
-    this.group.add(ballPit(theme));
+    const logo = logoSign(14);
+    logo.position.set(CENTRE.x, 9.8, -8);
+    this.group.add(ballPit(theme), logo);
 
     this.balls = standings.map((id) => {
       const ball = new BallMesh({ ...RACERS[id], name: names[id] }, true);

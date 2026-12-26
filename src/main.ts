@@ -6,7 +6,8 @@ import './style.css';
 import { Sound } from './audio';
 import { Keys } from './keys';
 import { ColorId, RACERS, Style, USUAL, cleanStyle, dress, painted, settle } from './racers';
-import { findTheme, pickTheme } from './render/theme';
+import { logoReady, logoUrl } from './render/logo';
+import { CLOUDS, findTheme, pickTheme } from './render/theme';
 import { View } from './render/view';
 import { FromGuest, FromHost, Phase, Seat, Sync, VERSION, checkSync, cleanName } from './net/protocol';
 import { Link, Room, cleanCode, hostRoom, joinRoom } from './net/room';
@@ -32,6 +33,9 @@ const PLAYERS = RACERS.length;
 const BOT_PICK_DELAY = 1.1;
 /** Online, a player who takes longer than this gets a pick made for them. */
 const PICK_LIMIT = 30;
+
+for (const o of document.querySelectorAll<HTMLImageElement>('img.logo')) o.src = logoUrl;
+Object.assign(document.head.appendChild(document.createElement('link')), { rel: 'icon', href: logoUrl });
 
 const ui = new UI();
 const garage = new Garage();
@@ -118,7 +122,7 @@ function dressUp() {
 const demoNames = RACERS.map((r, i) => (i ? r.name : 'Jellybean'));
 /** `?place=house` in the address keeps every solo round in one environment. */
 const fixedPlace = findTheme(new URLSearchParams(location.search).get('place') ?? '');
-/** Bots race on their own behind the menus. */
+/** Bots race on their own behind the menus, up in the clouds of the logo. */
 function startDemo() {
   dressUp();
   const seed = freshSeed();
@@ -126,7 +130,7 @@ function startDemo() {
   race.time = -0.01; // No countdown.
   bots = RACERS.map((_, i) => new Bot(i, seed, difficulty));
   focus = 1 + (seed % (PLAYERS - 1));
-  view.load(race, fixedPlace ?? pickTheme(seed, 1), -1, demoNames);
+  view.load(race, fixedPlace ?? CLOUDS, -1, demoNames);
 }
 
 /** A mini game is on, rather than a race or a battle. */
@@ -855,7 +859,8 @@ function loop(now: number) {
   requestAnimationFrame(loop);
 }
 
-// Name tags and banners are drawn to canvases, so the fonts have to be in first.
+// Name tags and banners are drawn to canvases, so the fonts have to be in first. So does the logo.
+await logoReady;
 await Promise.all(['400 40px Chango', '800 40px "Baloo 2"'].map((f) => document.fonts.load(f))).catch(() => {});
 toTitle();
 openInvite();

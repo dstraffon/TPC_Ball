@@ -111,7 +111,7 @@ export function city(stage: Stage) {
   stage.scatter(tank, roofs.filter(() => rng.chance(0.3)).map((r) => ({ x: r.x + rng.range(-4, 4), y: r.y, z: r.z + rng.range(-4, 4), yaw: rng.range(0, 6), s: 0.9 })));
 
   // Billboards beside the road, turned to face the racers.
-  const ads: [string, string, string][] = [['ROLL!', '#ff3b7f', '#ffffff'], ['BOING', '#19c8ff', '#12082e'], ['TPC BALL', '#ffe14d', '#12082e'], ['BUMP & GO', '#7a3bff', '#7dffe0']];
+  const ads: [string, string, string][] = [['ROLL!', '#ff3b7f', '#ffffff'], ['BOING', '#19c8ff', '#12082e'], ['TPC BALL', '#ea2bea', '#ffffff'], ['BUMP & GO', '#7a3bff', '#7dffe0']];
   const boards = ads.map(() => [] as { x: number; y: number; z: number; yaw: number }[]);
   for (let i = 40, k = 0; i < track.samples.length; i += 52) {
     const s = track.samples[i];

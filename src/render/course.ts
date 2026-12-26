@@ -4,6 +4,7 @@ import { LEVEL, Track, WALL_HEIGHT, holeAt } from '../sim/track';
 import { Vec3, clamp } from '../sim/vec';
 import { covers } from './covers';
 import { discard } from './discard';
+import { logoSign } from './logo';
 import { Loot } from './loot';
 import { canvasTexture } from './scenery/kit';
 import { scenery } from './scenery';
@@ -428,7 +429,7 @@ export class Course {
             c.fillStyle = (x + y) % 2 ? '#1a1030' : '#ffffff';
             c.fillRect(x * 32, y * 32, 32, 32);
           }
-        c.fillStyle = '#ff3b2f';
+        c.fillStyle = '#d81fdc';
         c.fillRect(230, 0, 564, 160);
         c.fillStyle = '#ffffff';
         c.font = '96px Chango, sans-serif';
@@ -444,9 +445,7 @@ export class Course {
       for (const x of [-w, w]) {
         const post = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 9, 12), postMat);
         post.position.set(x, 3.6, 0);
-        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.9, 16, 12), new THREE.MeshPhongMaterial({ color: theme.warn, shininess: 80 }));
-        ball.position.set(x, 8.5, 0);
-        arch.add(post, ball);
+        arch.add(post);
       }
       const map = banner(text);
       const geo = new THREE.PlaneGeometry(w * 2, (w * 2 * 160) / 1024);
@@ -456,6 +455,16 @@ export class Course {
       const back = new THREE.Mesh(geo.clone(), new THREE.MeshBasicMaterial({ map }));
       back.position.set(0, 7, 0.02);
       arch.add(front, back);
+      // A cloud on each post, where the start line camera sees them, and a big one to race towards.
+      const clouds = [[-w, 8.3, 3.6], [w, 8.3, 3.6]];
+      if (text === 'FINISH') clouds.push([0, 10, w * 1.1]);
+      for (const [x, y, size] of clouds)
+        for (const side of [-1, 1]) {
+          const logo = logoSign(size);
+          logo.position.set(x, y, side * 0.45);
+          if (side < 0) logo.rotation.y = Math.PI;
+          arch.add(logo);
+        }
       arch.position.set(s.p.x, s.p.y, s.p.z);
       arch.rotation.y = s.heading;
       this.group.add(arch);
