@@ -49,7 +49,7 @@ npm run build    # one self-contained file: dist/index.html
 - Hits from rivals and abilities cost health. At zero you pop, then return with full health.
 - 1st to 4th place earn 10, 7, 4 and 2 points. The match ends as soon as a round takes someone to the target, and the most points wins. That is 70 unless you pick 30, 50, 100 or 150 under **Points to win** in the settings or the lobby. Reaching 70 takes 7 to 13 rounds. Level on points, the most wins counts, then the most 2nd places, and so on.
 - **Nutback Bonus:** win a race while 10 or more points behind the leader and you get 5 extra.
-- After each race, five upgrades go up for draft. The better you did in the mini game, the sooner you pick (or last place picks first, with mini games off), and a taken upgrade is gone for that round.
+- After each race, five upgrades go up for draft. The better you did in the mini game, the sooner you pick (or last place picks first, in a match of just races), and a taken upgrade is gone for that round.
 - Rows of yellow boxes stand on the road. Drive into one for a weapon and fire it with E: three rockets, two punches from a boxing glove that knocks rivals off the side, two cherry bombs, six seconds of being enormous, or a turbo. The further back you are, the better the odds of something that helps you catch up. In front, a bomb drops behind you. A box is back after 4 seconds.
 - Picking an upgrade again makes it stronger. A sixth ability replaces your lowest-level one.
 - The dots above each ability are the rivals it would reach now, in their colours. An arrow means they are behind you. On the road, the same rivals have a ring around them, which turns red while your missile is after them.
@@ -58,6 +58,14 @@ npm run build    # one self-contained file: dist/index.html
 - Two seconds after you finish a race, the camera follows someone who is still driving, a friend if there is one.
 - The results show the course record: the best time a person (not a bot) has set in that environment. Beat it and it gets a gold plaque. Records are kept in your browser. In a lobby the host's records count, and guests keep a copy of any that are set.
 - 30 seconds after the first finisher, everyone still racing is ranked by distance.
+
+## What a match is made of
+
+Pick one under **Play** on the main menu, or in the lobby.
+
+- **Everything:** races, each followed by a mini game that decides who drafts first.
+- **Just races:** no mini games or battles. Last place drafts first.
+- **Just mini games:** one after another, with no races and no drafts. Each scores 10, 7, 4 and 2 points, like a race.
 
 ## Platform Battle
 
@@ -72,7 +80,7 @@ One of the mini games that decide draft order. It comes out of the same bag as t
 
 ## Mini games for draft order
 
-With **Draft order** set to **Mini games**, in the settings and in the lobby, everyone plays a short game after each round, and the better you do, the sooner you draft. The top three also score 3, 2 and 1 points, which count towards the target, so a mini game can end the match. This is how matches start out. Pick **Last first** to leave mini games and battles out. Except in Platform Battle, no upgrades count in here, everyone sees the whole floor, and the keys move you up, down, left and right on screen.
+Everyone plays a short game after each race, and the better you do, the sooner you draft. The top three also score 3, 2 and 1 points, which count towards the target, so a mini game can end the match. Except in Platform Battle, no upgrades count in here, everyone sees the whole floor, and the keys move you up, down, left and right on screen.
 
 | Game | Idea |
 | --- | --- |
