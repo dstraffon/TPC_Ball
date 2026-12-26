@@ -24,6 +24,7 @@ npm run build    # one self-contained file: dist/index.html
 | Tab (hold) | Compare everyone's stats and upgrades |
 | Esc or P | Pause (online, the menu opens but the race goes on) |
 | M | Sound on or off |
+| A and D, or left and right | Once you have finished: watch someone else |
 | Enter | Skip ahead once you have finished |
 | W A S D or arrows, then Space or Enter | Choose an upgrade in the draft (1 to 5 picks one directly) |
 | Space or Enter | Skip the wheel or the slot machine |
@@ -52,6 +53,8 @@ npm run build    # one self-contained file: dist/index.html
 - Picking an upgrade again makes it stronger. A sixth ability replaces your lowest-level one.
 - The dots above each ability are the rivals it would reach now, in their colours. An arrow means they are behind you. On the road, the same rivals have a ring around them, which turns red while your missile is after them.
 - During a race there is one line of text at a time, above the abilities. It tells you who hit you and with what. Falling off or popping also gets you a big "You got Squee'd!", with the name of the rival who did it if there was one.
+- Two seconds after you finish a race, the camera follows someone who is still driving, a friend if there is one.
+- The results show the course record: the best time a person (not a bot) has set in that environment. Beat it and it gets a gold plaque. Records are kept in your browser. In a lobby the host's records count, and guests keep a copy of any that are set.
 - 30 seconds after the first finisher, everyone still racing is ranked by distance.
 
 ## Battles
@@ -143,6 +146,7 @@ VITE_PEER_HOST=localhost:9000 npm run dev
 | `src/ui/garage.ts`, `src/render/showroom.ts` | The garage screen and its turntable |
 | `src/render/gadgets.ts` | The contraption that pops out of a ball for each active ability. For show only, and it should match the icon |
 | `src/render/flames.ts` | The burning tail and tracks of anyone who is boosted, by a pad or by Speed Boost |
+| `src/records.ts`, `src/ui/record.ts` | Course records, and how the results show them. When courses get clearly longer or shorter, change `KEY` so that old times stop counting |
 | `src/ui/spin.ts` | The wheel and the slot machine, and how long they take. They only show what the match has already picked |
 | `src/ui/emblems.ts` | The picture of each environment and mini game on them. A new one needs an entry here |
 | `src/ui/icons.ts` | The character and colour for each upgrade |

@@ -17,9 +17,11 @@ import { TWISTS, Twist, twisted } from '../sim/twist';
 import { PASSIVE_IDS, Stats, UPGRADES, UpgradeId, draftEffect, emptyLoadout, statsFor } from '../sim/upgrades';
 import { WEAPONS, WeaponId } from '../sim/weapons';
 import { CALLS } from '../calls';
+import { RecordNews } from '../records';
 import { figure, icon, tint } from './icons';
 import { worded } from '../style';
 import { racer } from './racer';
+import { recordMarkup } from './record';
 import { Spinner } from './spin';
 import { NUT, WinnerBanner } from './winner';
 
@@ -38,7 +40,7 @@ const ball = (i: number, cls = '') => `<i class="ball p${i | 0} ${cls}"></i>`;
 /** Points so far, with a bar that fills up towards the target. */
 const score = (n: number, i: number, target: number) =>
   `<span class="score" aria-label="${n} of ${target} points"><b>${n}</b><u><i class="p${i}" style="width:${Math.min(100, (n / target) * 100)}%"></i></u></span>`;
-const time = (t: number) => (t < Infinity ? `${t.toFixed(1)} s` : 'Did not finish');
+const time = (t: number) => (t < Infinity ? `${t.toFixed(2)} s` : 'Did not finish');
 
 /** Race speeds are in metres a second. */
 const kmh = (v: number) => Math.round(v * 3.6);
@@ -289,6 +291,13 @@ export class UI {
     return { fresh, bonus };
   }
 
+  /** Slams the plaque onto the results after `wait` seconds, if a course record was broken. Returns whether it was. */
+  stamp(wait: number): boolean {
+    const plaque = document.querySelector<HTMLElement>('#record .broken');
+    plaque?.style.setProperty('--wait', `${wait}s`);
+    return !!plaque;
+  }
+
   /** Sets up the wheel for a race or battle. `arena` is the platform's name. */
   wheel(match: Match, theme: Theme, twist: Twist, arena: string) {
     this.spinText(match);
@@ -420,7 +429,9 @@ export class UI {
 
   name = (i: number) => `${ball(i)}<b>${esc(this.names[i] ?? '')}</b>`;
 
-  hud(race: Race, match: Match, me: number, dt: number) {
+  /** `watching` is whoever the camera follows, which is someone else once we have finished. */
+  hud(race: Race, match: Match, me: number, dt: number, watching = me) {
+    document.body.classList.toggle('watching', watching !== me);
     this.winner.tick(dt);
     if (this.bigT > 0 && (this.bigT -= dt) <= 0) this.big('');
     if (isMini(race)) return this.miniHud(race, match, me, dt);
@@ -468,7 +479,7 @@ export class UI {
 
     // Which key is which, until the race starts.
     $('slots').classList.toggle('named', race.time < 0);
-    this.speedo(b, dt);
+    this.speedo(race.balls[watching], dt);
     if (this.comparing) this.table(race, me);
 
     this.saidT -= dt;
@@ -477,6 +488,7 @@ export class UI {
     html('line',
       chasing ? `${icon('missile')}${this.name(chasing.owner)} incoming!`
       : this.said && (this.saidT > 0 || helpless) ? this.said
+      : watching !== me && !race.over ? `Watching ${this.name(watching)}<span>A and D switch${this.role === 'solo' ? ', Enter skips ahead' : ''}</span>`
       : b.state === 'finished' && !race.over ? (this.role === 'solo' ? 'Press Enter to skip ahead' : 'Waiting for the others')
       : battle ? this.battleLine(battle, b)
       : race.closing < 10 && !race.over && b.state !== 'finished' ? `${Math.ceil(race.closing)} s left to finish`
@@ -567,7 +579,9 @@ export class UI {
       : `${first === me ? 'You lead' : `${this.names[first]} leads`} with ${points}. First to ${match.target} wins the match.`;
   }
 
-  results(times: readonly number[], match: Match, me: number) {
+  /** `record` is what the race did to the record of `course`. */
+  results(times: readonly number[], match: Match, me: number, record: RecordNews | null, course: string) {
+    html('record', recordMarkup(match.mini?.order ? null : record, course, esc, this.role === 'guest' ? 'the host' : 'you'));
     if (match.mini?.order) return this.miniResults(match, me);
     const battle = match.isBattle(match.history.length);
     const fate = (t: number) => (t < Infinity ? `Out after ${Math.round(t)} s` : 'Still standing');

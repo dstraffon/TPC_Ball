@@ -303,6 +303,10 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 #slots strong { position: absolute; right: -6px; bottom: -5px; padding: 3px 6px 1px; border-radius: 99px; background: var(--ink); font-size: 13px; line-height: 1; text-shadow: none; }
 #slots strong:empty { display: none; }
 
+/* Watching the others after finishing: our own abilities and health are of no use. */
+.watching :is(#health, #slots) { display: none; }
+#line > span { opacity: .8; margin-left: 6px; }
+
 /* Mini games: no road, no abilities, and one thing to watch at the top. */
 .mini :is(#course, #speedo, #health, #slots) { display: none; }
 .mini #board b { min-width: 1em; }
@@ -401,6 +405,21 @@ body:not(.mini) :is(#call, #intro) { display: none; }
 .panel li.me { background: var(--yellow); }
 .panel li > span.extra:not(.score) { flex: none; display: inline-flex; align-items: center; gap: 3px; padding: 2px 10px 0 5px; border-radius: 99px; background: #2fae4a; color: var(--ink); font-size: 16px; font-weight: 800; }
 .extra .nut { width: 22px; height: 22px; }
+/* The course record: one line, or a plaque that crashes in when it is beaten. */
+#record:empty { display: none; }
+#record { margin: -8px 0 20px; }
+#record .calm { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; padding: 0 16px; }
+#record .calm b { font-size: 19px; font-variant-numeric: tabular-nums; }
+.broken { position: relative; display: flex; align-items: center; gap: 14px; margin: 0 -26px; padding: 22px 34px 20px 26px; rotate: -2deg; animation: stamp .5s var(--wait, .3s) cubic-bezier(.3, 1.3, .5, 1) backwards; }
+.broken > * { position: relative; }
+.broken .plaque { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 7px 0 #1a103050); }
+.broken .watch { flex: none; width: 104px; height: 118px; margin: -26px 0 -8px; animation: cheer .42s calc(var(--wait, .3s) + .5s) 8 alternate cubic-bezier(.3, 0, .4, 1); transform-origin: 50% 100%; font-size: 3px; }
+.broken p { flex: 1; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 14px; line-height: 1.15; }
+.broken strong { grid-column: 1 / -1; font: 400 clamp(18px, 4.6vw, 30px)/1.1 Chango, sans-serif; color: #fff; -webkit-text-stroke: .2em var(--ink); paint-order: stroke fill; white-space: nowrap; }
+.broken b { grid-row: 2 / 4; font: 400 clamp(24px, 5vw, 36px)/1 Chango, sans-serif; white-space: nowrap; }
+.broken span { font-weight: 800; font-size: 17px; }
+.broken small { font-size: 15px; font-weight: 700; }
+@keyframes stamp { 0% { opacity: 0; transform: scale(3) rotate(14deg); } 55% { opacity: 1; transform: scale(.92) rotate(-3deg); } 80% { transform: scale(1.04); } }
 .loot { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
 .loot svg { width: 20px; height: 20px; display: block; }
 .loot:empty { display: none; }

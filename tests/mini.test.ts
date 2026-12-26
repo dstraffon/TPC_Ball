@@ -284,7 +284,7 @@ describe('draft order', () => {
   it('from a host is checked', () => {
     const m = new Match(4, 1, 'mix', 'mini');
     m.startMini();
-    const sync = () => ({ t: 'sync', phase: 'race', you: 1, difficulty: 'normal', rounds: 'mix', draftBy: 'mini', target: 70, raceId: 1, times: [], pickLeft: 0, spun: 0, seats: Array.from({ length: 4 }, () => ({ name: 'A', human: true })), match: structuredClone(m.save()) }) as Parameters<typeof checkSync>[0];
+    const sync = () => ({ t: 'sync', phase: 'race', you: 1, difficulty: 'normal', rounds: 'mix', draftBy: 'mini', target: 70, raceId: 1, times: [], pickLeft: 0, spun: 0, record: null, seats: Array.from({ length: 4 }, () => ({ name: 'A', human: true })), match: structuredClone(m.save()) }) as Parameters<typeof checkSync>[0];
     expect(checkSync(sync()).match.mini!.id).toBe(m.mini!.id);
     const bad = sync();
     bad.match.mini!.id = 'toString' as 'eggs';
