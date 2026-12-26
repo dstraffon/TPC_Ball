@@ -335,11 +335,11 @@ export class UI {
     if (e.target !== me || e.by === me || e.blocked || e.with === 'bump') return;
     this.say(`${hitIcon(e.with)}${this.name(e.by)} ${DID[e.with]}`);
   }
-  /** We fell off or popped. If a rival did it, the line below says who. */
+  /** We fell off or popped. If a rival did it, their name goes up in lights and the line below says how. */
   out(e: Extract<RaceEvent, { type: 'pop' | 'fall' }>, me: number) {
     if (e.ball !== me) return;
-    this.big('You got Squee’d!', 1.6);
-    if (e.by < 0 || e.by === me) return;
+    if (e.by < 0 || e.by === me) return this.big('You got Squee’d!', 1.6);
+    this.big(`You got Squee’d\nby ${this.names[e.by]}!`, 2.2);
     this.say(`${hitIcon(e.with)}${this.name(e.by)} ${e.type === 'pop' ? 'popped you' : 'knocked you off'}`, 2.5);
   }
 
