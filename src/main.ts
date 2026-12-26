@@ -765,11 +765,13 @@ function onEvent(e: RaceEvent) {
     case 'pop':
       ui.out(e, me);
       credit(e);
+      ui.kill(e, me);
       sound.boom();
       break;
     case 'fall':
       ui.out(e, me);
       credit(e);
+      ui.kill(e, me);
       if (e.ball === me) sound.fall();
       break;
     case 'use': {
