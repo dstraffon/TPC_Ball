@@ -25,6 +25,7 @@ npm run build    # one self-contained file: dist/index.html
 | Esc or P | Pause (online, the menu opens but the race goes on) |
 | M | Sound on or off |
 | Enter | Skip ahead once you have finished |
+| W A S D or arrows, then Space or Enter | Choose an upgrade in the draft (1 to 5 picks one directly) |
 | Space or Enter | Skip the wheel or the slot machine |
 
 ## Rules

@@ -595,6 +595,19 @@ const keys = new Keys((code) => {
     pickMine(match.draft!.options[Number(digit[1]) - 1]);
     return true;
   }
+  if (screen === 'draft' && match.picker() === me && !paused) {
+    const step = /^(KeyA|KeyW|ArrowLeft|ArrowUp)$/.test(code) ? -1 : /^(KeyD|KeyS|ArrowRight|ArrowDown)$/.test(code) ? 1 : 0;
+    if (step) {
+      ui.moveCard(step);
+      sound.tick();
+      return true;
+    }
+    const id = /^(Space|Enter|NumpadEnter)$/.test(code) && ui.chosenCard();
+    if (id) {
+      pickMine(id);
+      return true;
+    }
+  }
   return false;
 });
 
