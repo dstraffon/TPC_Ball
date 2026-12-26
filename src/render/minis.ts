@@ -7,9 +7,14 @@ import { Balloon } from '../sim/minis/balloon';
 import { Beach } from '../sim/minis/beach';
 import { CANDY_BLAST, CANDY_FALL, CANDY_HIGH, CANDY_LIES, Candy, Falling } from '../sim/minis/candy';
 import { Cannons } from '../sim/minis/cannons';
+import { CopyCat } from '../sim/minis/copycat';
+import { Count } from '../sim/minis/count';
 import { Crown } from '../sim/minis/crown';
 import { Eggs, NESTS, NEST_R } from '../sim/minis/eggs';
 import { Ice } from '../sim/minis/ice';
+import { Mash } from '../sim/minis/mash';
+import { Owl } from '../sim/minis/owl';
+import { Quick } from '../sim/minis/quick';
 import { PAINT_GRID, PAINT_TILE, Paint } from '../sim/minis/paint';
 import { PANIC_GRID, PANIC_TILE, Panic } from '../sim/minis/panic';
 import { Potato } from '../sim/minis/potato';
@@ -19,6 +24,7 @@ import type { RaceEvent } from '../sim/race';
 import { discard } from './discard';
 import { Act, INK, TAU, lambert, painted, pillar, shiny } from './miniKit';
 import { BalloonAct, BeachAct, CannonsAct, CrownAct, IceAct, SnowAct } from './minisMore';
+import { CopyCatAct, CountAct, MashAct, OwlAct, QuickAct } from './minisStand';
 import { scenery } from './scenery';
 import { paintSkin } from './skins';
 import { box, canvasTexture, orb, part, prop, tube } from './scenery/kit';
@@ -63,7 +69,12 @@ export class MiniStage {
       : game instanceof Snow ? new SnowAct(game, me)
       : game instanceof Crown ? new CrownAct(game, theme, calm)
       : game instanceof Beach ? new BeachAct(game, theme)
-      : game instanceof Balloon ? new BalloonAct(game, calm)
+      : game instanceof Balloon ? new BalloonAct(game, me, calm)
+      : game instanceof Mash ? new MashAct(game)
+      : game instanceof Count ? new CountAct(game, theme, me, calm)
+      : game instanceof Quick ? new QuickAct(game, theme)
+      : game instanceof CopyCat ? new CopyCatAct(game, me)
+      : game instanceof Owl ? new OwlAct(game, theme, me, calm)
       : new EggsAct(game as Eggs);
     this.act = act;
     this.group.add(act.group);
@@ -216,6 +227,7 @@ class PotatoAct implements Act {
   private shell = new THREE.MeshPhongMaterial({ color: '#2a2140', emissive: '#ff2f1f', emissiveIntensity: 0, shininess: 120 });
   private spark: THREE.Mesh;
   private ring: THREE.Mesh;
+  private bubble: THREE.Mesh;
   private beat = 0;
 
   constructor(private game: Potato, theme: Theme, private calm: boolean) {
@@ -228,11 +240,15 @@ class PotatoAct implements Act {
     this.spark.position.set(-0.55, 1.65, 0);
     this.bomb.add(new THREE.Mesh(new THREE.SphereGeometry(1, 28, 20), this.shell), neck, cord, this.spark);
     this.ring = new THREE.Mesh(new THREE.RingGeometry(1.75, 2.15, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff2f1f', transparent: true, opacity: 0.85, depthWrite: false }));
-    this.group.add(this.bomb, this.ring);
+    // Around whoever just handed it over, for as long as it cannot come back.
+    this.bubble = new THREE.Mesh(new THREE.SphereGeometry(1.7, 28, 18), new THREE.MeshPhongMaterial({ color: '#7fe0ff', transparent: true, opacity: 0.38, shininess: 160, depthWrite: false }));
+    this.group.add(this.bomb, this.ring, this.bubble);
   }
 
   update(_time: number, dt: number, at: (ball: number) => THREE.Vector3) {
-    const { holder, fuse, whole } = this.game;
+    const { holder, fuse, whole, safe } = this.game;
+    this.bubble.visible = safe >= 0;
+    if (safe >= 0) this.bubble.position.copy(at(safe));
     this.bomb.visible = this.ring.visible = holder >= 0;
     if (holder < 0) return;
     const p = at(holder);

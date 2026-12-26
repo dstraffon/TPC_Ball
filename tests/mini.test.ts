@@ -11,7 +11,12 @@ import { Eggs, NESTS } from '../src/sim/minis/eggs';
 import { ICE_HOLDS, Ice } from '../src/sim/minis/ice';
 import { Paint } from '../src/sim/minis/paint';
 import { Panic } from '../src/sim/minis/panic';
-import { Potato } from '../src/sim/minis/potato';
+import { Mash, MASH_ROUND } from '../src/sim/minis/mash';
+import { CopyCat } from '../src/sim/minis/copycat';
+import { COUNT_CLOSES, COUNT_EDGE, Count } from '../src/sim/minis/count';
+import { Owl } from '../src/sim/minis/owl';
+import { FOUL, QUICK_ROUND, Quick } from '../src/sim/minis/quick';
+import { NO_RETURNS, Potato } from '../src/sim/minis/potato';
 import { Skip } from '../src/sim/minis/skip';
 import { Snow } from '../src/sim/minis/snow';
 import { Input, TICK, noInput } from '../src/sim/race';
@@ -22,10 +27,14 @@ const run = (m: Mini, until: number, inputs: () => Input[] = idle) => {
   while (m.time < until && !m.over) m.step(inputs());
 };
 
+/** All but the battle, which has its own rules, bots and tests. */
+const GAMES = MINI_IDS.filter((id) => id !== 'battle');
+const make = (id: (typeof GAMES)[number], seed: number) => MINIS[id].make(seed);
+
 describe('mini games', () => {
-  it.each(MINI_IDS)('%s ends in about a minute with a full order', (id) => {
+  it.each(GAMES)('%s ends in about a minute with a full order', (id) => {
     for (const seed of [3, 4, 5]) {
-      const m = MINIS[id].make(seed);
+      const m = make(id, seed);
       const bots = m.balls.map((_, i) => new MiniBot(i, seed, 'normal'));
       run(m, 200, () => bots.map((b) => b.think(m, TICK)));
       expect(m.over).toBe(true);
@@ -38,25 +47,25 @@ describe('mini games', () => {
     }
   });
 
-  it.each(MINI_IDS)('%s ends even if nobody touches a key', (id) => {
-    const m = MINIS[id].make(9);
+  it.each(GAMES)('%s ends even if nobody touches a key', (id) => {
+    const m = make(id, 9);
     run(m, 200);
     expect(m.over).toBe(true);
   });
 
-  it.each(MINI_IDS)('%s survives a trip through a snapshot and stays in step', (id) => {
-    const a = MINIS[id].make(8);
+  it.each(GAMES)('%s survives a trip through a snapshot and stays in step', (id) => {
+    const a = make(id, 8);
     const bots = a.balls.map((_, i) => new MiniBot(i, 8, 'wild'));
     run(a, 21, () => bots.map((b) => b.think(a, TICK)));
-    const b = MINIS[id].make(8);
+    const b = make(id, 8);
     b.unpack(a.pack());
     expect(b.pack()).toEqual(a.pack());
     for (let i = 0; i < 400; i++) for (const m of [a, b]) m.step(idle());
     expect(b.pack()).toEqual(a.pack());
   });
 
-  it.each(MINI_IDS)('%s keeps a guest in step with the host', (id) => {
-    const [host, guest] = [MINIS[id].make(5), MINIS[id].make(5)];
+  it.each(GAMES)('%s keeps a guest in step with the host', (id) => {
+    const [host, guest] = [make(id, 5), make(id, 5)];
     const p = new Predictor(guest, 1, 7);
     const remote = new RemoteInput();
     const bots = host.balls.map((_, i) => new MiniBot(i, 5, 'normal'));
@@ -113,7 +122,18 @@ describe('mini games', () => {
     Object.assign(m.balls[to], { p: { ...m.balls[from].p, x: m.balls[from].p.x + 2 }, v: v3() });
     m.step(idle());
     expect(m.holder).toBe(to);
-    m.fuse = 0.01;
+    // Still touching, but it cannot go straight back.
+    const touch = () => Object.assign(m.balls[from], { p: { ...m.balls[to].p, x: m.balls[to].p.x + 2 }, v: v3(), state: 'racing' });
+    m.fuse = 9;
+    for (const until = m.time + NO_RETURNS - 0.1; m.time < until; ) {
+      m.balls.forEach((b, i) => i !== to && i !== from && Object.assign(b, { p: v3(11, 1, i * 3 - 9), v: v3() }));
+      touch();
+      m.step(idle());
+      expect(m.holder).toBe(to);
+    }
+    run(m, m.time + 0.2, () => (touch(), idle()));
+    expect(m.holder).toBe(from);
+    Object.assign(m, { holder: to, fuse: 0.01 });
     run(m, m.time + 1);
     expect(m.balls[to].lives).toBe(0);
     expect(m.order()[3]).toBe(to);
@@ -185,17 +205,30 @@ describe('mini games', () => {
     expect(m.balls[0].v.x * h.x + m.balls[0].v.z * h.z).toBeGreaterThan(10);
   });
 
-  it('a snowball that lands is a point for whoever threw it', () => {
+  it('a snowball that lands is a point for whoever threw it, and costs whoever it hits', () => {
     const m = new Snow(1);
     run(m, 0.1);
     Object.assign(m.balls[0], { p: v3(-3, 1, 9), v: v3(), yaw: Math.PI / 2 });
     Object.assign(m.balls[1], { p: v3(3, 1, 9), v: v3() });
     const i = idle();
     i[0].jump = true;
+    m.tally[1] = 3;
     run(m, 1, () => i);
     // Holding the key throws once.
-    expect(m.tally).toEqual([1, 0, 0, 0]);
+    expect(m.tally).toEqual([1, 2, 0, 0]);
     expect(m.events.filter((e) => e.type === 'mini' && e.what === 'throw').length).toBe(1);
+  });
+
+  it('snowballs that meet in the air break each other', () => {
+    const m = new Snow(1);
+    run(m, 0.1);
+    Object.assign(m.balls[0], { p: v3(-5, 1, 9), v: v3(), yaw: Math.PI / 2 });
+    Object.assign(m.balls[1], { p: v3(5, 1, 9), v: v3(), yaw: -Math.PI / 2 });
+    m.step(idle().map((k, i) => ({ ...k, jump: i < 2 })));
+    expect(m.flying).toHaveLength(2);
+    run(m, 1);
+    expect(m.flying).toHaveLength(0);
+    expect(m.tally).toEqual([0, 0, 0, 0]);
   });
 
   it('the crown pays its wearer and goes to whoever touches them', () => {
@@ -225,13 +258,70 @@ describe('mini games', () => {
     const greedy = new Set([1]);
     run(m, BALLOON_ROUND - 0.5, () => idle().map((k, i) => ({ ...k, jump: m.tick % 4 < 2 && (greedy.has(i) || (i === 0 && m.pumps[0] < 3)) })));
     expect(m.pumps[1]).toBe(-1);
+    // The bang gave nothing away to the others.
+    const bang = m.events.find((e) => e.type === 'mini' && e.what === 'burst')!;
+    const during = new Balloon(1);
+    run(during, 3);
+    expect([during.secret(bang, 0), during.secret(bang, 1), m.secret(bang, 0)]).toEqual([true, false, false]);
     expect(m.tally).toEqual([3, 0, 0, 0]);
+  });
+
+  it('hammering counts presses, not holding', () => {
+    const m = new Mash(1);
+    run(m, MASH_ROUND - 0.5, () => idle().map((k, i) => ({ ...k, jump: i === 0 || (i === 1 && m.tick % 12 < 6) })));
+    expect(m.tally[0]).toBe(1);
+    expect(m.tally[1]).toBeGreaterThan(60);
+  });
+
+  it('the closer the count, the more it pays', () => {
+    const m = new Count(4);
+    const { answer, kind, critters } = m.now;
+    expect(critters.filter((c) => c.kind === kind)).toHaveLength(answer);
+    // Everything has gone by before time is up.
+    for (const p of m.parades) for (const c of p.critters) expect(c.at + (COUNT_EDGE * 2) / c.speed).toBeLessThan(COUNT_CLOSES);
+    const want = [answer, answer - 1, answer + 2, 0];
+    run(m, COUNT_CLOSES + 0.1, () => idle().map((k, i) => ({ ...k, jump: m.tick % 4 < 2 && m.counts[i] < want[i] })));
+    expect(m.tally).toEqual([5, 3, 2, 0]);
+  });
+
+  it('the fastest after green wins, and pressing early does not', () => {
+    const m = new Quick(2);
+    let green = Infinity;
+    run(m, QUICK_ROUND - 0.2, () => {
+      if (m.lamp === 'green') green = Math.min(green, m.time);
+      return idle().map((k, i) => ({ ...k, jump: i === 0 ? m.time > 1 : i === 1 ? m.time > green + 0.3 : i === 2 && m.time > green + 0.2 }));
+    });
+    expect(m.react[0]).toBe(FOUL);
+    expect(m.tally).toEqual([0, 2, 4, 0]);
+  });
+
+  it('repeating the arrows pays until the first mistake', () => {
+    const m = new CopyCat(3);
+    const { steps, ask, to } = m.now;
+    const press = (key: number): Input => ({ ...noInput(), steer: key === 2 ? 1 : key === 4 ? -1 : 0, throttle: key === 1 ? 1 : key === 3 ? -1 : 0 });
+    run(m, to - 0.1, () => {
+      const k = Math.floor((m.time - ask - 0.1) / 0.2);
+      const on = k >= 0 && k < steps.length && m.time - ask - 0.1 - k * 0.2 < 0.1;
+      return idle().map((none, i) => (!on || i > 1 ? none : press(i === 1 && k === 1 ? (steps[k] % 4) + 1 : steps[k])));
+    });
+    expect(m.tally).toEqual([steps.length + 2, 1, 0, 0]);
+  });
+
+  it('the owl only sends back those who touch a key while it looks', () => {
+    const m = new Owl(1);
+    run(m, m.looks[0].at - 0.5);
+    run(m, m.looks[0].at + 0.3, () => idle().map((k, i) => ({ ...k, throttle: i < 2 ? 1 : 0 })));
+    const z = m.balls[1].p.z;
+    expect(z).toBeLessThan(9);
+    run(m, m.looks[0].to, () => idle().map((k, i) => ({ ...k, throttle: i === 0 ? 1 : 0 })));
+    expect(m.balls[0].p.z).toBeGreaterThan(9);
+    expect(m.balls[1].p.z).toBeLessThan(z + 0.1);
   });
 });
 
 describe('draft order', () => {
   it('follows the mini game when there is one', () => {
-    const m = new Match(4, 1, 'mix', 'mini');
+    const m = new Match(4, 1, 'mini');
     m.finishRace([0, 1, 2, 3]);
     expect(m.miniDue).toBe(true);
     m.startMini();
@@ -246,7 +336,7 @@ describe('draft order', () => {
     expect(plain.startDraft().order).toEqual([3, 2, 1, 0]);
   });
   it('comes with a few points, which count towards the bonus and the end of the match', () => {
-    const m = new Match(4, 1, 'mix', 'mini', 50);
+    const m = new Match(4, 1, 'mini', 50);
     const round = (race: number[], mini: number[]) => {
       m.finishRace(race);
       m.startMini();
@@ -269,7 +359,7 @@ describe('draft order', () => {
     expect(Match.load(structuredClone(m.save())).champion()).toBe(0);
   });
   it('is not played for once the match is decided', () => {
-    const m = new Match(4, 1, 'mix', 'mini', 50);
+    const m = new Match(4, 1, 'mini', 50);
     for (let i = 0; i < 5; i++) m.finishRace([0, 1, 2, 3]);
     expect(m.miniDue).toBe(false);
   });
@@ -282,9 +372,9 @@ describe('draft order', () => {
     }
   });
   it('from a host is checked', () => {
-    const m = new Match(4, 1, 'mix', 'mini');
+    const m = new Match(4, 1, 'mini');
     m.startMini();
-    const sync = () => ({ t: 'sync', phase: 'race', you: 1, difficulty: 'normal', rounds: 'mix', draftBy: 'mini', target: 70, raceId: 1, times: [], pickLeft: 0, spun: 0, record: null, seats: Array.from({ length: 4 }, () => ({ name: 'A', human: true })), match: structuredClone(m.save()) }) as Parameters<typeof checkSync>[0];
+    const sync = () => ({ t: 'sync', phase: 'race', you: 1, difficulty: 'normal', draftBy: 'mini', target: 70, raceId: 1, times: [], pickLeft: 0, spun: 0, record: null, seats: Array.from({ length: 4 }, () => ({ name: 'A', human: true })), match: structuredClone(m.save()) }) as Parameters<typeof checkSync>[0];
     expect(checkSync(sync()).match.mini!.id).toBe(m.mini!.id);
     const bad = sync();
     bad.match.mini!.id = 'toString' as 'eggs';

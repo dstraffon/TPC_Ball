@@ -153,7 +153,7 @@ export type RaceEvent =
   | { type: 'crumble'; ring: number }
   /** Mini games: points won or lost, and whatever else is worth a sound. */
   | { type: 'gain'; ball: number; n: number; p: Vec3 }
-  | { type: 'mini'; what: 'call' | 'drop' | 'flip' | 'splash' | 'pass' | 'steal' | 'golden' | 'throw' | 'splat' | 'burst' | 'fire'; ball: number; p: Vec3 }
+  | { type: 'mini'; what: 'call' | 'drop' | 'flip' | 'splash' | 'pass' | 'steal' | 'golden' | 'throw' | 'splat' | 'burst' | 'fire' | 'tick' | 'bell' | 'foul' | 'wake'; ball: number; p: Vec3 }
   | { type: 'over' };
 
 const COUNTDOWN = 3;
@@ -452,7 +452,7 @@ export class Race {
     this.time += dt;
     if (this.time < 0) {
       const n = Math.ceil(-this.time);
-      if (n !== Math.ceil(-before) || before === -COUNTDOWN) this.events.push({ type: 'count', n });
+      if ((n <= COUNTDOWN && n !== Math.ceil(-before)) || before === -COUNTDOWN) this.events.push({ type: 'count', n });
       return;
     }
     if (before < 0) this.events.push({ type: 'go' });

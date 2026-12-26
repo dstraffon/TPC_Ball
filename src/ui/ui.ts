@@ -5,10 +5,9 @@ import { CODE_LENGTH, cleanCode } from '../net/room';
 import { Difficulty } from '../sim/bot';
 import { DROPS, WARNING } from '../sim/arena';
 import { Battle, LIVES, isBattle } from '../sim/battle';
-import { DraftBy, MINI_POINTS, Match, NUTBACK, POINTS, Rounds, Target } from '../sim/match';
+import { DraftBy, MINI_POINTS, Match, NUTBACK, POINTS, Target } from '../sim/match';
 import { Mini, MiniDef, isMini, miniDef, minisLeft } from '../sim/mini';
 import { Theme, themesLeft } from '../render/theme';
-import { BALLOON_OPEN, BALLOON_ROUNDS, Balloon } from '../sim/minis/balloon';
 import { Crown } from '../sim/minis/crown';
 import { Panic } from '../sim/minis/panic';
 import { Potato } from '../sim/minis/potato';
@@ -93,7 +92,6 @@ export class UI {
   onJoin: (name: string, code: string) => void = () => {};
   onStart: () => void = () => {};
   onDifficulty: (d: Difficulty) => void = () => {};
-  onRounds: (r: Rounds) => void = () => {};
   onDraftBy: (d: DraftBy) => void = () => {};
   onTarget: (t: Target) => void = () => {};
   /** By seat. */
@@ -158,7 +156,6 @@ export class UI {
       this.onStart();
     });
     for (const id of ['bots', 'lobby-bots']) $(id).addEventListener('change', (e) => this.onDifficulty((e.target as HTMLInputElement).value as Difficulty));
-    for (const id of ['rounds', 'lobby-rounds']) $(id).addEventListener('change', (e) => this.onRounds((e.target as HTMLInputElement).value as Rounds));
     for (const id of ['draft-by', 'lobby-draft-by']) $(id).addEventListener('change', (e) => this.onDraftBy((e.target as HTMLInputElement).value as DraftBy));
     for (const id of ['target', 'lobby-target']) $(id).addEventListener('change', (e) => this.onTarget(Number((e.target as HTMLInputElement).value) as Target));
     $('copy').addEventListener('click', () => this.copyInvite());
@@ -208,10 +205,6 @@ export class UI {
   difficulty(d: Difficulty) {
     document.querySelectorAll<HTMLInputElement>('#bots input, #lobby-bots input').forEach((i) => (i.checked = i.value === d));
   }
-  /** Shows which rounds are chosen, in the settings and in the lobby. */
-  rounds(r: Rounds) {
-    document.querySelectorAll<HTMLInputElement>('#rounds input, #lobby-rounds input').forEach((i) => (i.checked = i.value === r));
-  }
   /** Shows what decides the draft order, in the settings and in the lobby. */
   draftBy(d: DraftBy) {
     document.querySelectorAll<HTMLInputElement>('#draft-by input, #lobby-draft-by input').forEach((i) => (i.checked = i.value === d));
@@ -221,10 +214,9 @@ export class UI {
     document.querySelectorAll<HTMLInputElement>('#target input, #lobby-target input').forEach((i) => (i.checked = i.value === String(t)));
     $('help-target').textContent = String(t);
   }
-  lobby(code: string, seats: Seat[], me: number, difficulty: Difficulty, rounds: Rounds, draftBy: DraftBy, target: Target) {
+  lobby(code: string, seats: Seat[], me: number, difficulty: Difficulty, draftBy: DraftBy, target: Target) {
     this.target(target);
     this.draftBy(draftBy);
-    this.rounds(rounds);
     this.difficulty(difficulty);
     const guest = this.role === 'guest';
     document.querySelectorAll<HTMLInputElement>('#lobby-form input').forEach((i) => (i.disabled = guest));
@@ -272,15 +264,15 @@ export class UI {
   }
 
   /** What the winner of the round on now has won. */
-  private prize(match: Match, round: number) {
-    return match.mini ? miniDef(match.mini.id).name : match.isBattle(round) ? 'the battle' : 'the race';
+  private prize(match: Match) {
+    return match.mini ? miniDef(match.mini.id).name : 'the race';
   }
   /** Someone just won. `driving` means we are still on the road, so it keeps out of the way. Returns whether they got the Nutback Bonus. */
   won(seat: number, match: Match, me: number, driving: boolean): boolean {
     this.big('');
     // Mini games come after their round, so the bonus is not at stake in them.
     const bonus = !match.mini && match.trailing(seat);
-    this.winner.show({ seat, name: this.names[seat], mine: seat === me, prize: this.prize(match, match.round), nutback: bonus ? NUTBACK.points : 0 }, (driving ? 2.4 : 3) + (bonus ? 2 : 0), driving);
+    this.winner.show({ seat, name: this.names[seat], mine: seat === me, prize: this.prize(match), nutback: bonus ? NUTBACK.points : 0 }, (driving ? 2.4 : 3) + (bonus ? 2 : 0), driving);
     return bonus;
   }
   /** Puts the winner beside the results. Returns whether that set off a new explosion, and with the Nutback Bonus in it. */
@@ -288,7 +280,7 @@ export class UI {
     const fresh = !this.winner.up;
     const seat = (match.mini?.order ?? match.lastOrder)[0];
     const bonus = !match.mini?.order && match.nutbacks().at(-1) === seat;
-    if (fresh) this.winner.show({ seat, name: this.names[seat], mine: seat === me, prize: this.prize(match, match.history.length), nutback: bonus ? NUTBACK.points : 0 }, 0);
+    if (fresh) this.winner.show({ seat, name: this.names[seat], mine: seat === me, prize: this.prize(match), nutback: bonus ? NUTBACK.points : 0 }, 0);
     this.winner.hold();
     return { fresh, bonus };
   }
@@ -302,7 +294,7 @@ export class UI {
 
   /** Says which round this is on every screen, and whether we are racing for points or for the draft. */
   private round(match: Match) {
-    const kind = match.mini || match.draft ? 'Draft' : match.isBattle() ? 'Battle' : 'Race';
+    const kind = match.mini || match.draft ? 'Draft' : 'Race';
     const s = `<b>Round ${match.round}</b><i class="${kind.toLowerCase()}">${kind}</i>`;
     document.querySelectorAll<HTMLElement>('.round').forEach((e) => {
       if (e.dataset.h === s) return;
@@ -311,10 +303,10 @@ export class UI {
     });
   }
 
-  /** Sets up the wheel for a race or battle. `arena` is the platform's name. */
-  wheel(match: Match, theme: Theme, twist: Twist, arena: string) {
+  /** Sets up the wheel for a race. */
+  wheel(match: Match, theme: Theme, twist: Twist) {
     this.spinText(match);
-    this.spinner.wheel(themesLeft(match.seed, match.round), theme, match.trackSeed(), arena ? 'Where do we fight?' : 'Where do we race?', arena ? `Battle on ${arena}!` : this.rule(twist));
+    this.spinner.wheel(themesLeft(match.seed, match.round), theme, match.trackSeed(), 'Where do we race?', this.rule(twist));
   }
   /** Sets up the slot machine for a mini game. */
   slots(match: Match) {
@@ -330,10 +322,9 @@ export class UI {
   private rule = (twist: Twist) => (twist === 'none' ? '' : worded(`${TWISTS[twist].name}: ${TWISTS[twist].blurb}`));
 
   /** Names the environment and this race's twist while the countdown runs. */
-  where(place: string, twist: Twist, round: number, battle = false, trailing = false) {
-    document.body.classList.toggle('battle', battle);
-    document.body.classList.remove('mini');
-    const rule = battle ? 'Battle! Knock everyone off. Three lives each.' : this.rule(twist);
+  where(place: string, twist: Twist, round: number, trailing = false) {
+    document.body.classList.remove('mini', 'battle');
+    const rule = this.rule(twist);
     const e = $('where').cloneNode() as HTMLElement;
     e.textContent = place;
     if (rule) e.append(Object.assign(document.createElement('small'), { textContent: rule }));
@@ -343,13 +334,14 @@ export class UI {
     $('pause-race').textContent = [`Round ${round}`, place, rule].filter(Boolean).join(' · ');
   }
 
-  /** A mini game's name and rules, up until it starts. */
-  intro(def: MiniDef) {
-    document.body.classList.remove('battle');
-    document.body.classList.add('mini');
+  /** A mini game's name and rules, up until it starts. `place` is the name of a battle's platform. */
+  intro(def: MiniDef, place = '') {
+    document.body.classList.toggle('battle', !!def.drive);
+    document.body.classList.toggle('mini', !def.drive);
+    html('call', '');
     $('where').textContent = '';
-    html('intro', `<img class="logo" src="${logoUrl}" alt=""><h2>${def.name}</h2><p>${worded(def.how)}</p><ul class="keys">${def.still ? '' : '<li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrow keys</li>'}<li><kbd>Space</kbd> ${def.space ?? 'Jump'}</li></ul><small>The better you do, the sooner you draft. The top three also score ${MINI_POINTS[0]}, ${MINI_POINTS[1]} and ${MINI_POINTS[2]} points.</small>`);
-    $('pause-race').textContent = `${def.name} · ${worded(def.how)}`;
+    html('intro', `<img class="logo" src="${logoUrl}" alt=""><h2>${def.name}</h2><p>${place ? `${place}: ` : ''}${worded(def.how)}</p><ul class="keys">${def.still ? '' : `<li>${[...(def.keys ?? 'WASD')].map((k) => `<kbd>${k}</kbd>`).join('')} ${def.move ?? 'or arrow keys'}</li>`}${def.space === '' ? '' : `<li><kbd>Space</kbd> ${def.space ?? 'Jump'}</li>`}${def.drive ? '<li><kbd>1</kbd>to<kbd>5</kbd> Abilities</li><li><kbd>E</kbd> Weapon</li>' : ''}</ul><small>The better you do, the sooner you draft. The top three also score ${MINI_POINTS[0]}, ${MINI_POINTS[1]} and ${MINI_POINTS[2]} points.</small>`);
+    $('pause-race').textContent = [def.name, place, worded(def.how)].filter(Boolean).join(' · ');
   }
 
   /** People joining and leaving. Nothing else gets a pop-up of its own. */
@@ -455,6 +447,7 @@ export class UI {
     const order = race.order();
     const place = order.indexOf(me);
     const battle = isBattle(race) ? race : null;
+    if (battle) $('intro').hidden = race.time >= -1.6;
     html('place', battle ? (b.lives > 0 ? hearts(b.lives) : ORD[place]) : ORD[place]);
     const scores = match.scores();
     // In a battle the list keeps still, and lives matter more than points.
@@ -533,8 +526,8 @@ export class UI {
     html('board', (scoring ? race.order() : race.balls.map((o) => o.id)).map((i) => `<li class="${i === me ? 'me' : ''}${race.balls[i].lives <= 0 ? ' gone' : ''}">${ball(i)}<span>${esc(this.names[i])}</span>${tally(i)}</li>`).join(''));
     html('place', scoring ? `${race.tally[me]}<small>${def.unit![race.tally[me] === 1 ? 0 : 1]}</small>` : tries > 1 && b.lives > 0 ? hearts(b.lives, tries) : '');
 
-    // Balloon Bounce counts down each round, and the others the whole game.
-    const clock = race instanceof Balloon ? Math.max(0, BALLOON_OPEN - race.into) : race.left;
+    // Some games count down each round, and the others the whole game.
+    const { clock, cue } = race;
     // What everyone needs to look at: the color that is called, or the clock.
     const call = race instanceof Panic && race.time > 0 && race.closing === Infinity ? race.now : null;
     if (call && race.time >= call.call) {
@@ -542,15 +535,15 @@ export class UI {
       html('call', `<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="12" fill="${c.color}"/><path d="${c.shape}" fill="${c.mark}"/></svg><b>${c.name}!</b><u><i></i></u>`);
       const left = Math.max(0, (call.drop - race.time) / (call.drop - call.call));
       ($('call').querySelector('i') as HTMLElement).style.width = `${left * 100}%`;
-    } else html('call', scoring && race.time > 0 && race.closing === Infinity ? `<b class="${(race instanceof Balloon ? clock <= 2 : clock <= 10) ? 'late' : ''}">${Math.ceil(clock)}</b>` : '');
+    } else html('call', !scoring || race.time <= 0 || race.closing < Infinity ? '' : clock !== null ? `<b class="${clock <= (clock === race.left ? 10 : 2) ? 'late' : ''}">${Math.ceil(clock)}</b>` : cue ? `<b>${cue}</b>` : '');
 
     this.saidT -= dt;
     html('line',
       race.closing < Infinity || race.over ? ''
       : b.state === 'out' ? (this.role === 'solo' ? 'Press Enter to skip ahead' : 'You are out')
-      : race instanceof Potato && race.holder >= 0 ? (race.holder === me ? 'You have the bomb! Touch someone!' : `${this.name(race.holder)} has the bomb`)
+      : race instanceof Potato && race.holder >= 0 ? (race.holder === me ? `You have the bomb! ${race.safe >= 0 ? `${this.name(race.safe)} is safe for a moment` : 'Touch someone!'}` : `${this.name(race.holder)} has the bomb`)
       : race instanceof Crown && race.holder >= 0 ? (race.holder === me ? 'You have the crown! Run!' : `${this.name(race.holder)} has the crown`)
-      : race instanceof Balloon && race.time > 0 ? `Round ${race.round + 1} of ${BALLOON_ROUNDS}${race.pumps[me] < 0 ? '. It burst!' : race.open ? '' : '. Points in!'}`
+      : race.note(me) ? race.note(me)
       : this.saidT > 0 ? this.said : '');
   }
 
@@ -609,15 +602,13 @@ export class UI {
     html('record', recordMarkup(match.mini?.order ? null : record, course, esc, this.role === 'guest' ? 'the host' : 'you'));
     this.round(match);
     if (match.mini?.order) return this.miniResults(match, me);
-    const battle = match.isBattle(match.history.length);
-    const fate = (t: number) => (t < Infinity ? `Out after ${Math.round(t)} s` : 'Still standing');
     const order = match.lastOrder;
     const scores = match.scores();
-    $('results-title').textContent = battle ? 'Battle results' : 'Race results';
+    $('results-title').textContent = 'Race results';
     const champ = match.champion();
     const nutback = match.nutbacks().at(-1);
     $('results-sub').textContent = this.lead(match, me);
-    html('results-list', order.map((i, k) => `<li class="${i === me ? 'me' : ''}"><strong>${ORD[k]}</strong>${ball(i, 'lg')}<span>${esc(this.names[i])}</span><small>${battle ? fate(times[i]) : time(times[i])}</small>${i === nutback ? `<span class="extra" title="Nutback Bonus">${NUT}+${NUTBACK.points}</span>` : ''}<em>+${POINTS[k]}</em>${score(scores[i], i, match.target)}</li>`).join(''));
+    html('results-list', order.map((i, k) => `<li class="${i === me ? 'me' : ''}"><strong>${ORD[k]}</strong>${ball(i, 'lg')}<span>${esc(this.names[i])}</span><small>${time(times[i])}</small>${i === nutback ? `<span class="extra" title="Nutback Bonus">${NUT}+${NUTBACK.points}</span>` : ''}<em>+${POINTS[k]}</em>${score(scores[i], i, match.target)}</li>`).join(''));
     this.nextButton('results-next', champ >= 0 ? 'See the champion' : match.miniDue ? 'Play for draft order' : 'Go to the draft');
   }
 
@@ -656,7 +647,7 @@ export class UI {
       `<li title="${worded(UPGRADES[id].name)}${n > 1 ? `, level ${n}` : ''}">${icon(id)}${key ? `<kbd>${key}</kbd>` : ''}${n > 1 ? `<b>×${n}</b>` : ''}</li>`;
     const have = [...l.actives.map((a, i) => tile(a.id, a.level, i + 1)), ...PASSIVE_IDS.filter((id) => l.passives[id]).map((id) => tile(id, l.passives[id]))];
     html('build', have.length ? `<b>Your upgrades</b><ul>${have.join('')}</ul>` : '');
-    this.nextButton('draft-next', match.isBattle(match.round + 1) ? 'Next: a battle!' : 'Next: a race');
+    this.nextButton('draft-next', 'Next: a race');
     $('draft-next').hidden = !done;
     if (done) $('draft-next').focus();
     this.focusCard();
@@ -728,7 +719,7 @@ export class UI {
       const ids = [...l.actives.map((a) => a.id), ...Object.entries(l.passives).filter(([, n]) => n).map(([id]) => id as UpgradeId)];
       return ids.map((id) => `<span title="${worded(UPGRADES[id].name)}">${icon(id)}</span>`).join('');
     };
-    html('champ-table', `<thead><tr><th scope="col" colspan="2">Player</th>${match.history.map((_, r) => `<th scope="col"><abbr title="${match.isBattle(r + 1) ? 'Battle' : 'Race'}, round ${r + 1}">${r + 1}</abbr></th>`).join('')}<th scope="col">Total</th></tr></thead>
+    html('champ-table', `<thead><tr><th scope="col" colspan="2">Player</th>${match.history.map((_, r) => `<th scope="col"><abbr title="Race, round ${r + 1}">${r + 1}</abbr></th>`).join('')}<th scope="col">Total</th></tr></thead>
       <tbody>${match.standings().map((i, k) => `<tr class="${i === me ? 'me' : ''}"><td>${ORD[k]}</td><th scope="row"><div>${ball(i, 'lg')}<span>${esc(this.names[i])}<small class="loot">${loot(i)}</small></span></div></th>${match.history.map((o, r) => {
         const place = o.indexOf(i);
         const extra = MINI_POINTS[match.minis[r]?.indexOf(i) ?? -1] ?? 0;

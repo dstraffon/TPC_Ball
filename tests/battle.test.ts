@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { ARENAS, DROPS, RINGS, makeArena } from '../src/sim/arena';
 import { BOX_FALL, Battle, LIVES } from '../src/sim/battle';
 import { BattleBot } from '../src/sim/battleBot';
-import { Match, battleIn } from '../src/sim/match';
+import { Match } from '../src/sim/match';
+import { INTRO, MINIS, miniFor } from '../src/sim/mini';
 import { Input, TICK, WEAPON_SLOT, noInput } from '../src/sim/race';
 import { ActiveId, applyUpgrade, emptyLoadout } from '../src/sim/upgrades';
 import { v3 } from '../src/sim/vec';
@@ -19,7 +20,7 @@ function duel(gap = 6, ability?: ActiveId) {
   const wait = (s: number, input: Partial<Input> = {}) => {
     for (let i = 0; i < s / TICK; i++) battle.step([{ ...noInput(), ...input }, noInput()]);
   };
-  wait(3.1);
+  wait(INTRO + 0.1);
   battle.boxes = [];
   me.p = v3(0, 1, 0);
   foe.p = v3(0, 1, gap);
@@ -35,12 +36,26 @@ function duel(gap = 6, ability?: ActiveId) {
 }
 
 describe('battles', () => {
-  it('come every third round of a mix, or always, or never', () => {
-    const list = (r: 'mix' | 'races' | 'battles') => [1, 2, 3, 4, 5, 6, 7, 8, 9].filter((n) => battleIn(r, n));
-    expect(list('mix')).toEqual([2, 5, 8]);
-    expect(list('races')).toEqual([]);
-    expect(list('battles')).toHaveLength(9);
-    expect(Match.load(new Match(4, 1, 'battles').save()).isBattle()).toBe(true);
+  it('come up as a mini game, with what everyone has drafted', () => {
+    const m = new Match(4, 1, 'mini');
+    const seeds = Array.from({ length: 200 }, (_, i) => i);
+    const seed = seeds.find((s) => miniFor(s, 1) === 'battle')!;
+    m.seed = seed;
+    applyUpgrade(m.loadouts[2], 'boost');
+    m.finishRace([0, 1, 2, 3]);
+    m.startMini();
+    expect(m.mini!.id).toBe('battle');
+    const b = MINIS.battle.make(m.trackSeed(), m.loadouts);
+    expect(b.time).toBe(-INTRO);
+    expect(b.balls[2].loadout.actives[0].id).toBe('boost');
+    m.finishMini([3, 2, 1, 0], [12, 20, 31, -1]);
+    expect(m.scores()).toEqual([10, 8, 6, 5]);
+    expect(m.startDraft().order).toEqual([3, 2, 1, 0]);
+  });
+  it('leave time to read the rules, then count down from three', () => {
+    const b = MINIS.battle.make(3, Array.from({ length: 4 }, emptyLoadout));
+    while (b.time < 0.1) b.step(b.balls.map(noInput));
+    expect(b.events.flatMap((e) => (e.type === 'count' ? [e.n] : []))).toEqual([3, 2, 1]);
   });
 
   it.each(ARENAS.map((name, i) => [name, i] as const))('on %s end with a full order and nobody through the floor', (_, which) => {

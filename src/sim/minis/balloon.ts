@@ -1,4 +1,4 @@
-import { Ball } from '../race';
+import { Ball, RaceEvent } from '../race';
 import { Rng } from '../rng';
 import { v3 } from '../vec';
 import { Brain, Mini, Wish } from './base';
@@ -45,20 +45,34 @@ export class Balloon extends Mini {
   get open(): boolean {
     return this.time > 0 && this.into < BALLOON_OPEN;
   }
+  get clock() {
+    return Math.max(0, BALLOON_OPEN - this.into);
+  }
+  note(me: number) {
+    return this.time > 0 ? `Round ${this.round + 1} of ${BALLOON_ROUNDS}${this.pumps[me] < 0 ? '. It burst!' : this.open ? '' : '. Points in!'}` : '';
+  }
+  veiled(id: number, me: number) {
+    return id !== me && this.open;
+  }
+  /** Nobody learns how the others are doing until the round is over. */
+  secret(e: RaceEvent, me: number) {
+    return this.open && 'ball' in e && e.ball !== me && (e.type === 'jump' || e.type === 'land' || (e.type === 'mini' && e.what === 'burst'));
+  }
+
   /** All balloons of a round burst at the same number of pumps, and start to tremble a little before it. */
-  private get secret(): { bursts: number; trembles: number } {
+  private get limits(): { bursts: number; trembles: number } {
     const rng = new Rng((this.seed ^ Math.imul(this.round + 1, 0x85ebca6b)) >>> 0);
     const bursts = rng.int(5, 16);
     return { bursts, trembles: bursts - rng.int(2, 4) };
   }
   trembling(id: number): boolean {
-    return this.open && this.pumps[id] >= this.secret.trembles;
+    return this.open && this.pumps[id] >= this.limits.trembles;
   }
 
   protected press(b: Ball): boolean {
     if (!b.grounded || !this.open || this.pumps[b.id] < 0) return false;
     this.leap(b, 5.2);
-    if (++this.pumps[b.id] >= this.secret.bursts) {
+    if (++this.pumps[b.id] >= this.limits.bursts) {
       this.pumps[b.id] = -1;
       this.events.push({ type: 'mini', what: 'burst', ball: b.id, p: v3(b.p.x, 3, PUMP_Z - 6) });
     }
@@ -82,8 +96,8 @@ export class Balloon extends Mini {
       brain.t = brain.react;
     }
     const mine = this.pumps[b.id];
-    const popped = this.pumps.some((n) => n < 0);
-    const scared = !brain.wrong && (popped || this.trembling(b.id));
+    // Like everyone else, it only knows about its own balloon.
+    const scared = !brain.wrong && this.trembling(b.id);
     if (brain.t > 0 || mine >= brain.goal!.x || scared) return { to: null };
     brain.t = brain.react * brain.rng.range(0.5, 1.1);
     return { to: null, jump: true };

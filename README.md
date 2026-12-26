@@ -1,6 +1,6 @@
 # TPC Ball
 
-A party racing game. Four balls race along thin roads in the sky, fight it out on crumbling platforms, and draft an upgrade between rounds. Every finishing place scores points, and the first to 70 takes the match.
+A party racing game. Four balls race along thin roads in the sky, and play a mini game to decide who drafts an upgrade first between races. Every finishing place scores points, and the first to 70 takes the match.
 
 This is a browser prototype. Play alone against three bots, or with up to three friends using a lobby code.
 
@@ -48,8 +48,8 @@ npm run build    # one self-contained file: dist/index.html
 - Fall off, and you are put back on the road after a delay. You are moved back if you need a run-up.
 - Hits from rivals and abilities cost health. At zero you pop, then return with full health.
 - 1st to 4th place earn 10, 7, 4 and 2 points. The match ends as soon as a round takes someone to the target, and the most points wins. That is 70 unless you pick 30, 50, 100 or 150 under **Points to win** in the settings or the lobby. Reaching 70 takes 7 to 13 rounds. Level on points, the most wins counts, then the most 2nd places, and so on.
-- **Nutback Bonus:** win a race or battle while 10 or more points behind the leader and you get 5 extra.
-- After each race, five upgrades go up for draft. Last place picks first, and a taken upgrade is gone for that round.
+- **Nutback Bonus:** win a race while 10 or more points behind the leader and you get 5 extra.
+- After each race, five upgrades go up for draft. The better you did in the mini game, the sooner you pick (or last place picks first, with mini games off), and a taken upgrade is gone for that round.
 - Rows of yellow boxes stand on the road. Drive into one for a weapon and fire it with E: three rockets, two punches from a boxing glove that knocks rivals off the side, two cherry bombs, six seconds of being enormous, or a turbo. The further back you are, the better the odds of something that helps you catch up. In front, a bomb drops behind you. A box is back after 4 seconds.
 - Picking an upgrade again makes it stronger. A sixth ability replaces your lowest-level one.
 - The dots above each ability are the rivals it would reach now, in their colours. An arrow means they are behind you. On the road, the same rivals have a ring around them, which turns red while your missile is after them.
@@ -59,11 +59,11 @@ npm run build    # one self-contained file: dist/index.html
 - The results show the course record: the best time a person (not a bot) has set in that environment. Beat it and it gets a gold plaque. Records are kept in your browser. In a lobby the host's records count, and guests keep a copy of any that are set.
 - 30 seconds after the first finisher, everyone still racing is ranked by distance.
 
-## Battles
+## Platform Battle
 
-**Rounds** under **Settings** and in the lobby picks a mix, only races or only battles. In a mix, rounds 2, 5 and 8 are battles.
+One of the mini games that decide draft order. It comes out of the same bag as the rest, but plays with the keys, cars and drafted upgrades of a race.
 
-- Everyone starts on one round platform with three lives. Get knocked off or popped and you lose one. Last one standing wins, and places score the same points as in a race.
+- Everyone starts on one round platform with three lives. Get knocked off or popped and you lose one. Last one standing drafts first.
 - There are five platforms: Pinball Table, The Blender, King of the Hill, The Doughnut and Geyser Gardens.
 - Ramming hurts the one who gets rammed. The more damage you have taken, the further you fly.
 - Drafted abilities work here too. They go for the nearest rival, favouring whoever is in front of you.
@@ -72,24 +72,30 @@ npm run build    # one self-contained file: dist/index.html
 
 ## Mini games for draft order
 
-With **Draft order** set to **Mini games**, in the settings and in the lobby, everyone plays a short game after each round, and the better you do, the sooner you draft. The top three also score 3, 2 and 1 points, which count towards the target, so a mini game can end the match. It is off to begin with, so that last place picks first. No upgrades count in here, everyone sees the whole floor, and the keys move you up, down, left and right on screen.
+With **Draft order** set to **Mini games**, in the settings and in the lobby, everyone plays a short game after each round, and the better you do, the sooner you draft. The top three also score 3, 2 and 1 points, which count towards the target, so a mini game can end the match. This is how matches start out. Pick **Last first** to leave mini games and battles out. Except in Platform Battle, no upgrades count in here, everyone sees the whole floor, and the keys move you up, down, left and right on screen.
 
 | Game | Idea |
 | --- | --- |
+| Platform Battle | Knock everyone off with abilities and weapons, as above |
 | Color Panic | A color is called and every other tile drops |
-| Hot Potato | Touch someone to hand over the bomb before it blows |
+| Hot Potato | Touch someone to hand over the bomb before it blows. It cannot go straight back |
 | Bar Hop | Jump the sweeping bar, which speeds up and turns back |
 | Paint Party | Paint the most tiles. Buckets make a big splash |
 | Candy Rain | Catch candy and stars, dodge bombs |
 | Egg Heist | Carry eggs to your nest and rob the others |
 | Thin Ice | The ice breaks behind you, so keep moving |
 | Cannon Alley | Get out of the way of cannons that light up before they fire |
-| Snowball Fight | Space throws a snowball. Every hit is a point |
+| Snowball Fight | Space throws a snowball. A hit earns a point and costs the other one |
 | Crown Thief | Score for every second you wear the crown |
 | Beach Bash | Knock beach balls into the other goals, not your own |
-| Balloon Bounce | Pump for points, but stop before the balloon bursts |
+| Balloon Bounce | Pump for points, but stop before the balloon bursts. Curtains hide the others until the round ends |
+| Button Basher | Hammer Space to lift your rocket |
+| Critter Count | Count the ducks, pigs or frogs that rush past |
+| Quick Draw | Press Space when the lamp turns green, and not before |
+| Copy Cat | Watch a row of arrows, then repeat it |
+| Night Owl | Sneak across while the owl sleeps, and freeze when it looks |
 
-Each takes between half a minute and a minute, and no game comes up twice until all twelve have been played. Level scores go to whoever got there first.
+Each takes between half a minute and a minute, and no game comes up twice until all of them have been played. Level scores go to whoever got there first.
 
 ## Garage
 
@@ -120,19 +126,19 @@ VITE_PEER_HOST=localhost:9000 npm run dev
 | --- | --- |
 | `src/sim/mini.ts` | The list of mini games, their names and rules text, and which comes up when |
 | `src/sim/minis` | Rules and bots of each mini game. `base.ts` has what they share |
-| `src/render/minis.ts` | What each mini game looks like, with `minisMore.ts` for the newer six and `miniKit.ts` for what they share |
+| `src/render/minis.ts` | What each mini game looks like, with `minisMore.ts` and `minisStand.ts` for the newer ones and `miniKit.ts` for what they share |
 | `src/sim/upgrades.ts` | Upgrades, base speed, jump, health and cooldowns |
 | `src/sim/track.ts` | Course pieces and how they are mixed |
 | `src/sim/toys.ts` | Loops, walls, dives, cannons and pipes, and the things that swing, spin, stomp and roll |
 | `src/sim/twist.ts` | The twist each race can have |
 | `src/sim/race.ts` | Physics, collisions, damage, respawns, abilities |
-| `src/sim/battle.ts` | Battle rules: lives, knock-backs, boxes and what weapons do. A battle is a race with the road taken out |
+| `src/sim/battle.ts` | Battle rules: lives, knock-backs, boxes and what weapons do. It is a mini game built on a race with the road taken out |
 | `src/sim/arena.ts` | The platforms, their obstacles, and when rings fall |
 | `src/sim/weapons.ts` | What comes out of the boxes, in races and battles. `race.ts` says what each one does |
 | `src/sim/crates.ts` | Where the item boxes stand on a course |
 | `src/sim/battleBot.ts` | How bots fight |
 | `src/sim/bot.ts` | Bot driving, difficulty and draft taste |
-| `src/sim/match.ts` | Which rounds are battles, points for each place and mini game, the Nutback Bonus, the winning score and draft rules |
+| `src/sim/match.ts` | Points for each place and mini game, the Nutback Bonus, the winning score and draft rules |
 | `src/net/sync.ts` | Prediction and correction, which hide lag |
 | `src/net/protocol.ts` | Messages between host and guests. Raise `VERSION` when they or the race rules change |
 | `src/net/room.ts` | Lobby codes and connections |

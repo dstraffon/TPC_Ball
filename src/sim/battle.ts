@@ -1,4 +1,5 @@
 import { Arena, Block, DROPS, Touch, WARNING, extent, fits, hazardExtent, touchBlock, touchFloor } from './arena';
+import { INTRO } from './minis/base';
 import { Ball, IN_BATTLE, Missile, Race } from './race';
 import { Rng } from './rng';
 import { Hazard, bodyOf } from './toys';
@@ -7,7 +8,8 @@ import { Vec3, addScaled, clamp, dot, len, v3, wrapAngle } from './vec';
 import { BOX_REACH, GLOVE_REACH, IN_BATTLE_BOX, WEAPONS } from './weapons';
 
 /**
- * A round with no road: everyone on one platform, three lives each, last one
+ * The mini game that is most like a race, with cars, abilities and weapons, but
+ * no road: everyone on one platform, three lives each, last one
  * standing wins. It is a Race underneath, so bumping, abilities, prediction and
  * drawing all work as they do on the road, and only what differs is here.
  */
@@ -40,6 +42,7 @@ export class Battle extends Race {
 
   constructor(readonly arena: Arena, loadouts: Loadout[], seed: number) {
     super(arena.track, loadouts, seed);
+    this.time = -INTRO;
     this.grudge = 5;
     const turn = new Rng(seed).range(0, Math.PI * 2);
     this.bases = this.balls.map((b) => battling(b.stats));

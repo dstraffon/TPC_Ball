@@ -123,7 +123,7 @@ describe('online races', () => {
 
 describe('messages from other players', () => {
   const sync = (): Sync => ({
-    t: 'sync', phase: 'draft', you: 1, difficulty: 'normal', rounds: 'mix', draftBy: 'mini', target: 70, raceId: 1, times: [1, null, null, 2], pickLeft: 3, spun: 0, record: null,
+    t: 'sync', phase: 'draft', you: 1, difficulty: 'normal', draftBy: 'mini', target: 70, raceId: 1, times: [1, null, null, 2], pickLeft: 3, spun: 0, record: null,
     seats: Array.from({ length: 4 }, () => ({ name: 'A', human: true })),
     match: { ...new Match(4, 5).save(), draft: { options: ['boost', 'size'], order: [3, 1, 2, 0], picks: ['boost'] } },
   });
@@ -146,7 +146,7 @@ describe('messages from other players', () => {
     scores.match.minis = [];
     scores.match.history = [[0, 1, 1, 3]];
     expect(() => checkSync(scores)).toThrow();
-    expect(() => checkSync({ ...sync(), rounds: 'naps' as 'mix' })).toThrow();
+    expect(() => checkSync({ ...sync(), draftBy: 'naps' as 'mini' })).toThrow();
   });
   it('have tidy names', () => {
     expect(cleanName('  Sam \n the   Great and Powerful')).toBe('Sam the Grea');

@@ -1,6 +1,6 @@
 import { bareTrack } from '../arena';
 import type { Difficulty } from '../bot';
-import { Ball, IN_BATTLE, Input, Race, TICK, noInput } from '../race';
+import { Ball, IN_BATTLE, Input, Race, RaceEvent, TICK, noInput } from '../race';
 import { Rng } from '../rng';
 import { GRAVITY } from '../track';
 import { emptyLoadout } from '../upgrades';
@@ -48,6 +48,8 @@ export interface Wish {
   /** Where to roll, or null to stay put. */
   to: Vec3 | null;
   jump?: boolean;
+  /** One tap on a direction key, for games where nobody rolls. */
+  key?: number;
 }
 
 export abstract class Mini extends Race {
@@ -98,6 +100,26 @@ export abstract class Mini extends Race {
   /** Seconds left in a scoring game. */
   get left(): number {
     return clamp(this.limit - this.time, 0, this.limit);
+  }
+  /** What the clock shows, or null for no clock. */
+  get clock(): number | null {
+    return this.left;
+  }
+  /** A word or two at the top of the screen in place of the clock. */
+  get cue(): string | null {
+    return null;
+  }
+  /** A line at the bottom for one racer. */
+  note(_me: number): string {
+    return '';
+  }
+  /** Is this something that racer should not hear or see a rival do? */
+  secret(_e: RaceEvent, _me: number): boolean {
+    return false;
+  }
+  /** Is that racer behind a curtain for now? */
+  veiled(_id: number, _me: number): boolean {
+    return false;
   }
   get alive(): Ball[] {
     return this.balls.filter((b) => b.lives > 0);
@@ -310,8 +332,12 @@ export class MiniBot {
     const b = race.balls[this.id];
     if (!isMini(race) || race.time < 0 || b.state !== 'racing') return out;
     this.brain.t -= dt;
-    const { to, jump } = race.think(b, this.brain);
+    const { to, jump, key } = race.think(b, this.brain);
     out.jump = !!jump && !b.jumpHeld;
+    if (key) {
+      out.steer = key === 2 ? 1 : key === 4 ? -1 : 0;
+      out.throttle = key === 1 ? 1 : key === 3 ? -1 : 0;
+    }
     if (!to) return out;
     const [dx, dz] = [to.x - b.p.x, to.z - b.p.z];
     const d = Math.hypot(dx, dz);
