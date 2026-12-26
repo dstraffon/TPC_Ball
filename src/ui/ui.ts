@@ -344,14 +344,25 @@ export class UI {
     $('pause-race').textContent = [def.name, place, worded(def.how)].filter(Boolean).join(' · ');
   }
 
-  /** People joining and leaving. Nothing else gets a pop-up of its own. */
+  /** People joining and leaving. */
   note(text: string) {
+    this.feed(esc(text));
+  }
+  /** The killfeed: one player popped another or knocked them off. Falls that are nobody's doing stay out of it. */
+  kill(e: Extract<RaceEvent, { type: 'pop' | 'fall' }>, me: number) {
+    if (e.by < 0 || e.by === e.ball) return;
+    const who = (i: number) => (i === me ? `${ball(i)}<b>${i === e.by ? 'You' : 'you'}</b>` : this.name(i));
+    this.feed(`${who(e.by)}${hitIcon(e.with)}<span>Squee’d</span>${who(e.ball)}`, e.by === me || e.ball === me ? 'kill mine' : 'kill');
+  }
+  /** Adds a line to the corner of the screen for a few seconds. There are never more than three. */
+  private feed(markup: string, cls = '') {
     const li = document.createElement('li');
-    li.textContent = text;
+    li.className = cls;
+    li.innerHTML = markup;
     const f = $('feed');
     f.append(li);
-    while (f.children.length > 2) f.firstChild!.remove();
-    setTimeout(() => li.remove(), 4000);
+    while (f.children.length > 3) f.firstChild!.remove();
+    setTimeout(() => li.remove(), 4500);
   }
 
   /** Shows a line above the abilities. There is only ever one: a newer one takes its place. */

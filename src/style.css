@@ -246,6 +246,11 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 #board b { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
 #board .me { font-weight: 800; color: var(--yellow); }
 #feed { top: 14px; right: 200px; display: grid; gap: 4px; justify-items: end; font-size: 15px; }
+#feed .kill { display: flex; align-items: center; gap: 6px; padding: 4px 12px 2px 9px; border-radius: 99px; background: #1a1030b3; text-shadow: none; white-space: nowrap; animation: flipped .2s; }
+#feed .mine { background: #1a1030e6; box-shadow: 0 0 0 2px var(--yellow); }
+#feed .kill svg { width: 20px; height: 20px; margin-top: -2px; }
+#feed .kill .ball { width: 12px; height: 12px; margin-top: -2px; }
+#feed .kill b { font-weight: 800; }
 #place { left: 24px; bottom: 20px; font-size: clamp(36px, 4.6vw, 58px); text-shadow: 0 .06em 0 var(--ink); }
 #dash { left: 50%; bottom: 20px; transform: translateX(-50%); display: grid; gap: 10px; justify-items: center; }
 #line { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 28px; font-size: 17px; font-weight: 700; white-space: nowrap; }
@@ -570,7 +575,8 @@ body:not(.mini) #call, body:not(.mini, .battle) #intro { display: none; }
 @media (max-width: 900px) {
   .round { font-size: 18px; }
   #map { width: 116px; height: min(218px, 100vh - 300px); right: 12px; }
-  #feed { top: 104px; right: auto; left: 20px; justify-items: start; }
+  #feed { top: 148px; right: auto; left: 20px; justify-items: start; }
+  #hud:has(#flipped:not([hidden])) #feed { top: 184px; }
   #place { bottom: auto; top: 58px; left: 20px; font-size: 36px; }
   #where { top: 100px; }
   #speedo { width: 78px; right: 12px; } #speedo b { font-size: 20px; } #speedo span { font-size: 11px; }
