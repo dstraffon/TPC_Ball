@@ -6,7 +6,7 @@ import {
 
 /** What each finishing place earns, first place first. */
 export const POINTS = [10, 7, 4, 2];
-/** The same for a mini game: a little extra, never enough to outweigh a race. */
+/** The same for a mini game between races: a little extra, never enough to outweigh a race. */
 export const MINI_POINTS = [3, 2, 1, 0];
 /** The Nutback Bonus: extra points for winning a race from this far or further behind the leader. */
 export const NUTBACK = { gap: 10, points: 5 };
@@ -15,9 +15,12 @@ export const TARGETS = [30, 50, 70, 100, 150] as const;
 export type Target = (typeof TARGETS)[number];
 export const USUAL_TARGET: Target = 70;
 export const DRAFT_SIZE = 5;
-/** Who drafts first: whoever came last, or whoever wins a mini game. */
-export const DRAFT_BY = ['place', 'mini'] as const;
-export type DraftBy = (typeof DRAFT_BY)[number];
+/**
+ * What a match is made of. 'both': races, each followed by a mini game that decides who drafts first.
+ * 'races': whoever came last drafts first. 'minis': one mini game after another, paid like races, and no drafts.
+ */
+export const PLAYS = ['both', 'races', 'minis'] as const;
+export type Play = (typeof PLAYS)[number];
 
 /** Five different upgrades with at least two of each type. */
 export function rollDraft(rng: Rng): UpgradeId[] {
@@ -28,7 +31,7 @@ export function rollDraft(rng: Rng): UpgradeId[] {
   ]);
 }
 
-/** The mini game before a draft. */
+/** The mini game of a round. */
 export interface MiniRound {
   id: MiniId;
   /** Racer ids from first to last, once it has been played. */
@@ -49,11 +52,11 @@ export interface Draft {
 export interface MatchData {
   seed: number;
   round: number;
-  draftBy: DraftBy;
+  play: Play;
   target: Target;
   /** The finishing order of every race so far. Scores follow from it, and from `minis`. */
   history: number[][];
-  /** The finishing order of the mini game after each round, if they are on. */
+  /** The finishing order of the mini game of each round, if they are on. */
   minis: number[][];
   loadouts: Loadout[];
   draft: Draft | null;
@@ -71,18 +74,19 @@ export class Match {
   mini: MiniRound | null = null;
   private rng: Rng;
 
-  constructor(public players: number, public seed: number, public draftBy: DraftBy = 'place', public target: Target = USUAL_TARGET) {
+  constructor(public players: number, public seed: number, public play: Play = 'races', public target: Target = USUAL_TARGET) {
     this.rng = new Rng(seed);
     this.loadouts = Array.from({ length: players }, emptyLoadout);
+    if (play === 'minis') this.startMini();
   }
 
   save(): MatchData {
-    const { seed, round, draftBy, target, history, minis, loadouts, draft, mini } = this;
-    return { seed, round, draftBy, target, history, minis, loadouts, draft, mini };
+    const { seed, round, play, target, history, minis, loadouts, draft, mini } = this;
+    return { seed, round, play, target, history, minis, loadouts, draft, mini };
   }
 
   static load(d: MatchData): Match {
-    const m = new Match(d.loadouts.length, d.seed, d.draftBy, d.target);
+    const m = new Match(d.loadouts.length, d.seed, d.play, d.target);
     m.round = d.round;
     m.history = d.history;
     m.minis = d.minis;
@@ -102,13 +106,23 @@ export class Match {
     return this.champion();
   }
 
+  /** The finishing orders of what the match is mainly about, one for each round. */
+  get rounds(): number[][] {
+    return this.play === 'minis' ? this.minis : this.history;
+  }
+  /** What each place in a mini game earns. */
+  get miniPoints(): number[] {
+    return this.play === 'minis' ? POINTS : MINI_POINTS;
+  }
+
   get lastOrder(): number[] {
-    return this.history.at(-1) ?? [];
+    return this.rounds.at(-1) ?? [];
   }
 
   /** Total points by racer id, and who earned the Nutback Bonus in each round, or -1. */
   private tally() {
     const scores = this.loadouts.map(() => 0);
+    if (this.play === 'minis') for (const order of this.minis) order.forEach((id, place) => (scores[id] += POINTS[place]));
     const nutbacks = this.history.map((order, r) => {
       const [first] = order;
       const earned = Math.max(...scores) - scores[first] >= NUTBACK.gap;
@@ -133,10 +147,10 @@ export class Match {
     return Math.max(...scores) - scores[id] >= NUTBACK.gap;
   }
 
-  /** Racer ids from first to last overall. Level on points, more wins counts, then more 2nd places and so on, then the latest race. */
+  /** Racer ids from first to last overall. Level on points, more wins counts, then more 2nd places and so on, then the latest round. */
   standings(): number[] {
     const scores = this.scores();
-    const places = scores.map((_, id) => POINTS.map((_, place) => this.history.filter((order) => order[place] === id).length));
+    const places = scores.map((_, id) => POINTS.map((_, place) => this.rounds.filter((order) => order[place] === id).length));
     return scores.map((_, id) => id).sort((a, b) => {
       if (scores[a] !== scores[b]) return scores[b] - scores[a];
       const place = POINTS.findIndex((_, p) => places[a][p] !== places[b][p]);
@@ -149,9 +163,9 @@ export class Match {
     return this.scores()[first] >= this.target ? first : -1;
   }
 
-  /** A round has just ended: is there a mini game to play before the draft? */
+  /** A race has just ended: is there a mini game to play before the draft? */
   get miniDue(): boolean {
-    return this.draftBy === 'mini' && !this.mini && this.champion() < 0;
+    return this.play === 'both' && !this.mini && this.champion() < 0;
   }
   startMini() {
     this.mini = { id: miniFor(this.seed, this.round), order: null, tally: [] };
@@ -159,7 +173,7 @@ export class Match {
   finishMini(order: number[], tally: number[]) {
     if (!this.mini) return;
     Object.assign(this.mini, { order, tally });
-    this.minis[this.history.length - 1] = order;
+    this.minis[this.round - 1] = order;
   }
 
   startDraft(): Draft {
@@ -187,5 +201,6 @@ export class Match {
   nextRound() {
     this.draft = this.mini = null;
     this.round++;
+    if (this.play === 'minis') this.startMini();
   }
 }

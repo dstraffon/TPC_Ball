@@ -18,6 +18,10 @@ import { Owl } from '../src/sim/minis/owl';
 import { FOUL, QUICK_ROUND, Quick } from '../src/sim/minis/quick';
 import { NO_RETURNS, Potato } from '../src/sim/minis/potato';
 import { Skip } from '../src/sim/minis/skip';
+import { Soccer } from '../src/sim/minis/soccer';
+import { Flags } from '../src/sim/minis/flags';
+import { TeamMini } from '../src/sim/minis/team';
+import { TUG_BEATS, Tug } from '../src/sim/minis/tug';
 import { Snow } from '../src/sim/minis/snow';
 import { Input, TICK, noInput } from '../src/sim/race';
 import { v3 } from '../src/sim/vec';
@@ -42,7 +46,14 @@ describe('mini games', () => {
       expect(m.order().slice().sort()).toEqual([0, 1, 2, 3]);
       for (const b of m.balls) expect(Number.isFinite(b.p.x + b.p.y + b.p.z)).toBe(true);
       const top = m.order()[0];
-      if (m.kind === 'score') expect(m.tally[top]).toBe(Math.max(...m.tally));
+      if (m instanceof TeamMini) {
+        // The winning side takes the first two places, the busier one ahead.
+        const [a, b, c, d] = m.order();
+        expect(m.mate(a)).toBe(b);
+        expect(m.goals[m.sides[a]]).toBeGreaterThanOrEqual(m.goals[m.sides[c]]);
+        expect(m.tally[a]).toBeGreaterThanOrEqual(m.tally[b]);
+        expect(m.tally[c]).toBeGreaterThanOrEqual(m.tally[d]);
+      } else if (m.kind === 'score') expect(m.tally[top]).toBe(Math.max(...m.tally));
       else expect(m.balls[top].finishTime).toBe(Math.max(...m.balls.map((b) => b.finishTime)));
     }
   });
@@ -137,6 +148,67 @@ describe('mini games', () => {
     run(m, m.time + 1);
     expect(m.balls[to].lives).toBe(0);
     expect(m.order()[3]).toBe(to);
+  });
+
+  it('pairs differ from game to game, two on each side', () => {
+    const mates = new Set<number>();
+    for (let seed = 1; seed < 30; seed++) {
+      const m = new Soccer(seed);
+      expect(m.sides.filter((s) => s === 0)).toHaveLength(2);
+      mates.add(m.mate(0));
+    }
+    expect([...mates].sort()).toEqual([1, 2, 3]);
+  });
+
+  it('a goal counts for the side that plays that way, even an own goal', () => {
+    const m = new Soccer(3);
+    run(m, 0.5);
+    for (const side of [0, 1]) {
+      m.balls.forEach((b, i) => Object.assign(b, { p: v3(i * 3 - 5, 1, 11), v: v3() }));
+      Object.assign(m, { p: v3(m.way(side) * 11, 2, 0), v: v3(m.way(side) * 20, 0, 0) });
+      run(m, m.time + 0.3);
+      expect(m.goals[side]).toBe(1);
+      run(m, m.time + 2);
+    }
+    expect(m.goals).toEqual([1, 1]);
+  });
+
+  it('a flag is brought home for a point, and a touch sends it back', () => {
+    const m = new Flags(4);
+    run(m, 0.5);
+    const thief = m.sides.indexOf(0);
+    const guard = m.sides.indexOf(1);
+    const to = (id: number, x: number, z: number) => Object.assign(m.balls[id], { p: v3(x, m.balls[id].stats.radius, z), v: v3() });
+    to(thief, m.base(1).x, 0);
+    m.step(idle());
+    expect(m.carrier[1]).toBe(thief);
+    to(thief, m.base(0).x, 0);
+    m.step(idle());
+    expect(m.goals).toEqual([1, 0]);
+    expect(m.carrier[1]).toBe(-1);
+    run(m, m.time + 2);
+    to(thief, m.base(1).x, 0);
+    m.step(idle());
+    expect(m.carrier[1]).toBe(thief);
+    to(thief, 0, 0);
+    run(m, m.time + 1);
+    to(thief, 0, 0);
+    to(guard, 1.5, 0);
+    m.step(idle());
+    expect(m.carrier[1]).toBe(-1);
+    expect(m.goals).toEqual([1, 0]);
+  });
+
+  it('pulling on the beat beats hammering the key', () => {
+    const m = new Tug(2);
+    const steady = m.sides[0];
+    let n = 0;
+    while (m.goals[0] + m.goals[1] === 0 && m.time < 30) {
+      const on = TUG_BEATS.some((b) => m.into >= b && m.into < b + 0.05);
+      n++;
+      m.step(idle().map((i, id) => ({ ...i, jump: m.sides[id] === steady ? on : n % 12 < 6 })));
+    }
+    expect(m.goals[steady]).toBe(1);
   });
 
   it('the bar misses those who jump it', () => {
@@ -321,7 +393,7 @@ describe('mini games', () => {
 
 describe('draft order', () => {
   it('follows the mini game when there is one', () => {
-    const m = new Match(4, 1, 'mini');
+    const m = new Match(4, 1, 'both');
     m.finishRace([0, 1, 2, 3]);
     expect(m.miniDue).toBe(true);
     m.startMini();
@@ -336,7 +408,7 @@ describe('draft order', () => {
     expect(plain.startDraft().order).toEqual([3, 2, 1, 0]);
   });
   it('comes with a few points, which count towards the bonus and the end of the match', () => {
-    const m = new Match(4, 1, 'mini', 50);
+    const m = new Match(4, 1, 'both', 50);
     const round = (race: number[], mini: number[]) => {
       m.finishRace(race);
       m.startMini();
@@ -359,7 +431,7 @@ describe('draft order', () => {
     expect(Match.load(structuredClone(m.save())).champion()).toBe(0);
   });
   it('is not played for once the match is decided', () => {
-    const m = new Match(4, 1, 'mini', 50);
+    const m = new Match(4, 1, 'both', 50);
     for (let i = 0; i < 5; i++) m.finishRace([0, 1, 2, 3]);
     expect(m.miniDue).toBe(false);
   });
@@ -372,9 +444,9 @@ describe('draft order', () => {
     }
   });
   it('from a host is checked', () => {
-    const m = new Match(4, 1, 'mini');
+    const m = new Match(4, 1, 'both');
     m.startMini();
-    const sync = () => ({ t: 'sync', phase: 'race', you: 1, difficulty: 'normal', draftBy: 'mini', target: 70, raceId: 1, times: [], pickLeft: 0, spun: 0, record: null, seats: Array.from({ length: 4 }, () => ({ name: 'A', human: true })), match: structuredClone(m.save()) }) as Parameters<typeof checkSync>[0];
+    const sync = () => ({ t: 'sync', phase: 'race', you: 1, difficulty: 'normal', play: 'both', target: 70, raceId: 1, times: [], pickLeft: 0, spun: 0, record: null, seats: Array.from({ length: 4 }, () => ({ name: 'A', human: true })), match: structuredClone(m.save()) }) as Parameters<typeof checkSync>[0];
     expect(checkSync(sync()).match.mini!.id).toBe(m.mini!.id);
     const bad = sync();
     bad.match.mini!.id = 'toString' as 'eggs';
@@ -382,6 +454,35 @@ describe('draft order', () => {
     const worse = sync();
     worse.match.mini!.order = [0, 0, 1, 2];
     expect(() => checkSync(worse)).toThrow();
+  });
+});
+
+describe('a match of just mini games', () => {
+  it('has one each round, paid like a race, and nothing else', () => {
+    let m = new Match(4, 9, 'minis', 30);
+    const played = [];
+    for (let r = 1; m.champion() < 0; r++) {
+      expect(m.round).toBe(r);
+      played.push(m.mini!.id);
+      m.finishMini([2, 0, 3, 1], []);
+      m = Match.load(structuredClone(m.save()));
+      expect(m.miniDue).toBe(false);
+      expect(m.lastOrder).toEqual([2, 0, 3, 1]);
+      if (m.champion() < 0) m.nextRound();
+    }
+    expect(played).toEqual([1, 2, 3].map((r) => miniFor(9, r)));
+    expect(m.scores()).toEqual([21, 6, 30, 12]);
+    expect(m.standings()).toEqual([2, 0, 3, 1]);
+    expect(m.history).toEqual([]);
+    expect(m.nutbacks()).toEqual([]);
+  });
+  it('settles a tie by wins', () => {
+    const m = new Match(4, 1, 'minis');
+    m.minis = [[0, 1, 2, 3], [2, 3, 1, 0], [3, 1, 0, 2]];
+    expect(m.scores()).toEqual([16, 18, 16, 19]);
+    m.minis = [[0, 2, 1, 3], [1, 2, 3, 0], [2, 3, 0, 1], [1, 0, 3, 2]];
+    expect(m.scores().slice(1, 3)).toEqual([26, 26]);
+    expect(m.standings()[0]).toBe(1);
   });
 });
 

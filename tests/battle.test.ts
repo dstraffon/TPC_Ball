@@ -37,7 +37,7 @@ function duel(gap = 6, ability?: ActiveId) {
 
 describe('battles', () => {
   it('come up as a mini game, with what everyone has drafted', () => {
-    const m = new Match(4, 1, 'mini');
+    const m = new Match(4, 1, 'both');
     const seeds = Array.from({ length: 200 }, (_, i) => i);
     const seed = seeds.find((s) => miniFor(s, 1) === 'battle')!;
     m.seed = seed;
