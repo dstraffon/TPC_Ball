@@ -49,12 +49,19 @@ export const MINI_IDS = Object.keys(MINIS) as MiniId[];
 export const miniDef = (id: MiniId): MiniDef => MINIS[id];
 
 /** Which game follows a round. A match plays each one before any comes back. */
-export function miniFor(seed: number, round: number): MiniId {
+export const miniFor = (seed: number, round: number): MiniId => comingUp(seed, round)[0];
+/** Every game that could still have come up after this round, in no telling order. */
+export function minisLeft(seed: number, round: number): MiniId[] {
+  const left = comingUp(seed, round);
+  return MINI_IDS.filter((id) => left.includes(id));
+}
+/** This round's game, then those of the rounds after it until everything has been played. */
+function comingUp(seed: number, round: number): MiniId[] {
   const n = MINI_IDS.length;
   const lap = Math.floor((round - 1) / n);
   const bag = (k: number) => new Rng(seed + k * 5179 + 77).shuffle(MINI_IDS);
   const now = bag(lap);
   // A new lap must not open with the game the last one closed on. Only the very first bag is never touched, and one swap keeps its last game in place.
   if (lap > 0 && now[0] === bag(lap - 1)[n - 1]) [now[0], now[1]] = [now[1], now[0]];
-  return now[(round - 1) % n];
+  return now.slice((round - 1) % n);
 }

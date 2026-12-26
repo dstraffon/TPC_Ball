@@ -25,6 +25,7 @@ npm run build    # one self-contained file: dist/index.html
 | Esc or P | Pause (online, the menu opens but the race goes on) |
 | M | Sound on or off |
 | Enter | Skip ahead once you have finished |
+| Space or Enter | Skip the wheel or the slot machine |
 
 ## Rules
 
@@ -38,6 +39,7 @@ npm run build    # one self-contained file: dist/index.html
 - Caves, alleys and rows of low bridges also turn up on the main road. Their walls stop you from falling off, but scraping along them costs speed. Steer round the striped posts.
 - Shortcuts are hidden and nothing points to them. Up to three pipes and cannons hang beside the road: a small gold star on the edge marks where to jump out to one, or roll off and drop to one below. A red hatch keeps shutting them, so time it. Each saves a second or two. There is also a thin bridge above a detour (a tiny purple pad throws you up), a thin road below a bend, and a spiral with a gap in its rail or another tiny pad. Thin roads have a hole to jump and a wrecking ball on guard. Fall off one and you restart from where you left the main road.
 - Green hoops are checkpoints. Once past one, a fall never puts you back before it, apart from a few metres of run-up. Only the wrong mystery pipe can. Fall three times without reaching the next one and you are carried on to it.
+- Before each round a wheel spins to pick the environment, and before each mini game a slot machine picks the game. Only places and games that have not come up yet are on them. Space, Enter or **Skip** stops them at once, and a second press starts the round. Online, only the host can skip.
 - From the second race on, each race has a twist, such as giant balls, slippery roads or turbo speed.
 - A match visits every environment before one comes back: candyland, jungle, desert, neon city, Atlantis, snowy peaks, a volcano, the suburbs, a house where the cars are toy size (living room or kitchen), a haunted hollow, a moon base and a funfair. To stay in one, add its name to the address, such as `?place=house`. This does nothing online.
 - Fall off, and you are put back on the road after a delay. You are moved back if you need a run-up.
@@ -140,5 +142,7 @@ VITE_PEER_HOST=localhost:9000 npm run dev
 | `src/ui/garage.ts`, `src/render/showroom.ts` | The garage screen and its turntable |
 | `src/render/gadgets.ts` | The contraption that pops out of a ball for each active ability. For show only, and it should match the icon |
 | `src/render/flames.ts` | The burning tail and tracks of anyone who is boosted, by a pad or by Speed Boost |
+| `src/ui/spin.ts` | The wheel and the slot machine, and how long they take. They only show what the match has already picked |
+| `src/ui/emblems.ts` | The picture of each environment and mini game on them. A new one needs an entry here |
 | `src/ui/icons.ts` | The character and colour for each upgrade |
 | `src/ui`, `src/style.css` | Menus, HUD and draft screen |

@@ -136,14 +136,24 @@ export const ENVIRONMENTS: Theme[][] = [
  * once before any comes back.
  */
 export function pickTheme(matchSeed: number, round: number): Theme {
+  return comingUp(matchSeed, round)[0];
+}
+
+/** Every look that could still have come up in this round, in no telling order. */
+export function themesLeft(matchSeed: number, round: number): Theme[] {
+  const left = comingUp(matchSeed, round);
+  return ENVIRONMENTS.flatMap((looks) => looks.filter((t) => left.includes(t)));
+}
+
+/** This round's look, then those of the rounds after it until everything has been visited. */
+function comingUp(matchSeed: number, round: number): Theme[] {
   const n = ENVIRONMENTS.length;
   const lap = Math.floor((round - 1) / n);
   const order = (k: number) => new Rng(matchSeed + k * 7919 + 31).shuffle(ENVIRONMENTS.map((_, i) => i));
   const now = order(lap);
   // A new lap must not open with the environment the last one closed on.
   if (lap > 0 && now[0] === lastOf(order, lap - 1)) now.push(now.shift()!);
-  const looks = ENVIRONMENTS[now[(round - 1) % n]];
-  return looks[(matchSeed + lap) % looks.length];
+  return now.slice((round - 1) % n).map((i) => ENVIRONMENTS[i][(matchSeed + lap) % ENVIRONMENTS[i].length]);
 }
 
 function lastOf(order: (k: number) => number[], lap: number): number {

@@ -56,7 +56,7 @@ kbd {
 
 /* Screens */
 .screen { position: fixed; inset: 0; display: none; }
-[data-screen=title] #title, [data-screen=settings] #settings, [data-screen=help] #help, [data-screen=garage] #garage, [data-screen=friends] #friends, [data-screen=lobby] #lobby, [data-screen=results] #results, [data-screen=draft] #draft, [data-screen=champion] #champion { display: grid; }
+[data-screen=title] #title, [data-screen=settings] #settings, [data-screen=help] #help, [data-screen=garage] #garage, [data-screen=friends] #friends, [data-screen=lobby] #lobby, [data-screen=spin] #spin, [data-screen=results] #results, [data-screen=draft] #draft, [data-screen=champion] #champion { display: grid; }
 [data-screen=hud] #hud { display: block; }
 
 /* Main menu: the logo and four buttons on the left, the race behind on the right. */
@@ -150,6 +150,67 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
   #lobby #players { grid-column: 1; }
   #lobby #lobby-form { grid-column: 2; width: 100%; margin: 12px 0 18px; align-content: space-between; }
   #lobby #start { width: 100%; }
+}
+
+/* What picks the next round: words on the left, and the wheel or the slot machine on the right. */
+#spin { --unit: min(50vw, 88vh); background: #149cf5; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 24px; padding: 20px clamp(16px, 4vw, 64px); overflow: hidden; transition: background-color .3s; }
+#spin.slots { background: #00a58a; }
+#spin::before { content: ''; position: absolute; inset: -60%; background: repeating-conic-gradient(from 0deg at 62% 50%, #ffffff1f 0 9deg, #0000 9deg 18deg); }
+#spin > * { position: relative; }
+#spin-text { display: grid; gap: 14px; justify-items: start; }
+#spin-round { font: 400 22px/1 Chango, sans-serif; padding: 9px 16px 7px; border-radius: 99px; background: var(--ink); color: #fff; }
+#spin h2 { font-size: clamp(40px, min(6vw, 13vh), 92px); color: #fff; -webkit-text-stroke: .16em var(--ink); paint-order: stroke fill; }
+#spin.landed h2 { color: var(--yellow); animation: slam .3s cubic-bezier(.3, 1.5, .5, 1); }
+#spin-detail { max-width: 26em; font-size: 20px; font-weight: 700; line-height: 1.25; color: #fff; }
+#spin-detail:not(:empty) { background: #1a1030e6; border-radius: 20px; padding: 11px 20px 9px; }
+#spin-skip { font-size: 18px; padding-inline: 26px; }
+#spin-stage { width: var(--unit); height: var(--unit); display: grid; place-items: center; }
+.wheel { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 10px 0 #1a103050); }
+.wheel text { font: 800 7.600px/1 'Baloo 2', sans-serif; fill: var(--ink); stroke: none; }
+.wheel .peg { stroke-width: 1.200; }
+.wheel .bulb { fill: #fff; animation: bulb .5s infinite alternate steps(2, jump-none); }
+.wheel .bulb:nth-of-type(even), .marquee .bulb:nth-of-type(even) { animation-delay: -.5s; }
+.slice { transition: opacity .25s; }
+.landed .slice:not(.won) { opacity: .28; }
+.landed .won .emblem { transform-origin: 32px 32px; animation: emblem .4s 4 alternate ease-in-out; }
+.landed .wheel .bulb, .landed .marquee .bulb { animation-duration: .13s; }
+@keyframes bulb { from { fill: #fff; background: #fff; } to { fill: #ffb300; background: #ffb300; } }
+@keyframes emblem { to { scale: 1.18; } }
+
+/* Everything on the slot machine is in em, a hundredth of its width. */
+.machine { position: relative; width: 100em; height: 84em; font-size: calc(var(--unit) / 100); }
+.cabinet { position: absolute; left: 0; top: 0; width: 88em; height: 84em; border-radius: 12em 12em 5em 5em; background: var(--red); border: .9em solid var(--ink); box-shadow: inset -2.4em -2.4em 0 #a5160880, 0 2em 0 #1a103050; }
+.marquee { display: flex; justify-content: space-between; margin: 5em 10em 0; }
+.marquee .bulb { width: 4em; height: 4em; border-radius: 50%; border: .6em solid var(--ink); background: #fff; animation: bulb .5s infinite alternate steps(2, jump-none); }
+.window { position: absolute; left: 5em; right: 5em; top: 13em; height: 48em; display: flex; gap: 1.6em; padding: 1.6em; border-radius: 5em; background: #ffb300; border: .9em solid var(--ink); }
+.reel { position: relative; flex: 1; overflow: hidden; border-radius: 3em; border: .7em solid var(--ink); background: var(--paper); }
+.reel::after { content: ''; position: absolute; inset: 0; background: linear-gradient(#1a1030a0, #0000 26%, #0000 74%, #1a1030a0); }
+.reel .strip { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
+.reel span { display: grid; place-items: center; height: 21.500em; }
+.reel .icon { width: 19em; height: 19em; border-radius: 3.600em; box-shadow: 0 0 0 .5em var(--ink); }
+.reel.stopped { animation: clunk .22s; }
+.payline { position: absolute; left: -2.4em; right: -2.4em; top: 50%; height: 0; }
+.payline::before, .payline::after { content: ''; position: absolute; top: -3em; border: 3em solid transparent; }
+.payline::before { left: .2em; border-left: 4.400em solid var(--ink); border-right: 0; }
+.payline::after { right: .2em; border-right: 4.400em solid var(--ink); border-left: 0; }
+.tray { position: absolute; left: 20em; right: 20em; bottom: 5em; height: 9em; border-radius: 2em 2em 5em 5em; background: var(--ink); box-shadow: inset 0 -2em 0 #ffb300; }
+.coin { position: absolute; left: 41em; bottom: 9em; width: 6em; height: 6em; border-radius: 50%; border: .7em solid var(--ink); background: var(--yellow); box-shadow: inset 0 0 0 .8em #ffb300; visibility: hidden; }
+.landed .coin { animation: coin 1.1s var(--wait); }
+.lever { position: absolute; right: 2em; top: 14em; width: 3.600em; height: 26em; }
+.lever b { position: absolute; inset: 0; background: #dfe6f5; border: .8em solid var(--ink); border-radius: 2em; transform-origin: 50% 100%; }
+.lever::before { content: ''; position: absolute; right: 50%; bottom: -3em; width: 7em; height: 6em; background: #8b93b8; border: .8em solid var(--ink); }
+.lever i { position: absolute; left: 50%; top: -5em; width: 9em; height: 9em; margin-left: -4.500em; border-radius: 50%; background: var(--yellow); border: .8em solid var(--ink); }
+.landed .strip .won { animation: jackpot .3s 5 alternate ease-in-out; }
+@keyframes coin {
+  0% { visibility: visible; transform: none; animation-timing-function: cubic-bezier(.2, .7, .5, 1); }
+  40% { transform: translate(calc(var(--x) * .6), var(--up)) rotate(200deg); animation-timing-function: cubic-bezier(.5, 0, .9, .6); }
+  100% { visibility: visible; transform: translate(calc(var(--x) * 1.5), 60vh) rotate(500deg); }
+}
+@keyframes clunk { 40% { transform: translateY(1em); } }
+@keyframes jackpot { to { transform: scale(1.12) rotate(-4deg); } }
+@media (max-width: 800px) or (max-aspect-ratio: 1) {
+  #spin { --unit: min(92vw, 56vh); grid-template-columns: 1fr; align-content: center; justify-items: center; }
+  #spin-text { order: 1; justify-items: center; text-align: center; min-height: 230px; align-content: start; }
 }
 
 /* HUD: small, still and out of the way, so the road gets the attention. */

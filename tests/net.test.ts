@@ -123,7 +123,7 @@ describe('online races', () => {
 
 describe('messages from other players', () => {
   const sync = (): Sync => ({
-    t: 'sync', phase: 'draft', you: 1, difficulty: 'normal', rounds: 'mix', draftBy: 'mini', raceId: 1, times: [1, null, null, 2], pickLeft: 3,
+    t: 'sync', phase: 'draft', you: 1, difficulty: 'normal', rounds: 'mix', draftBy: 'mini', raceId: 1, times: [1, null, null, 2], pickLeft: 3, spun: 0,
     seats: Array.from({ length: 4 }, () => ({ name: 'A', human: true })),
     match: { ...new Match(4, 5).save(), draft: { options: ['boost', 'size'], order: [3, 1, 2, 0], picks: ['boost'] } },
   });
@@ -133,6 +133,7 @@ describe('messages from other players', () => {
     bad.match.draft!.options[0] = '<img>' as 'boost';
     expect(() => checkSync(bad)).toThrow();
     expect(() => checkSync({ ...sync(), you: 9 })).toThrow();
+    expect(() => checkSync({ ...sync(), spun: NaN })).toThrow();
     const scores = sync();
     scores.match.history = [[0, 1, 2, 3]];
     expect(checkSync(scores).match.history).toHaveLength(1);

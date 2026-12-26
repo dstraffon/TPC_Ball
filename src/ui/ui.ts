@@ -5,7 +5,8 @@ import { Difficulty } from '../sim/bot';
 import { DROPS, WARNING } from '../sim/arena';
 import { Battle, LIVES, isBattle } from '../sim/battle';
 import { DraftBy, MINI_POINTS, Match, NUTBACK, POINTS, POINTS_TO_WIN, Rounds } from '../sim/match';
-import { Mini, MiniDef, isMini, miniDef } from '../sim/mini';
+import { Mini, MiniDef, isMini, miniDef, minisLeft } from '../sim/mini';
+import { Theme, themesLeft } from '../render/theme';
 import { BALLOON_OPEN, BALLOON_ROUNDS, Balloon } from '../sim/minis/balloon';
 import { Crown } from '../sim/minis/crown';
 import { Panic } from '../sim/minis/panic';
@@ -18,6 +19,7 @@ import { CALLS } from '../calls';
 import { figure, icon, tint } from './icons';
 import { worded } from '../style';
 import { racer } from './racer';
+import { Spinner } from './spin';
 import { NUT, WinnerBanner } from './winner';
 
 const ORD = ['1st', '2nd', '3rd', '4th'];
@@ -72,7 +74,7 @@ const hitIcon = (w: HitWith) => (w === 'bump' ? '' : icon(w));
 const HEART = '<svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 21C4 14 1 11 1 6.500C1 3 4 1 6.500 1C9 1 11 2.500 12 5C13 2.500 15 1 17.500 1C20 1 23 3 23 6.500C23 11 20 14 12 21Z"/></svg>';
 const hearts = (n: number, of = LIVES) => `<span class="hearts" aria-label="${n} of ${of} lives">${Array.from({ length: of }, (_, i) => (i < n ? HEART : HEART.replace('<svg', '<svg class="gone"'))).join('')}</span>`;
 
-export type Screen = 'title' | 'settings' | 'help' | 'garage' | 'friends' | 'lobby' | 'hud' | 'results' | 'draft' | 'champion';
+export type Screen = 'title' | 'settings' | 'help' | 'garage' | 'friends' | 'lobby' | 'spin' | 'hud' | 'results' | 'draft' | 'champion';
 
 export class UI {
   onPlay: () => void = () => {};
@@ -95,6 +97,8 @@ export class UI {
   role: 'solo' | 'host' | 'guest' = 'solo';
   onGarage: () => void = () => {};
   onMute: () => void = () => {};
+  onSkip: () => void = () => {};
+  readonly spinner = new Spinner($('spin'), $('spin-stage'), $('spin-title'), $('spin-detail'));
   private bigT = 0;
   private winner = new WinnerBanner($('win'));
   private slotCount = -1;
@@ -158,6 +162,7 @@ export class UI {
     $('champ-panel').addEventListener('animationend', () => document.body.dataset.screen === 'champion' && $('champ-next').focus({ preventScroll: true }));
     $('resume').addEventListener('click', () => this.onResume());
     $('quit').addEventListener('click', () => this.onQuit());
+    $('spin-skip').addEventListener('click', () => this.onSkip());
     $('mute').addEventListener('click', () => this.onMute());
     $('cards').addEventListener('click', (e) => {
       const card = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-id]');
@@ -169,8 +174,9 @@ export class UI {
     const from = document.body.dataset.screen;
     document.body.dataset.screen = s;
     if (s !== 'hud') this.big('');
+    if (s !== 'spin') this.spinner.clear();
     if (s !== 'hud' && s !== 'results') this.winner.clear();
-    const focus = { title: from === 'settings' || from === 'help' || from === 'friends' || from === 'garage' ? `to-${from}` : 'play', settings: 'settings-done', help: 'help-done', friends: ($('name') as HTMLInputElement).value ? 'code' : 'name', garage: 'garage-done', lobby: from === 'garage' ? 'lobby-garage' : '', results: 'results-next', champion: 'champ-next', draft: '', hud: '' }[s];
+    const focus = { title: from === 'settings' || from === 'help' || from === 'friends' || from === 'garage' ? `to-${from}` : 'play', settings: 'settings-done', help: 'help-done', friends: ($('name') as HTMLInputElement).value ? 'code' : 'name', garage: 'garage-done', lobby: from === 'garage' ? 'lobby-garage' : '', results: 'results-next', champion: 'champ-next', draft: '', spin: '', hud: '' }[s];
     if (focus) $(focus).focus({ preventScroll: true });
     else (document.activeElement as HTMLElement | null)?.blur();
   }
@@ -266,11 +272,29 @@ export class UI {
     return { fresh, bonus };
   }
 
+  /** Sets up the wheel for a race or battle. `arena` is the platform's name. */
+  wheel(match: Match, theme: Theme, twist: Twist, arena: string) {
+    this.spinText(match);
+    this.spinner.wheel(themesLeft(match.seed, match.round), theme, match.trackSeed(), arena ? 'Where do we fight?' : 'Where do we race?', arena ? `Battle on ${arena}!` : this.rule(twist));
+  }
+  /** Sets up the slot machine for a mini game. */
+  slots(match: Match) {
+    this.spinText(match);
+    const { id } = match.mini!;
+    this.spinner.machine(minisLeft(match.seed, match.round), id, match.trackSeed(), 'What do we play?', worded(miniDef(id).how));
+  }
+  private spinText(match: Match) {
+    $('spin-round').textContent = match.mini ? 'Mini game' : `Round ${match.round}`;
+    // Online, it goes at the host's pace.
+    $('spin-skip').hidden = this.role === 'guest';
+  }
+  private rule = (twist: Twist) => (twist === 'none' ? '' : worded(`${TWISTS[twist].name}: ${TWISTS[twist].blurb}`));
+
   /** Names the environment and this race's twist while the countdown runs. */
   where(place: string, twist: Twist, round: number, battle = false, trailing = false) {
     document.body.classList.toggle('battle', battle);
     document.body.classList.remove('mini');
-    const rule = battle ? 'Battle! Knock everyone off. Three lives each.' : twist === 'none' ? '' : worded(`${TWISTS[twist].name}: ${TWISTS[twist].blurb}`);
+    const rule = battle ? 'Battle! Knock everyone off. Three lives each.' : this.rule(twist);
     const e = $('where').cloneNode() as HTMLElement;
     e.textContent = place;
     if (rule) e.append(Object.assign(document.createElement('small'), { textContent: rule }));

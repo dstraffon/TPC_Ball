@@ -25,6 +25,7 @@ import { twistFor } from './sim/twist';
 import { ActiveId, UpgradeId, emptyLoadout } from './sim/upgrades';
 import { loadStyle, saveStyle, sitIn } from './style';
 import { Garage } from './ui/garage';
+import { ROLL, SPIN_TIME } from './ui/spin';
 import { Screen, UI } from './ui/ui';
 
 const PLAYERS = RACERS.length;
@@ -48,6 +49,8 @@ let focus = 1;
 /** The menu is open. Alone, that also stops the race. */
 let paused = false;
 let pickT = 0;
+/** Seconds since the wheel or the slot machine started. */
+let spinT = 0;
 let draftRng = new Rng(1);
 /** Which seat is ours, and which are played by people. */
 let me = 0;
@@ -130,7 +133,8 @@ function startDemo() {
 const inMini = () => !!match.mini && !match.mini.order;
 const newBot = (seat: number) => inMini() ? new MiniBot(seat, match.trackSeed(), difficulty) : match.isBattle() ? new BattleBot(seat, match.trackSeed(), difficulty) : new Bot(seat, match.trackSeed(), difficulty, humans);
 
-function startRace() {
+/** Gets the next round ready behind the wheel or the slot machine, or goes straight to it. */
+function startRace(spin = true) {
   dressUp();
   const seed = match.trackSeed();
   const mini = inMini() ? miniDef(match.mini!.id) : null;
@@ -142,20 +146,54 @@ function startRace() {
   view.load(race, theme, focus, ui.names);
   if (mini) ui.intro(mini);
   else ui.where(arena ? `${arena.name}, ${theme.name}` : theme.name, race.twist, match.round, !!arena, match.trailing(me));
-  keys.clear();
   ui.newRace();
   if (online?.role === 'host') {
     online.raceId++;
     for (const g of online.guests) g.input = new RemoteInput();
   }
+  // There is nothing to pick when the address says where to go.
+  if (!spin || (!mini && !online && fixedPlace)) return beginRace();
+  if (mini) ui.slots(match);
+  else ui.wheel(match, theme, race.twist, arena?.name ?? '');
+  // The first picture of a new place takes a moment, so get it over with now.
+  view.frame(race, 0, 0, focus, false);
+  spinT = 0;
+  show('spin');
+}
+
+/** The round itself, once the wheel has stopped. */
+function beginRace() {
+  keys.clear();
+  if (online?.role === 'guest') {
+    online.predictor = new Predictor(race, me, online.raceId);
+    view.offsets = online.predictor.offsets;
+  }
   show('hud');
+}
+
+/** Starts the next round here, and for everyone who follows. */
+function openRace() {
+  startRace();
+  syncAll(screen === 'spin' ? 'spin' : 'race');
+}
+
+function endSpin() {
+  beginRace();
+  syncAll('race');
+}
+
+/** Once to stop the wheel, and again to start the round. */
+function skipSpin() {
+  if (screen !== 'spin' || online?.role === 'guest') return;
+  if (spinT >= ROLL) return endSpin();
+  spinT = ROLL;
+  syncAll('spin');
 }
 
 function startMatch() {
   match = new Match(PLAYERS, freshSeed(), rounds, draftBy);
   draftRng = new Rng(match.seed + 1);
-  startRace();
-  syncAll('race');
+  openRace();
 }
 
 function toTitle() {
@@ -238,8 +276,7 @@ function next() {
     const champ = match.champion();
     if (match.miniDue) {
       match.startMini();
-      startRace();
-      syncAll('race');
+      openRace();
     } else if (champ < 0) openDraft();
     else {
       showChampion();
@@ -248,8 +285,7 @@ function next() {
     }
   } else if (screen === 'draft' && match.picker() < 0) {
     match.nextRound();
-    startRace();
-    syncAll('race');
+    openRace();
   } else if (screen === 'champion') {
     if (online) toLobby();
     else toTitle();
@@ -348,7 +384,7 @@ function syncTo(g: Guest) {
   if (online?.role !== 'host') return;
   g.link.send({
     t: 'sync', phase: online.phase, you: g.seat, seats: online.seats, difficulty, rounds, draftBy, raceId: online.raceId,
-    match: match.save(), times: finishTimes().map((t) => (t < Infinity ? t : null)), pickLeft: pickT,
+    match: match.save(), times: finishTimes().map((t) => (t < Infinity ? t : null)), pickLeft: pickT, spun: spinT,
   } satisfies Sync);
 }
 
@@ -467,13 +503,19 @@ function follow(s: Sync) {
   match = Match.load(s.match);
   pickT = s.pickLeft;
   const times = s.times.map((t) => t ?? Infinity);
-  if (s.phase === 'race') {
+  if (s.phase === 'race' || s.phase === 'spin') {
     if (s.raceId !== online.raceId) {
       online.raceId = s.raceId;
-      startRace();
-      online.predictor = new Predictor(race, me, s.raceId);
-      view.offsets = online.predictor.offsets;
-    } else s.seats.forEach((q, i) => view.rename(i, q.name));
+      online.predictor = null;
+      const from = performance.now();
+      startRace(s.phase === 'spin');
+      // Building the place took a while, and the host's wheel did not wait.
+      spinT = s.spun + (performance.now() - from) / 1000;
+    } else {
+      s.seats.forEach((q, i) => view.rename(i, q.name));
+      if (s.phase === 'spin') spinT = Math.max(spinT, s.spun);
+      else if (screen === 'spin') beginRace();
+    }
     return;
   }
   if (paused) setPaused(false);
@@ -521,7 +563,11 @@ const keys = new Keys((code) => {
     show('title');
     return true;
   }
-  const inMatch = screen === 'hud' || (online && (screen === 'results' || screen === 'draft' || screen === 'champion'));
+  if ((code === 'Enter' || code === 'Space') && screen === 'spin' && !paused) {
+    skipSpin();
+    return true;
+  }
+  const inMatch = screen === 'hud' || screen === 'spin' || (online && (screen === 'results' || screen === 'draft' || screen === 'champion'));
   if ((code === 'Escape' || code === 'KeyP') && inMatch) {
     setPaused(!paused);
     return true;
@@ -614,12 +660,14 @@ garage.onChange = (s: Style) => {
   } else if (online) online.link.send({ t: 'style', style: s } satisfies FromGuest);
 };
 ui.onNext = next;
+ui.onSkip = skipSpin;
+ui.spinner.sounds = { tick: () => sound.tick(), lever: () => sound.lever(), reel: () => sound.reel(), land: (slots) => (slots ? sound.jackpot() : sound.landed()) };
 ui.onPick = pickMine;
 ui.onResume = () => setPaused(false);
 ui.onQuit = toTitle;
 ui.onMute = toggleMute;
 const autoPause = () => {
-  if (screen === 'hud' && !race.over && !online) setPaused(true);
+  if ((screen === 'spin' || (screen === 'hud' && !race.over)) && !online) setPaused(true);
 };
 addEventListener('blur', autoPause);
 document.addEventListener('visibilitychange', () => document.hidden && autoPause());
@@ -773,10 +821,14 @@ function frame(dt: number, draw = true) {
     const from = race;
     while (acc >= TICK) {
       acc -= TICK;
-      if (screen !== 'garage') stepRace();
+      if (screen !== 'garage' && screen !== 'spin') stepRace();
     }
     if (online?.role === 'guest' && screen === 'hud' && online.predictor && race === from && race.tick > 0) online.link.sendFast(online.predictor.packet());
     if (inMenus() && race.over) startDemo();
+    if (screen === 'spin') {
+      ui.spinner.at((spinT += dt));
+      if (spinT >= SPIN_TIME && online?.role !== 'guest') endSpin();
+    }
     if (screen === 'draft' && match.picker() >= 0) {
       const bot = !humans.includes(match.picker());
       if (online || bot) pickT -= dt;
@@ -785,8 +837,8 @@ function frame(dt: number, draw = true) {
     } else ui.draftClock(Infinity);
   }
   if (screen === 'hud') ui.hud(race, match, me, dt);
-  // The draft covers the whole window, so there is nothing to draw behind it.
-  if (draw && screen !== 'draft') {
+  // The draft and the wheel cover the whole window, so there is nothing to draw behind them.
+  if (draw && screen !== 'draft' && screen !== 'spin') {
     const orbit = screen === 'hud' ? race.balls[focus].state === 'finished' : screen === 'results' || screen === 'champion';
     view.frame(race, acc / TICK, frozen ? 0 : dt, focus, orbit);
     if (screen === 'hud') ui.marks(targets());
