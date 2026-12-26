@@ -6,7 +6,11 @@ import {
 
 /** What each finishing place earns, first place first. */
 export const POINTS = [10, 7, 4, 2];
-/** The match ends after the race in which someone gets this far. */
+/** The same for a mini game: a little extra, never enough to outweigh a race. */
+export const MINI_POINTS = [3, 2, 1, 0];
+/** The Nutback Bonus: extra points for winning a race or battle from this far or further behind the leader. */
+export const NUTBACK = { gap: 10, points: 5 };
+/** The match ends after the race, battle or mini game in which someone gets this far. */
 export const POINTS_TO_WIN = 50;
 export const DRAFT_SIZE = 5;
 /** What a match is made of. In a mix, every third round is a battle, starting with the second. */
@@ -49,8 +53,10 @@ export interface MatchData {
   round: number;
   rounds: Rounds;
   draftBy: DraftBy;
-  /** The finishing order of every race so far. Scores follow from it. */
+  /** The finishing order of every race and battle so far. Scores follow from it, and from `minis`. */
   history: number[][];
+  /** The finishing order of the mini game after each round, if they are on. */
+  minis: number[][];
   loadouts: Loadout[];
   draft: Draft | null;
   mini: MiniRound | null;
@@ -59,6 +65,7 @@ export interface MatchData {
 /** Everything that carries over between races. */
 export class Match {
   history: number[][] = [];
+  minis: number[][] = [];
   loadouts: Loadout[];
   round = 1;
   draft: Draft | null = null;
@@ -72,14 +79,15 @@ export class Match {
   }
 
   save(): MatchData {
-    const { seed, round, rounds, draftBy, history, loadouts, draft, mini } = this;
-    return { seed, round, rounds, draftBy, history, loadouts, draft, mini };
+    const { seed, round, rounds, draftBy, history, minis, loadouts, draft, mini } = this;
+    return { seed, round, rounds, draftBy, history, minis, loadouts, draft, mini };
   }
 
   static load(d: MatchData): Match {
     const m = new Match(d.loadouts.length, d.seed, d.rounds, d.draftBy);
     m.round = d.round;
     m.history = d.history;
+    m.minis = d.minis;
     m.loadouts = d.loadouts;
     m.draft = d.draft;
     m.mini = d.mini;
@@ -105,9 +113,31 @@ export class Match {
     return this.history.at(-1) ?? [];
   }
 
+  /** Total points by racer id, and who earned the Nutback Bonus in each round, or -1. */
+  private tally() {
+    const scores = this.loadouts.map(() => 0);
+    const nutbacks = this.history.map((order, r) => {
+      const [first] = order;
+      const earned = Math.max(...scores) - scores[first] >= NUTBACK.gap;
+      order.forEach((id, place) => (scores[id] += POINTS[place]));
+      if (earned) scores[first] += NUTBACK.points;
+      this.minis[r]?.forEach((id, place) => (scores[id] += MINI_POINTS[place]));
+      return earned ? first : -1;
+    });
+    return { scores, nutbacks };
+  }
   /** Total points, by racer id. */
   scores(): number[] {
-    return this.loadouts.map((_, id) => this.history.reduce((sum, order) => sum + POINTS[order.indexOf(id)], 0));
+    return this.tally().scores;
+  }
+  /** Who earned the Nutback Bonus in each round so far, or -1. */
+  nutbacks(): number[] {
+    return this.tally().nutbacks;
+  }
+  /** Far enough behind that winning the round now on earns the Nutback Bonus. */
+  trailing(id: number): boolean {
+    const scores = this.scores();
+    return Math.max(...scores) - scores[id] >= NUTBACK.gap;
   }
 
   /** Racer ids from first to last overall. Level on points, more wins counts, then more 2nd places and so on, then the latest race. */
@@ -134,7 +164,9 @@ export class Match {
     this.mini = { id: miniFor(this.seed, this.round), order: null, tally: [] };
   }
   finishMini(order: number[], tally: number[]) {
-    if (this.mini) Object.assign(this.mini, { order, tally });
+    if (!this.mini) return;
+    Object.assign(this.mini, { order, tally });
+    this.minis[this.history.length - 1] = order;
   }
 
   startDraft(): Draft {

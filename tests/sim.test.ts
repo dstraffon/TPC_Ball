@@ -538,10 +538,26 @@ describe('scoring', () => {
   });
 
   it('crowns whoever has the most points, not whoever won the last race', () => {
-    const m = after(...Array(4).fill([0, 1, 2, 3]), [1, 2, 0, 3], [1, 0, 2, 3]);
-    expect(m.scores().slice(0, 2)).toEqual([51, 48]);
+    const m = after(...Array(3).fill([0, 1, 2, 3]), [1, 0, 2, 3], [0, 1, 2, 3], [1, 0, 2, 3]);
+    expect(m.scores().slice(0, 2)).toEqual([54, 48]);
     expect(m.champion()).toBe(0);
     expect(Match.load(structuredClone(m.save())).champion()).toBe(0);
+  });
+
+  it('gives the Nutback Bonus for a win from 10 or more behind, and only then', () => {
+    const m = after([0, 1, 2, 3]);
+    // Racer 3 is 8 behind: not far enough.
+    expect(m.trailing(3)).toBe(false);
+    m.finishRace([1, 0, 2, 3]);
+    expect(m.scores()).toEqual([17, 17, 8, 4]);
+    expect([0, 1, 2, 3].map((i) => m.trailing(i))).toEqual([false, false, false, true]);
+    m.finishRace([3, 0, 1, 2]);
+    expect(m.scores()).toEqual([24, 21, 10, 19]);
+    expect(m.nutbacks()).toEqual([-1, -1, 3]);
+    // Exactly 14 behind and second: no bonus for that.
+    m.finishRace([0, 2, 1, 3]);
+    expect(m.nutbacks()).toEqual([-1, -1, 3, -1]);
+    expect(Match.load(structuredClone(m.save())).scores()).toEqual([34, 25, 17, 21]);
   });
 });
 

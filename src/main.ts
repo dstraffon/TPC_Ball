@@ -141,7 +141,7 @@ function startRace() {
   const theme = (!online && fixedPlace) || pickTheme(match.seed, match.round);
   view.load(race, theme, focus, ui.names);
   if (mini) ui.intro(mini);
-  else ui.where(arena ? `${arena.name}, ${theme.name}` : theme.name, race.twist, match.round, !!arena);
+  else ui.where(arena ? `${arena.name}, ${theme.name}` : theme.name, race.twist, match.round, !!arena, match.trailing(me));
   keys.clear();
   ui.newRace();
   if (online?.role === 'host') {
@@ -186,7 +186,10 @@ function endRace() {
 
 /** The winner's big moment on the results screen, unless it is still going from the round itself. */
 function crown() {
-  if (ui.crown(match, me)) sound.win();
+  const { fresh, bonus } = ui.crown(match, me);
+  if (!fresh) return;
+  sound.win();
+  if (bonus) sound.nutback();
 }
 
 /** Everyone still in a mini game is a bot: work out how it ends. */
@@ -683,8 +686,11 @@ function onEvent(e: RaceEvent) {
       if (e.place === 1) {
         // Rivals can win a race while we are still driving. Everything else ends with its winner.
         const driving = e.ball !== me && !isMini(race) && !isBattle(race);
-        ui.won(e.ball, match, me, driving);
-        if (!driving) sound.win();
+        const bonus = ui.won(e.ball, match, me, driving);
+        if (!driving) {
+          sound.win();
+          if (bonus) sound.nutback();
+        }
       } else if (e.ball === me) {
         ui.big(['2nd!', '3rd', '4th'][e.place - 2], 2.5);
         sound.fanfare();

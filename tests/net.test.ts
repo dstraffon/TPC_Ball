@@ -136,6 +136,9 @@ describe('messages from other players', () => {
     const scores = sync();
     scores.match.history = [[0, 1, 2, 3]];
     expect(checkSync(scores).match.history).toHaveLength(1);
+    scores.match.minis = [[3, 3, 1, 0]];
+    expect(() => checkSync(scores)).toThrow();
+    scores.match.minis = [];
     scores.match.history = [[0, 1, 1, 3]];
     expect(() => checkSync(scores)).toThrow();
     expect(() => checkSync({ ...sync(), rounds: 'naps' as 'mix' })).toThrow();

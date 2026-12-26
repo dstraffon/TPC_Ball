@@ -245,6 +245,29 @@ describe('draft order', () => {
     expect(plain.miniDue).toBe(false);
     expect(plain.startDraft().order).toEqual([3, 2, 1, 0]);
   });
+  it('comes with a few points, which count towards the bonus and the end of the match', () => {
+    const m = new Match(4, 1, 'mix', 'mini');
+    const round = (race: number[], mini: number[]) => {
+      m.finishRace(race);
+      m.startMini();
+      m.finishMini(mini, []);
+      m.nextRound();
+    };
+    round([0, 1, 2, 3], [0, 1, 2, 3]);
+    expect(m.scores()).toEqual([13, 9, 5, 2]);
+    expect(m.trailing(3)).toBe(true);
+    round([3, 0, 1, 2], [3, 0, 1, 2]);
+    expect(m.scores()).toEqual([22, 14, 7, 20]);
+    round([0, 1, 2, 3], [1, 2, 3, 0]);
+    round([0, 1, 2, 3], [1, 2, 3, 0]);
+    expect(m.scores()[0]).toBe(42);
+    m.finishRace([1, 0, 2, 3]);
+    expect(m.scores()[0]).toBe(49);
+    expect(m.miniDue).toBe(true);
+    m.startMini();
+    m.finishMini([2, 3, 0, 1], []);
+    expect(Match.load(structuredClone(m.save())).champion()).toBe(0);
+  });
   it('is not played for once the match is decided', () => {
     const m = new Match(4, 1, 'mix', 'mini');
     for (let i = 0; i < 5; i++) m.finishRace([0, 1, 2, 3]);
