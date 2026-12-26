@@ -11,6 +11,7 @@ import { CopyCat } from '../sim/minis/copycat';
 import { Count } from '../sim/minis/count';
 import { Crown } from '../sim/minis/crown';
 import { Eggs, NESTS, NEST_R } from '../sim/minis/eggs';
+import { Flags } from '../sim/minis/flags';
 import { Ice } from '../sim/minis/ice';
 import { Mash } from '../sim/minis/mash';
 import { Owl } from '../sim/minis/owl';
@@ -20,11 +21,16 @@ import { PANIC_GRID, PANIC_TILE, Panic } from '../sim/minis/panic';
 import { Potato } from '../sim/minis/potato';
 import { BAR_R, BAR_Y, POST_R, SECOND_ARM, SKIP_RADIUS, Skip, barAt } from '../sim/minis/skip';
 import { Snow } from '../sim/minis/snow';
+import { Soccer } from '../sim/minis/soccer';
+import { TeamMini } from '../sim/minis/team';
+import { Tug } from '../sim/minis/tug';
 import type { RaceEvent } from '../sim/race';
+import { TEAMS } from '../teams';
 import { discard } from './discard';
 import { Act, INK, TAU, lambert, painted, pillar, shiny } from './miniKit';
 import { BalloonAct, BeachAct, CannonsAct, CrownAct, IceAct, SnowAct } from './minisMore';
 import { CopyCatAct, CountAct, MashAct, OwlAct, QuickAct } from './minisStand';
+import { FlagsAct, SoccerAct, TugAct } from './minisTeam';
 import { scenery } from './scenery';
 import { paintSkin } from './skins';
 import { box, canvasTexture, orb, part, prop, tube } from './scenery/kit';
@@ -45,6 +51,8 @@ export class MiniStage {
   private last = 0;
   private pops: { o: THREE.Sprite; t: number }[] = [];
   private mark: THREE.Mesh;
+  /** In a team game, everyone sits on a disc in the color of their side. */
+  private discs: THREE.Mesh[] = [];
 
   constructor(game: Mini, theme: Theme, private me: number, private calm: boolean, private at: (ball: number) => THREE.Vector3) {
     this.stage = scenery(game.track, theme);
@@ -54,11 +62,15 @@ export class MiniStage {
     mist.position.y = -3.5;
     this.group.add(mist);
     // A ring around our own ball, since everyone shares one view.
-    this.mark = new THREE.Mesh(new THREE.RingGeometry(1.35, 1.62, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, depthWrite: false }));
+    this.mark = new THREE.Mesh(new THREE.RingGeometry(game instanceof TeamMini ? 1.5 : 1.35, game instanceof TeamMini ? 1.8 : 1.62, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, depthWrite: false }));
     this.group.add(this.mark);
+    if (game instanceof TeamMini) {
+      this.discs = game.sides.map((s) => new THREE.Mesh(new THREE.CircleGeometry(1.4, 36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: TEAMS[s].color, depthWrite: false, transparent: true })));
+      this.group.add(...this.discs);
+    }
     if (!(game instanceof Panic || game instanceof Paint || game instanceof Ice))
-      this.group.add(slab(game, theme, game instanceof Snow ? ['#d6e8ff', '#c3dbfb'] : game instanceof Beach ? ['#ffe3a3', '#fbd68a'] : theme.road));
-    if (game.area.walls && !(game instanceof Beach)) this.group.add(fence(game.area.half, theme));
+      this.group.add(slab(game, theme, game instanceof Snow ? ['#d6e8ff', '#c3dbfb'] : game instanceof Soccer ? ['#58c463', '#4bb457'] : game instanceof Beach ? ['#ffe3a3', '#fbd68a'] : theme.road));
+    if (game.area.walls && !(game instanceof Beach || game instanceof Soccer)) this.group.add(fence(game.area.half, theme));
     const act: Act = game instanceof Panic ? new PanicAct(game, theme, calm)
       : game instanceof Paint ? new PaintAct(game, theme)
       : game instanceof Potato ? new PotatoAct(game, theme, calm)
@@ -70,6 +82,9 @@ export class MiniStage {
       : game instanceof Crown ? new CrownAct(game, theme, calm)
       : game instanceof Beach ? new BeachAct(game, theme)
       : game instanceof Balloon ? new BalloonAct(game, me, calm)
+      : game instanceof Soccer ? new SoccerAct(game, theme)
+      : game instanceof Flags ? new FlagsAct(game, theme, calm)
+      : game instanceof Tug ? new TugAct(game)
       : game instanceof Mash ? new MashAct(game)
       : game instanceof Count ? new CountAct(game, theme, me, calm)
       : game instanceof Quick ? new QuickAct(game, theme)
@@ -113,6 +128,10 @@ export class MiniStage {
     this.mark.position.set(p.x, 0.09, p.z);
     this.mark.visible = p.y > 0;
     this.mark.scale.setScalar(clock < 0 && !this.calm ? 1.15 + 0.2 * Math.sin(time * 6) : 1);
+    this.discs.forEach((o, i) => {
+      const q = this.at(i);
+      o.position.set(q.x, 0.08, q.z);
+    });
     this.pops = this.pops.filter((q) => {
       q.t += dt;
       q.o.position.y += dt * 3;

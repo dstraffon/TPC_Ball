@@ -17,8 +17,8 @@ import { RecordNews, enter } from './records';
 import { isBattle } from './sim/battle';
 import { BattleBot } from './sim/battleBot';
 import { Bot, Difficulty, botDraft } from './sim/bot';
-import { DraftBy, Match, TARGETS, Target, USUAL_TARGET } from './sim/match';
-import { MiniBot, isMini, miniDef } from './sim/mini';
+import { Match, PLAYS, Play, TARGETS, Target, USUAL_TARGET } from './sim/match';
+import { MiniBot, TeamMini, isMini, miniDef } from './sim/mini';
 import { Race, RaceEvent, TICK, WEAPON_SLOT, noInput } from './sim/race';
 import { Rng } from './sim/rng';
 import { generateTrack } from './sim/track';
@@ -44,7 +44,7 @@ const view = new View(document.getElementById('view') as HTMLCanvasElement);
 
 let screen: Screen = 'title';
 let difficulty: Difficulty = 'normal';
-let draftBy: DraftBy = 'mini';
+let play: Play = 'both';
 /** Points that win the next match. */
 let target: Target = USUAL_TARGET;
 let match = new Match(PLAYERS, 1);
@@ -82,7 +82,7 @@ let stopTicker = () => {};
 /** Counts attempts to get online, so an abandoned one cannot finish later. */
 let attempt = 0;
 
-type Saved = 'name' | 'bots' | 'draft' | 'target';
+type Saved = 'name' | 'bots' | 'play' | 'target';
 const store = {
   get(key: Saved) {
     try { return localStorage.getItem(`tpc-ball-${key}`) ?? ''; } catch { return ''; }
@@ -96,9 +96,8 @@ const store = {
 function loadSettings() {
   const bots = store.get('bots');
   if (bots === 'chill' || bots === 'normal' || bots === 'wild') difficulty = bots;
-  const draft = store.get('draft');
-  if (draft === 'place' || draft === 'mini') draftBy = draft;
-  ui.draftBy(draftBy);
+  play = PLAYS.find((p) => p === store.get('play')) ?? play;
+  ui.play(play);
   target = TARGETS.find((t) => String(t) === store.get('target')) ?? target;
   ui.target(target);
   ui.difficulty(difficulty);
@@ -154,7 +153,7 @@ function startRace(spin = true) {
   const theme = (!online && fixedPlace) || pickTheme(match.seed, match.round);
   course = theme.name;
   view.load(race, theme, focus, ui.names);
-  if (mini) ui.intro(mini, isBattle(race) ? race.arena.name : '');
+  if (mini) ui.intro(mini, match, isBattle(race) ? race.arena.name : '', race instanceof TeamMini ? race : null, me);
   else ui.where(theme.name, race.twist, match.round, match.trailing(me));
   ui.newRace();
   if (online?.role === 'host') {
@@ -201,7 +200,7 @@ function skipSpin() {
 }
 
 function startMatch() {
-  match = new Match(PLAYERS, freshSeed(), draftBy, target);
+  match = new Match(PLAYERS, freshSeed(), play, target);
   draftRng = new Rng(match.seed + 1);
   openRace();
 }
@@ -295,6 +294,9 @@ function next() {
     if (match.miniDue) {
       match.startMini();
       openRace();
+    } else if (champ < 0 && match.play === 'minis') {
+      match.nextRound();
+      openRace();
     } else if (champ < 0) openDraft();
     else {
       showChampion();
@@ -382,7 +384,7 @@ function showLobby() {
   if (!online) return;
   dressUp();
   garage.reserve(reserved());
-  ui.lobby(online.room.code, cast, me, difficulty, draftBy, target);
+  ui.lobby(online.room.code, cast, me, difficulty, play, target);
 }
 
 /** Colors that the other people in the lobby wear. */
@@ -401,7 +403,7 @@ function syncAll(phase: Phase) {
 function syncTo(g: Guest) {
   if (online?.role !== 'host') return;
   g.link.send({
-    t: 'sync', phase: online.phase, you: g.seat, seats: online.seats, difficulty, draftBy, target, raceId: online.raceId,
+    t: 'sync', phase: online.phase, you: g.seat, seats: online.seats, difficulty, play, target, raceId: online.raceId,
     match: match.save(), times: finishTimes().map((t) => (t < Infinity ? t : null)), pickLeft: pickT, spun: spinT, record,
   } satisfies Sync);
 }
@@ -514,7 +516,7 @@ function follow(s: Sync) {
   const picked = match.draft?.picks.length ?? 0;
   me = s.you;
   difficulty = s.difficulty;
-  draftBy = s.draftBy;
+  play = s.play;
   target = s.target;
   applySeats(s.seats);
   if (online.raceId < 0) dressUp();
@@ -662,10 +664,10 @@ ui.onDifficulty = (d) => {
   ui.difficulty(d);
   syncAll('lobby');
 };
-ui.onDraftBy = (d) => {
-  draftBy = d;
-  store.set('draft', d);
-  ui.draftBy(d);
+ui.onKind = (p) => {
+  play = p;
+  store.set('play', p);
+  ui.play(p);
   syncAll('lobby');
 };
 ui.onTarget = (t) => {
@@ -747,7 +749,11 @@ function onEvent(e: RaceEvent) {
       if (e.kind === 'cannon') sound.cannon(); else if (e.kind === 'tube' || e.kind === 'hole') sound.pipe(); else sound.loop();
       if (e.mystery) ui.say(e.skip > 40 ? 'Lucky pipe!' : e.skip < 0 ? 'Wrong way!' : 'Dud pipe!');
       break;
-    case 'checkpoint': if (e.ball === me) sound.checkpoint(); break;
+    case 'checkpoint':
+      if (e.ball !== me) break;
+      sound.checkpoint();
+      ui.checkpoint(e.n, race.track.checkpoints.length);
+      break;
     case 'bonk': if (e.ball === me) sound.bonk(); break;
     case 'bump': if (e.a === me || e.b === me) sound.bump(e.power); break;
     case 'boom': if (e.target === me || e.owner === me) sound.boom(); break;
@@ -763,11 +769,13 @@ function onEvent(e: RaceEvent) {
     case 'pop':
       ui.out(e, me);
       credit(e);
+      ui.kill(e, me);
       sound.boom();
       break;
     case 'fall':
       ui.out(e, me);
       credit(e);
+      ui.kill(e, me);
       if (e.ball === me) sound.fall();
       break;
     case 'use': {
@@ -780,7 +788,7 @@ function onEvent(e: RaceEvent) {
       if (e.place === 1) {
         // Rivals can win a race while we are still driving. A mini game ends with its winner.
         const driving = e.ball !== me && !inMini();
-        const bonus = ui.won(e.ball, match, me, driving);
+        const bonus = ui.won(e.ball, match, me, driving, race instanceof TeamMini ? race.mate(e.ball) : -1);
         if (!driving) {
           sound.win();
           if (bonus) sound.nutback();
@@ -794,7 +802,7 @@ function onEvent(e: RaceEvent) {
       if (e.ball === me) e.n > 0 ? sound.pick() : sound.reverse();
       break;
     case 'mini':
-      ({ call: () => sound.checkpoint(), drop: () => sound.rumble(), flip: () => sound.reverse(), golden: () => sound.box(), splash: () => e.ball === me && sound.goo(), pass: () => sound.toss(), steal: () => e.ball === me && sound.swap(), throw: () => e.ball === me && sound.toss(), splat: () => e.ball >= 0 && sound.bonk(), burst: () => sound.boom(), fire: () => sound.punch(), tick: () => e.ball === me && sound.tick(), bell: () => sound.checkpoint(), foul: () => e.ball === me && sound.reverse(), wake: () => sound.hoot() })[e.what]();
+      ({ call: () => sound.checkpoint(), drop: () => sound.rumble(), flip: () => sound.reverse(), golden: () => sound.box(), splash: () => e.ball === me && sound.goo(), pass: () => sound.toss(), steal: () => e.ball === me && sound.swap(), throw: () => e.ball === me && sound.toss(), splat: () => e.ball >= 0 && sound.bonk(), burst: () => sound.boom(), fire: () => sound.punch(), tick: () => e.ball === me && sound.tick(), bell: () => sound.checkpoint(), foul: () => e.ball === me && sound.reverse(), wake: () => sound.hoot(), kick: () => sound.punch(), goal: () => sound.fanfare(), heave: () => e.ball === me && sound.pick(), drum: () => sound.drum() })[e.what]();
       break;
     case 'box':
       if (e.ball !== me) break;

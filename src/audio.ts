@@ -83,6 +83,7 @@ export class Sound {
   mega() { [130, 196, 262, 392].forEach((f, i) => this.tone('sawtooth', f, f * 1.5, 0.22, 0.25, i * 0.09)); }
   rumble() { this.hiss(500, 1.4, 1); this.tone('sine', 70, 25, 1.3, 0.9); }
   fall() { this.tone('sine', 700, 90, 0.8, 0.45); }
+  drum() { this.tone('sine', 170, 55, 0.2, 0.9); this.hiss(700, 0.05, 0.3); }
   hoot() { this.tone('sine', 420, 340, 0.22, 0.6); this.tone('sine', 420, 300, 0.4, 0.6, 0.28); }
   tick() { this.tone('square', 1500, 900, 0.03, 0.16); }
   lever() { this.tone('triangle', 420, 110, 0.22, 0.6); this.hiss(1800, 0.12, 0.4, 0.2); }

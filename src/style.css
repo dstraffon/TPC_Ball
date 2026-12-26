@@ -79,6 +79,16 @@ kbd {
 #title .go { padding-inline: 12px; }
 #title .go:not(.soft) { grid-column: 1 / -1; }
 #title .soft { font-size: 17px; }
+/* What Play starts, tucked close under it. */
+#kind { grid-column: 1 / -1; margin-top: -4px; padding: 4px; background: var(--paper); border: 3px solid var(--ink); border-radius: 99px; }
+#kind label { flex: auto; background: none; }
+#kind span { padding: 7px 10px 5px; }
+@media (max-height: 660px) {
+  #title { gap: 12px; padding-block: 12px; }
+  #title nav { gap: 10px 12px; }
+  #title .go { min-height: 44px; padding-block: 9px; }
+  #title #play { min-height: 54px; font-size: 28px; }
+}
 #title #play { font-size: 32px; min-height: 68px; }
 #title :focus-visible { outline-color: #fff; }
 .touch { display: none; font-weight: 700; color: #fff; background: var(--ink); border-radius: 16px; padding: 10px 18px 8px; }
@@ -154,6 +164,9 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 #lobby li { padding-block: 4px; }
 #lobby .racer { width: 48px; height: 66px; margin: -8px 0 0 -4px; }
 #players { width: 100%; }
+/* Its words differ a lot in length. */
+#lobby-kind label { flex: auto; }
+#lobby-kind span { padding-inline: 10px; }
 #lobby-garage { width: 100%; font-size: 18px; margin-bottom: 18px; }
 #lobby li.bot { opacity: .72; }
 #lobby-form { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 10px; }
@@ -246,6 +259,11 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 #board b { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
 #board .me { font-weight: 800; color: var(--yellow); }
 #feed { top: 14px; right: 200px; display: grid; gap: 4px; justify-items: end; font-size: 15px; }
+#feed .kill { display: flex; align-items: center; gap: 6px; padding: 4px 12px 2px 9px; border-radius: 99px; background: #1a1030b3; text-shadow: none; white-space: nowrap; animation: flipped .2s; }
+#feed .mine { background: #1a1030e6; box-shadow: 0 0 0 2px var(--yellow); }
+#feed .kill svg { width: 20px; height: 20px; margin-top: -2px; }
+#feed .kill .ball { width: 12px; height: 12px; margin-top: -2px; }
+#feed .kill b { font-weight: 800; }
 #place { left: 24px; bottom: 20px; font-size: clamp(36px, 4.6vw, 58px); text-shadow: 0 .06em 0 var(--ink); }
 #dash { left: 50%; bottom: 20px; transform: translateX(-50%); display: grid; gap: 10px; justify-items: center; }
 #line { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 28px; font-size: 17px; font-weight: 700; white-space: nowrap; }
@@ -253,6 +271,7 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 #line svg { width: 20px; height: 20px; margin-top: -2px; }
 #line .ball { width: 13px; height: 13px; margin-top: -2px; }
 #line b { font-weight: 800; }
+#line .reached { color: #3dffb0; }
 #health { width: min(260px, 40vw); height: 8px; background: #1a103099; border-radius: 99px; overflow: hidden; }
 #health-fill { height: 100%; background: #35d06a; border-radius: 99px; transition: width .15s; }
 #health-fill.low { background: var(--red); }
@@ -331,6 +350,11 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 .mini :is(#map, #speedo, #health, #slots) { display: none; }
 .mini #board b { min-width: 1em; }
 .mini #board li { grid-template-columns: 12px 96px auto; }
+/* Team games: the board shows who is on which side. */
+#board .side { box-shadow: -5px 0 0 -1px var(--side); padding-left: 6px; }
+#call .versus { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; }
+#call .versus > b:not(.now) { color: #fff; background: var(--side); border-radius: 12px; padding: 5px 13px 3px; }
+#intro .sides { margin: -4px 0 12px; }
 .mini #place small { font-size: .5em; margin-left: .4em; }
 body:not(.mini) #call, body:not(.mini, .battle) #intro { display: none; }
 #call { top: 14px; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: auto auto; align-items: center; justify-content: center; gap: 6px 16px; padding: 10px 24px 10px; background: #1a1030e6; border-radius: 24px; text-shadow: none; }
@@ -365,6 +389,8 @@ body:not(.mini) #call, body:not(.mini, .battle) #intro { display: none; }
 #win .pop { inset: 0; animation: explode .55s cubic-bezier(.2, .8, .4, 1) backwards; }
 #win .blast { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 1.4em 0 #1a103080); animation: throb .42s .6s infinite alternate ease-in-out; }
 #win .racer { position: absolute; left: 37em; top: -9em; width: 26em; height: 36em; animation: cheer .42s .6s infinite alternate cubic-bezier(.3, 0, .4, 1); transform-origin: 50% 100%; }
+#win .duo .racer { left: 24em; }
+#win .duo .racer + .racer { left: 50em; animation-delay: .8s; }
 #win .words { left: 0; right: 0; top: 24em; height: 40em; margin: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; }
 #win .row { font-family: Chango, 'Baloo 2', sans-serif; line-height: .98; white-space: pre; }
 #win .row b { display: inline-block; font-weight: 400; -webkit-text-stroke: .17em var(--ink); paint-order: stroke fill; text-shadow: 0 .09em 0 var(--ink); animation: slam .32s calc(.14s + var(--k) * 45ms) cubic-bezier(.3, 1.5, .5, 1) backwards; }
@@ -570,7 +596,8 @@ body:not(.mini) #call, body:not(.mini, .battle) #intro { display: none; }
 @media (max-width: 900px) {
   .round { font-size: 18px; }
   #map { width: 116px; height: min(218px, 100vh - 300px); right: 12px; }
-  #feed { top: 104px; right: auto; left: 20px; justify-items: start; }
+  #feed { top: 148px; right: auto; left: 20px; justify-items: start; }
+  #hud:has(#flipped:not([hidden])) #feed { top: 184px; }
   #place { bottom: auto; top: 58px; left: 20px; font-size: 36px; }
   #where { top: 100px; }
   #speedo { width: 78px; right: 12px; } #speedo b { font-size: 20px; } #speedo span { font-size: 11px; }
@@ -584,4 +611,6 @@ body:not(.mini) #call, body:not(.mini, .battle) #intro { display: none; }
   .tag { margin: 0; border-radius: 16px; padding: 10px 14px; }
   #counter { flex-wrap: wrap; } #draft-order { width: 100%; } #draft-order li { flex: 1; width: auto; }
 }
+/* Too narrow for a name and its choices in one row. */
+@media (max-width: 480px) { .settings fieldset { flex-wrap: wrap; } .settings legend { width: 100%; } .settings label { flex: 1 0 auto; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

@@ -8,6 +8,7 @@ import { CopyCat } from './minis/copycat';
 import { Count } from './minis/count';
 import { Crown } from './minis/crown';
 import { Eggs } from './minis/eggs';
+import { Flags } from './minis/flags';
 import { Ice } from './minis/ice';
 import { Mash } from './minis/mash';
 import { Mini } from './minis/base';
@@ -18,9 +19,12 @@ import { Potato } from './minis/potato';
 import { Quick } from './minis/quick';
 import { Skip } from './minis/skip';
 import { Snow } from './minis/snow';
+import { Soccer } from './minis/soccer';
+import { Tug } from './minis/tug';
 import { Rng } from './rng';
 import { Loadout } from './upgrades';
 
+export { TeamMini } from './minis/team';
 export { INTRO, Mini, MiniBot, isMini } from './minis/base';
 
 /**
@@ -43,6 +47,8 @@ export interface MiniDef {
   drive?: boolean;
   /** What is counted, for one and for more. Leave out when the last one left wins. */
   unit?: [string, string];
+  /** Two against two. The winning side drafts first. */
+  team?: boolean;
   /** Only a battle has any use for what everyone has drafted. */
   make: (seed: number, loadouts: Loadout[]) => Mini | Battle;
 }
@@ -65,6 +71,9 @@ export const MINIS = {
   quick: { name: 'Quick Draw', how: 'Press Space as soon as the lamp turns green. Too early and you are out for that round. Other colors are a trick.', space: 'Draw', still: true, unit: ['point', 'points'], make: (s) => new Quick(s) },
   copycat: { name: 'Copy Cat', how: 'Watch the arrows light up, then repeat them in the same order. One mistake ends your turn.', space: '', unit: ['point', 'points'], make: (s) => new CopyCat(s) },
   owl: { name: 'Night Owl', how: 'Sneak across the floor and back while the owl sleeps. If it catches you touching a key, you go back to the start.', unit: ['crossing', 'crossings'], make: (s) => new Owl(s) },
+  soccer: { name: 'Soccer', how: 'Two against two. Push the ball into their goal, or kick it when you are close. First to five goals.', space: 'Kick', team: true, unit: ['point', 'points'], make: (s) => new Soccer(s) },
+  flags: { name: 'Flag Heist', how: 'Two against two. Grab their flag and bring it home. Touch whoever carries yours to get it back.', team: true, unit: ['point', 'points'], make: (s) => new Flags(s) },
+  tug: { name: 'Tug of War', how: 'Two against two. Press Space on the beat of the drum. If you both hit it, you pull harder. Best of three.', space: 'Pull', still: true, team: true, unit: ['point', 'points'], make: (s) => new Tug(s) },
 } as const satisfies Record<string, MiniDef>;
 export type MiniId = keyof typeof MINIS;
 export const MINI_IDS = Object.keys(MINIS) as MiniId[];

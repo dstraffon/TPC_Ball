@@ -2,7 +2,7 @@ import { Ball, Input, Race, WEAPON_SLOT, noInput } from './race';
 import { Rng } from './rng';
 import { Gate, Hazard, bodyOf, nearestOn } from './toys';
 import { LEVEL, Shortcut, nextGap } from './track';
-import { clamp, wrapAngle } from './vec';
+import { clamp, v3, wrapAngle } from './vec';
 import { WEAPONS } from './weapons';
 import { Loadout, UPGRADES, UpgradeId, draftEffect } from './upgrades';
 
@@ -163,8 +163,8 @@ export class Bot {
       if (toGap < this.jumpAt + speed * 0.03) out.jump = true;
     } else if (!gap || toGap > 20) this.judgedGap = -1;
 
-    // Hop over a bar as it comes round.
-    if (me.grounded && race.track.hazards.some((h) => h.kind === 'sweeper' && Math.abs(h.idx - me.idx) < 16 && this.barNear(race, me, h, speed))) out.jump = !me.jumpHeld;
+    // Hop over a bar as it comes round, or a log.
+    if (me.grounded && race.track.hazards.some((h) => (h.kind === 'sweeper' ? Math.abs(h.idx - me.idx) < 16 : h.kind === 'log' && me.idx > h.to && me.idx < h.idx) && this.barNear(race, me, h, speed))) out.jump = !me.jumpHeld;
 
     // A spare mid-air jump is for saving a fall.
     if (!this.cut && !me.grounded && me.airJumps > 0 && me.v.y < -6 && me.p.y < S[me.idx].p.y) out.jump = !me.jumpHeld;
@@ -274,7 +274,7 @@ export class Bot {
         if (h.to > me.idx + 45 || h.idx < me.idx) continue;
         const now = bodyOf(S, h, race.time);
         const dist = Math.hypot(now.a.x - me.p.x, now.a.z - me.p.z);
-        const rolling = h.kind === 'boulder';
+        const rolling = h.kind === 'boulder' || h.kind === 'log';
         const eta = dist / Math.max(12, speed + (rolling ? h.speed : 0));
         const then = bodyOf(S, h, race.time + eta);
         // A bar covers the whole road: nothing for it but luck.
@@ -282,7 +282,10 @@ export class Bot {
         const near = S[me.idx];
         if (rolling && (now.a.x - me.p.x) * near.t.x + (now.a.z - me.p.z) * near.t.z < 0) continue;
         const s = S[h.idx];
-        const c = rolling ? h.lat : (then.a.x - s.p.x) * s.r.x + (then.a.z - s.p.z) * s.r.z;
+        // Long things only matter where they reach down to where this one is heading.
+        const at = nearestOn(then, v3(s.p.x + s.r.x * me.lat, s.p.y + 1, s.p.z + s.r.z * me.lat));
+        if (h.kind === 'windmill' && at.y > s.p.y + 3.2) continue;
+        const c = rolling && h.kind !== 'log' ? h.lat : (at.x - s.p.x) * s.r.x + (at.z - s.p.z) * s.r.z;
         const need = then.r + me.stats.radius + 0.7;
         if (Math.abs(me.lat - c) > need + 1) continue;
         first = eta;

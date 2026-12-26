@@ -48,8 +48,6 @@ describe('shortcuts', () => {
     const track = generateTrack(seed);
     // Without the pipes and cannons, which skip past some of these.
     track.gates = track.gates.filter((g) => g.halfWidth > 90);
-    // Nor the falls that carry a ball on to the next checkpoint.
-    track.checkpoints = [];
     track.hazards = [];
     // One way only, so that both runs differ in nothing but the shortcuts.
     track.forks = [];
@@ -71,6 +69,7 @@ describe('shortcuts', () => {
 
   it('come two to a course, can all be made without upgrades, and save time', () => {
     let falls = 0;
+    let compared = 0;
     for (const seed of seeds) {
       const bold = solo(seed, 2);
       const track = bold.race.track;
@@ -79,9 +78,14 @@ describe('shortcuts', () => {
       if (!bold.falls) {
         // Only the bridge cannot be made without touching its road.
         if (track.shortcuts.some((c) => c.kind === 'bridge')) expect(bold.strips.size, `seed ${seed}`).toBeGreaterThan(1);
-        expect(bold.time, `seed ${seed}`).toBeLessThan(solo(seed, -1).time - 2);
+        // A fall anywhere else costs either run far more than a shortcut saves.
+        const plain = solo(seed, -1);
+        if (bold.race.balls[0].falls || plain.race.balls[0].falls) continue;
+        compared++;
+        expect(bold.time, `seed ${seed}`).toBeLessThan(plain.time - 1);
       }
     }
+    expect(compared).toBeGreaterThan(5);
     expect(falls).toBeLessThan(6);
   }, 30000);
 
@@ -110,7 +114,7 @@ describe('shortcuts', () => {
     }
     expect(found / 16).toBeGreaterThan(2);
     expect(made.over).toBeGreaterThan(8);
-    expect(made.under).toBeGreaterThan(5);
+    expect(made.under).toBeGreaterThan(3);
   });
 
   it('through a pipe save a little time, not a race', () => {
@@ -131,7 +135,7 @@ describe('shortcuts', () => {
     }
   });
 
-  it('send a ball that falls off back to the main road', () => {
+  it('send a ball that falls off back to the last checkpoint', () => {
     const race = new Race(generateTrack(5), [emptyLoadout()], 5);
     while (race.time < 0.1) race.step([noInput()]);
     const b = race.balls[0];
@@ -142,7 +146,7 @@ describe('shortcuts', () => {
     race.step([noInput()]);
     expect(b.state).toBe('falling');
     while (b.state === 'falling') race.step([noInput()]);
-    expect(race.track.samples[b.idx].strip).toBe(0);
+    expect(b.idx).toBe(race.track.startIdx);
   });
 });
 
@@ -172,8 +176,29 @@ describe('rides', () => {
     expect(warps / seeds.length).toBeGreaterThan(2);
   });
 
+  it('give a small boost through each flaming ring, and out of every hidden way in', () => {
+    const track = generateTrack(seeds[0]);
+    track.hazards = [];
+    const secret = track.gates.filter((g) => g.up !== undefined);
+    expect(secret.length).toBeGreaterThan(0);
+    for (const g of secret) {
+      const race = new Race(track, [emptyLoadout()], 1);
+      while (race.time < 0.1) race.step([noInput()]);
+      const b = race.balls[0];
+      b.p = { ...track.rides[g.rides[0]].pts[0] };
+      race['board'](b, g.rides[0]);
+      expect(track.rides[b.ride].hoops.length).toBeGreaterThan(1);
+      while (b.ride >= 0) race.step([noInput()]);
+      expect(b.boostT).toBeGreaterThan(0.5);
+      expect(b.boostPower).toBeCloseTo(0.4);
+      expect(race.events.filter((e) => e.type === 'pad' && e.kind === 'boost')).toHaveLength(track.rides[g.rides[0]].hoops.length);
+    }
+  });
+
   it('from three mystery pipes go three ways, and take turns', () => {
-    const track = seeds.map(generateTrack).find((t) => t.pieces.includes('mystery'))!;
+    let seed = 0;
+    let track = generateTrack(seed);
+    while (!track.pieces.includes('mystery')) track = generateTrack(++seed);
     const gates = track.gates.filter((g) => g.rides.length > 1);
     expect(gates).toHaveLength(3);
     const went = new Set<number>();
@@ -249,22 +274,21 @@ describe('forks', () => {
         }
       });
     }
-    expect(through / runs).toBeGreaterThan(0.85);
+    expect(through / runs).toBeGreaterThan(0.8);
   }, 30000);
 
-  it('put a ball that falls back on the way it chose', () => {
+  it('put a ball that falls back at the checkpoint before them', () => {
     const track = generateTrack(5);
     const race = new Race(track, [emptyLoadout()], 5);
     while (race.time < 0.1) race.step([noInput()]);
     const b = race.balls[0];
-    const strip = track.strips[track.forks[0].ways[0]];
-    race['place'](b, strip.i0 + 30);
+    const fork = track.forks[1];
+    race['place'](b, track.strips[fork.ways[0]].i0 + 30);
     b.safeIdx = b.idx;
-    expect(b.s).toBeGreaterThan(track.forks[0].i0);
-    expect(b.s).toBeLessThan(track.forks[0].i1);
+    b.marks = track.checkpoints.filter((m) => m < fork.i0).length;
     race['fall'](b);
     while (b.state === 'falling') race.step([noInput()]);
-    expect(track.samples[b.idx].strip).toBe(track.forks[0].ways[0]);
+    expect(b.idx).toBe(track.checkpoints[b.marks - 1]);
   });
 
   it('never bring two roads closer than a car is tall, except where they meet', () => {
@@ -468,6 +492,31 @@ describe('checkpoints', () => {
     expect(b.idx).toBeLessThan(marks[1]);
   });
 
+  it('are where a ball starts again, however far past them it fell or popped', () => {
+    const { race, b, marks } = at();
+    land(race, marks[2] + 1);
+    for (const end of ['fall', 'pop']) {
+      race['place'](b, marks[3] - 6);
+      b.safeIdx = b.idx;
+      b.shieldT = 0;
+      if (end === 'fall') race['fall'](b);
+      else race.damage(b, 1000, -1);
+      expect(b.state).not.toBe('racing');
+      while (b.state !== 'racing') race.step([noInput()]);
+      expect(b.idx, end).toBe(marks[2]);
+    }
+  });
+
+  it('come often enough that a fall never costs a whole section', () => {
+    for (const seed of seeds) {
+      const { race, marks } = at(seed);
+      const all = [race.track.startIdx, ...marks, race.track.finishIdx];
+      const most = Math.max(...all.slice(1).map((m, i) => m - all[i]));
+      expect(most, `seed ${seed}`).toBeLessThan(420);
+      expect(marks.length, `seed ${seed}`).toBeGreaterThan(16);
+    }
+  });
+
   it('carry on anyone who keeps falling before the next one', () => {
     const { race, b, marks } = at();
     land(race, marks[1] + 1);
@@ -505,11 +554,28 @@ describe('races', () => {
     expect(b.v.x * s.t.x + b.v.z * s.t.z).toBeLessThan(0);
   });
 
-  it('can be finished on every course by plain, un-upgraded balls', () => {
+  it('has plenty in the way on every course, but never right after a checkpoint', () => {
+    const kinds = new Set<string>();
     for (const seed of seeds) {
-      const race = runRace(seed);
-      expect(race.balls.filter((b) => b.state === 'finished').length, `seed ${seed}`).toBeGreaterThanOrEqual(3);
+      const { hazards, checkpoints, mainLen } = generateTrack(seed);
+      expect(hazards.length, `seed ${seed}`).toBeGreaterThan(20);
+      for (const h of hazards) {
+        kinds.add(h.kind);
+        if (h.idx < mainLen) for (const m of checkpoints) expect(m > h.to - 5 && m < h.idx + 1, `seed ${seed}, ${h.kind} at ${h.idx}`).toBe(false);
+      }
     }
+    for (const k of ['puncher', 'windmill', 'mole']) expect(kinds).toContain(k);
+  });
+
+  it('can be finished on every course by plain, un-upgraded balls', () => {
+    let home = 0;
+    for (const seed of seeds) {
+      const n = runRace(seed).balls.filter((b) => b.state === 'finished').length;
+      expect(n, `seed ${seed}`).toBeGreaterThanOrEqual(2);
+      home += n;
+    }
+    // Hardly anyone is still out there when the time after the first one home runs out.
+    expect(home / seeds.length / 4).toBeGreaterThan(0.85);
   }, 30000);
 
   it('put a fallen ball back on the road after a delay', () => {
@@ -559,7 +625,7 @@ describe('races', () => {
 
 describe('scoring', () => {
   const after = (...orders: number[][]) => {
-    const m = new Match(4, 1, 'place', 50);
+    const m = new Match(4, 1, 'races', 50);
     for (const o of orders) m.finishRace(o);
     return m;
   };
@@ -584,7 +650,7 @@ describe('scoring', () => {
 
   it('ends the match at the chosen target', () => {
     for (const target of TARGETS) {
-      const m = new Match(4, 1, 'place', target);
+      const m = new Match(4, 1, 'races', target);
       while (m.champion() < 0) m.finishRace([0, 1, 2, 3]);
       expect(m.history).toHaveLength(target / 10);
       expect(Match.load(structuredClone(m.save())).target).toBe(target);

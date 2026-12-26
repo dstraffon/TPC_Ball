@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { Body, GEYSER_HEIGHT, Hazard, Ride, WRECKER_LENGTH, bodyOf, turnOf } from '../sim/toys';
+import { Body, GEYSER_HEIGHT, Hazard, LOG_HALF, MILL_HEIGHT, MILL_SAIL, Ride, WRECKER_LENGTH, bodyOf, turnOf } from '../sim/toys';
 import { Sample, Track, Wind } from '../sim/track';
 import { Vec3 } from '../sim/vec';
 import { canvasTexture } from './scenery/kit';
+import { fire, tongue } from './flames';
 import { Theme } from './theme';
 
 const RAINBOW = ['#ff3b5c', '#ff9a1f', '#ffe14d', '#3ddc6a', '#19c8ff', '#9a5bff'];
@@ -18,6 +19,7 @@ export class Toys {
   private moving: { h: Hazard; o: THREE.Object3D }[] = [];
 
   private blades: THREE.Object3D[] = [];
+  private fires: THREE.Object3D[] = [];
   private streaks: { o: THREE.Object3D; from: THREE.Vector3; dir: THREE.Vector3; width: number; phase: number }[] = [];
 
   constructor(private track: Track, private theme: Theme) {
@@ -26,9 +28,7 @@ export class Toys {
       const mystery = g.rides.length > 1;
       const ride = track.rides[g.rides[g.slot % g.rides.length]];
       if (ride.kind === 'loop' || ride.kind === 'wall') this.loop(ride);
-      this.hoops(ride);
       if (ride.kind === 'cannon') this.cannon(ride, g.halfWidth > 90 ? 3.6 : 1.5);
-      if (ride.kind === 'jump') this.rings(ride, 4.6);
       if (g.halfWidth > 90 && ['cannon', 'jump', 'dive'].includes(ride.kind)) this.target(track.samples[ride.s1]);
       if (ride.kind === 'tube') tubes.push({ ride, r: 1.5, color: mystery ? '#ffe14d' : RAINBOW[k % RAINBOW.length] });
       if (mystery && g.slot === 0) this.mystery(track.samples[g.i0 + 2]);
@@ -37,6 +37,7 @@ export class Toys {
       }
     }
     this.tubes(tubes);
+    this.rings();
     for (const h of track.hazards) this.hazard(h);
     for (const w of track.winds) this.fans(w);
     this.update(0);
@@ -44,6 +45,7 @@ export class Toys {
 
   update(clock: number) {
     const S = this.track.samples;
+    this.fires.forEach((f, i) => (f.visible = Math.floor(clock * 9) % 2 === i));
     for (const f of this.blades) f.rotation.z = clock * 14;
     for (const { o, from, dir, width, phase } of this.streaks) {
       const u = (((clock * 1.1 + phase) % 1) + 1) % 1;
@@ -61,6 +63,22 @@ export class Toys {
         m.o.position.copy(vec(b.a).add(vec(b.b)).multiplyScalar(0.5));
         m.o.quaternion.setFromUnitVectors(Z, vec(b.a).sub(vec(b.b)).normalize());
       } else if (m.h.kind === 'stomper') m.o.position.copy(vec(b.a));
+      else if (m.h.kind === 'mole') {
+        m.o.position.copy(vec(b.b));
+        // Squashed while it is down, so it does not hang out underneath the road.
+        m.o.scale.y = Math.max(0.05, vec(b.a).distanceTo(vec(b.b)) / 2.9);
+      }
+      else if (m.h.kind === 'windmill') {
+        const s = S[m.h.idx];
+        m.o.position.copy(vec(b.a).add(vec(b.b)).multiplyScalar(0.5));
+        m.o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(vec(s.t).cross(vec(b.a).sub(vec(b.b)).normalize()).negate(), vec(b.a).sub(vec(b.b)).normalize(), vec(s.t)));
+      } else if (m.h.kind === 'puncher') {
+        const reach = vec(b.b).sub(vec(b.a));
+        m.o.position.copy(vec(b.a));
+        m.o.quaternion.setFromUnitVectors(Z, reach.clone().normalize());
+        // The spring stretches from the back of the glove to the box.
+        m.o.children[1].scale.z = Math.max(0.05, reach.length() - 1);
+      }
       else if (m.h.kind === 'slider') {
         const s = S[m.h.idx];
         m.o.position.copy(vec(b.a).add(vec(b.b)).multiplyScalar(0.5));
@@ -75,7 +93,14 @@ export class Toys {
         m.o.position.copy(vec(b.a));
         m.o.scale.setScalar(b.r);
         const s = S[m.h.idx];
-        m.o.quaternion.setFromAxisAngle(vec(s.r), (clock * m.h.speed) / 2.3);
+        const roll = new THREE.Quaternion().setFromAxisAngle(vec(s.r), (clock * m.h.speed) / (m.h.kind === 'log' ? 0.85 : 2.3));
+        if (m.h.kind !== 'log') m.o.quaternion.copy(roll);
+        else {
+          const c = vec(b.a).add(vec(b.b)).multiplyScalar(0.5);
+          m.o.position.copy(c);
+          m.o.quaternion.copy(roll).multiply(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), vec(b.b).sub(c).normalize()));
+          m.o.scale.set(1, b.r / 0.85, b.r / 0.85);
+        }
       }
     }
   }
@@ -132,37 +157,43 @@ export class Toys {
     o.quaternion.setFromUnitVectors(Y, dir);
     o.position.copy(vec(ride.pts[0])).addScaledVector(dir, -r * 0.3);
     this.group.add(o);
-    this.rings(ride, r > 3 ? 4.6 : 3, first + 14);
   }
 
-  /** A few hoops along a flight. */
-  private rings(ride: Ride, r: number, from = 6) {
-    const ks: number[] = [];
-    for (let k = from; k < ride.pts.length - 6; k += 13) ks.push(k);
-    const mesh = new THREE.InstancedMesh(new THREE.TorusGeometry(r, 0.3, 8, 32), new THREE.MeshPhongMaterial({ shininess: 80, emissive: '#302030' }), ks.length);
+  /** Burning rings that speed up whoever goes through: along flights, at both ends of a hidden pipe, and over the boost of a hidden road. */
+  private rings() {
+    const { rides, samples, strips, pads, forks } = this.track;
+    const at: { p: THREE.Vector3; d: THREE.Vector3; r: number }[] = [];
+    for (const ride of rides)
+      for (const h of ride.hoops)
+        at.push({ p: vec(ride.pts[h.k]).addScaledVector(vec(ride.side), h.lat), d: vec(ride.pts[h.k + 1]).sub(vec(ride.pts[h.k])).normalize(), r: h.r });
+    for (const p of pads) {
+      const s = samples[p.i0 + 3];
+      if (p.kind !== 'boost' || !s.strip || !strips[s.strip] || forks.some((f) => f.ways.includes(s.strip))) continue;
+      at.push({ p: vec(s.p).addScaledVector(vec(s.n), 1.2), d: vec(s.t), r: 2.4 });
+    }
+    if (!at.length) return;
     const m = new THREE.Matrix4();
-    const one = new THREE.Vector3(1, 1, 1);
-    ks.forEach((k, i) => {
-      const d = vec(ride.pts[k + 1]).sub(vec(ride.pts[k])).normalize();
-      mesh.setMatrixAt(i, m.compose(vec(ride.pts[k]), new THREE.Quaternion().setFromUnitVectors(Z, d), one));
-      mesh.setColorAt(i, new THREE.Color(RAINBOW[i % RAINBOW.length]));
+    const ring = new THREE.InstancedMesh(new THREE.TorusGeometry(1, 0.1, 10, 32), new THREE.MeshBasicMaterial({ color: '#ff8a14' }), at.length);
+    at.forEach(({ p, d, r }, i) => ring.setMatrixAt(i, m.compose(p, new THREE.Quaternion().setFromUnitVectors(Z, d), new THREE.Vector3(r, r, r))));
+    const N = 14;
+    // Two sets of flames that take turns, so the fire flickers.
+    this.fires = [0, 1].map((set) => {
+      const mesh = new THREE.InstancedMesh(tongue(7), fire(0.85), at.length * N);
+      at.forEach(({ p, d, r }, i) => {
+        const turn = new THREE.Quaternion().setFromUnitVectors(Z, d);
+        for (let k = 0; k < N; k++) {
+          const a = ((k + set * 0.5) / N) * Math.PI * 2;
+          const out = new THREE.Vector3(Math.cos(a), Math.sin(a), 0).applyQuaternion(turn);
+          const high = r * (0.34 + 0.16 * ((k * 5 + set * 3) % 3));
+          mesh.setMatrixAt(i * N + k, m.compose(p.clone().addScaledVector(out, r), new THREE.Quaternion().setFromUnitVectors(Y, out), new THREE.Vector3(r * 0.55, high, r * 0.55)));
+        }
+      });
+      return mesh;
     });
-    mesh.frustumCulled = false;
-    this.group.add(mesh);
-  }
-
-  /** Boost hoops to steer through on the way. */
-  private hoops(ride: Ride) {
-    if (!ride.hoops.length) return;
-    const mesh = new THREE.InstancedMesh(new THREE.TorusGeometry(2.6, 0.34, 10, 32), new THREE.MeshBasicMaterial({ color: '#12d8ff' }), ride.hoops.length);
-    const m = new THREE.Matrix4();
-    ride.hoops.forEach((h, i) => {
-      const d = vec(ride.pts[h.k + 1]).sub(vec(ride.pts[h.k])).normalize();
-      const p = vec(ride.pts[h.k]).addScaledVector(vec(ride.side), h.lat);
-      mesh.setMatrixAt(i, m.compose(p, new THREE.Quaternion().setFromUnitVectors(Z, d), new THREE.Vector3(1, 1, 1)));
-    });
-    mesh.frustumCulled = false;
-    this.group.add(mesh);
+    for (const o of [ring, ...this.fires]) {
+      o.frustumCulled = false;
+      this.group.add(o);
+    }
   }
 
   /** Big fans beside the road, and streaks of air that show which way they blow. */
@@ -417,6 +448,101 @@ export class Toys {
       const bar = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, L, 6, 14).rotateX(Math.PI / 2), new THREE.MeshPhongMaterial({ map, shininess: 90 }));
       const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1, 1.7, 16), shiny('#4a2bd6'));
       o.add(bar, hub);
+    } else if (h.kind === 'puncher') {
+      // A boxing glove on a spring, out of a box beside the road.
+      const side = Math.sign(h.lat);
+      const glove = new THREE.Group();
+      const fist = new THREE.Mesh(new THREE.SphereGeometry(1.3, 22, 16), shiny('#ff3b5c'));
+      fist.scale.set(0.95, 0.9, 1.1);
+      const thumb = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 10), shiny('#ff3b5c'));
+      thumb.position.set(-0.95, 0.55, 0.1);
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.7, 18).rotateX(Math.PI / 2), shiny('#ffffff'));
+      cuff.position.z = 1.3;
+      glove.add(fist, thumb, cuff);
+      const coil = new THREE.CatmullRomCurve3(Array.from({ length: 73 }, (_, k) => new THREE.Vector3(Math.cos((k / 9) * Math.PI * 2) * 0.5, Math.sin((k / 9) * Math.PI * 2) * 0.5, k / 72)));
+      const spring = new THREE.Mesh(new THREE.TubeGeometry(coil, 110, 0.13, 6), shiny('#dfe6f2'));
+      spring.position.z = 1.2;
+      o.add(glove, spring);
+      const box = new THREE.Group();
+      const crate = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.4, 3.6), shiny('#4a2bd6'));
+      const lip = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.25, 8, 24).rotateY(Math.PI / 2), shiny('#ffe14d'));
+      lip.position.x = 1.35;
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 9, 10), shiny(this.theme.edge));
+      leg.position.y = -6;
+      box.add(crate, lip, leg);
+      box.position.copy(vec(s.p)).addScaledVector(vec(s.r), side * (s.hw + 3.9)).addScaledVector(vec(s.n), 1.4);
+      const inward = vec(s.r).multiplyScalar(-side);
+      box.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(inward, vec(s.n), inward.clone().cross(vec(s.n))));
+      home.add(box);
+      // How far it reaches.
+      const lane = s.hw * 1.3 - 0.6;
+      const mark = new THREE.Mesh(new THREE.PlaneGeometry(lane, 2.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: this.theme.warn, transparent: true, opacity: 0.55, side: THREE.DoubleSide }));
+      mark.position.copy(vec(s.p)).addScaledVector(vec(s.r), side * (s.hw - lane / 2)).addScaledVector(vec(s.n), 0.07);
+      mark.quaternion.copy(box.quaternion);
+      home.add(mark);
+    } else if (h.kind === 'windmill') {
+      // Straight off a mini golf course: a gate over the road with two long sails.
+      const mast = new THREE.Mesh(new THREE.BoxGeometry(0.4, MILL_SAIL * 2, 0.3), shiny('#ffffff'));
+      o.add(mast);
+      for (const k of [-1, 1])
+        for (let j = 0; j < 4; j++) {
+          const slat = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.15, 0.22), shiny(j % 2 ? '#ffffff' : '#ff3b5c'));
+          slat.position.y = k * (MILL_SAIL - 0.55 - j * 1.25);
+          o.add(slat);
+        }
+      const hub = new THREE.Mesh(new THREE.SphereGeometry(0.8, 18, 12), shiny('#ffe14d'));
+      o.add(hub);
+      const frame = new THREE.Group();
+      const wide = s.hw + 1.6;
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(wide * 2, 0.9, 0.9), shiny('#4a2bd6'));
+      beam.position.set(0, MILL_HEIGHT, 1.2);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(3, 2.6, 4).rotateY(Math.PI / 4), shiny('#ff3b5c'));
+      roof.position.set(0, MILL_HEIGHT + 1.9, 1.6);
+      frame.add(beam, roof);
+      for (const x of [-wide, wide]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.6, MILL_HEIGHT + 9, 10), shiny(this.theme.edge));
+        post.position.set(x, MILL_HEIGHT / 2 - 4.5, 1.2);
+        frame.add(post);
+      }
+      frame.position.copy(vec(s.p));
+      frame.rotation.y = s.heading;
+      home.add(frame);
+    } else if (h.kind === 'mole') {
+      const add = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => {
+        const p = new THREE.Mesh(g, m);
+        p.position.set(x, y, z);
+        o.add(p);
+      };
+      const fur = shiny('#9a5a2c');
+      add(new THREE.CapsuleGeometry(1.1, 1.6, 8, 20), fur, 0, -0.9, 0);
+      add(new THREE.SphereGeometry(0.3, 12, 8), shiny('#ff6fa8'), 0, 0.1, -1.15);
+      for (const x of [-0.4, 0.4]) add(new THREE.SphereGeometry(0.2, 10, 8), shiny('#1a1030'), x, 0.45, -0.9);
+      add(new THREE.BoxGeometry(0.4, 0.35, 0.12), shiny('#ffffff'), 0, -0.3, -1.08);
+      add(new THREE.SphereGeometry(0.95, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), shiny('#ffe14d'), 0, 0.62, 0);
+      add(new THREE.CylinderGeometry(1.15, 1.15, 0.12, 20), shiny('#ffe14d'), 0, 0.64, 0);
+      o.rotation.y = s.heading;
+      const hole = new THREE.Group();
+      hole.add(new THREE.Mesh(new THREE.CircleGeometry(1.5, 28), new THREE.MeshBasicMaterial({ color: '#1a1030' })));
+      hole.add(new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.22, 8, 28), shiny('#ffffff')));
+      hole.position.copy(vec(s.p)).addScaledVector(vec(s.r), h.lat).addScaledVector(vec(s.n), 0.08);
+      hole.quaternion.setFromUnitVectors(Z, vec(s.n));
+      home.add(hole);
+    } else if (h.kind === 'log') {
+      const wood = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, (LOG_HALF + 0.6) * 2, 16).rotateZ(Math.PI / 2), shiny('#a8642e'));
+      o.add(wood);
+      for (const x of [-1, 1]) {
+        const end = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.1, 16).rotateZ(Math.PI / 2), shiny('#ffdf9e'));
+        end.position.x = x * (LOG_HALF + 0.62);
+        o.add(end);
+      }
+      // Stripes that show it rolling.
+      for (let k = 0; k < 3; k++) {
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(LOG_HALF * 2, 0.12, 0.3), shiny('#ffe14d'));
+        const a = (k * Math.PI * 2) / 3;
+        stripe.position.set(0, Math.cos(a) * 0.84, Math.sin(a) * 0.84);
+        stripe.rotation.x = a;
+        o.add(stripe);
+      }
     } else {
       // A beach ball, scaled to size as it rolls.
       const map = canvasTexture(192, 32, (c) => {

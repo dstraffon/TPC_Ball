@@ -32,32 +32,39 @@ npm run build    # one self-contained file: dist/index.html
 ## Rules
 
 - Every race is on a new random course that goes up a mountain and down it twice, usually well over 100 m from bottom to top. You ride straight up walls, wind up stacks of loops, bounce on giant trampolines and get fired out of cannons, then plunge down cliffs, skydive, slide or jump off a ski ramp.
-- In between, the course is out to get you: geysers, stompers, pinball bumpers, wrecking balls, spinning bars, jelly and beach balls rolling the wrong way.
+- In between, the course is out to get you: geysers, stompers, pinball bumpers, wrecking balls, spinning bars, jelly, beach balls and logs rolling the wrong way, boxing gloves on springs, windmills, and moles that pop up out of the road. One section is given over to them, and more stand on the plain road in between.
 - Flat out is not always the way. Every course has at least two slow stretches out of hairpins, street corners, quick flicks, a corkscrew tower and trapdoors, with red arrow boards outside the sharp bends. Some also have a road full of holes or walls to weave through.
 - A hole with a green rim is the way on: drop through it to the road below. A hole with a red rim is not.
-- Steer on walls, loops and skydives too. Blue hoops give a boost.
+- Steer on walls, loops and skydives too. Every flaming ring gives a small burst of speed: on walls, skydives and flights, at both ends of a hidden pipe and on a hidden road.
 - Mystery pipes block the whole road. One saves you a few seconds, one barely gets you past, and one goes back. They keep swapping.
 - The road forks twice on every course, into two or three ways that part at a striped post with a yellow arrow sign and meet again later. Each way is its own challenge, such as a cave, an alley between buildings, a thin ledge, a jump or wrecking balls. Sometimes two ways cross, one over the other.
 - Caves, alleys and rows of low bridges also turn up on the main road. Their walls stop you from falling off, but scraping along them costs speed. Steer round the striped posts.
 - Every course has at least two broad stretches with room to race side by side: banked speedway bends, an open square full of posts and bumpers, three lanes to choose from, dunes, an hourglass, buses crossing the road, or floating islands to hop between. Fans beside the road blow you sideways.
-- Shortcuts are hidden and nothing points to them. Up to three pipes and cannons hang beside the road: a small gold star on the edge marks where to jump out to one, or roll off and drop to one below. They are always open. Each saves a second or two. There is also a thin bridge above a detour (a tiny purple pad throws you up), a thin road below a bend, and a spiral with a gap in its rail or another tiny pad. Thin roads have a hole to jump and a wrecking ball on guard. Fall off one and you restart from where you left the main road.
-- Green hoops are checkpoints. Once past one, a fall never puts you back before it, apart from a few metres of run-up. Only the wrong mystery pipe can. Fall three times without reaching the next one and you are carried on to it.
+- Shortcuts are hidden and nothing points to them. Up to three pipes and cannons hang beside the road: a small gold star on the edge marks where to jump out to one, or roll off and drop to one below. They are always open. Each saves a second or two. There is also a thin bridge above a detour (a tiny purple pad throws you up), a thin road below a bend, and a spiral with a gap in its rail or another tiny pad. Thin roads have a hole to jump and a wrecking ball on guard. They are a gamble: fall off one and you are back at your last checkpoint.
+- Green hoops are checkpoints, about every 100 m. Fall off or pop, and you go back to the furthest one you have reached, or to the start. A small line above your abilities says which one you just passed. Only the wrong mystery pipe can undo one. Fall three times without reaching the next one and you are carried on to it.
 - Before each round a wheel spins to pick the environment, and before each mini game a slot machine picks the game. Only places and games that have not come up yet are on them. Space, Enter or **Skip** stops them at once, and a second press starts the round. Online, only the host can skip.
 - From the second race on, each race has a twist, such as giant balls, slippery roads or turbo speed.
 - A match visits every environment before one comes back: candyland, jungle, desert, neon city, Atlantis, snowy peaks, a volcano, the suburbs, a house where the cars are toy size (living room or kitchen), a haunted hollow, a moon base and a funfair. To stay in one, add its name to the address, such as `?place=house`. This does nothing online.
-- Fall off, and you are put back on the road after a delay. You are moved back if you need a run-up.
 - Hits from rivals and abilities cost health. At zero you pop, then return with full health.
 - 1st to 4th place earn 10, 7, 4 and 2 points. The match ends as soon as a round takes someone to the target, and the most points wins. That is 70 unless you pick 30, 50, 100 or 150 under **Points to win** in the settings or the lobby. Reaching 70 takes 7 to 13 rounds. Level on points, the most wins counts, then the most 2nd places, and so on.
 - **Nutback Bonus:** win a race while 10 or more points behind the leader and you get 5 extra.
-- After each race, five upgrades go up for draft. The better you did in the mini game, the sooner you pick (or last place picks first, with mini games off), and a taken upgrade is gone for that round.
+- After each race, five upgrades go up for draft. The better you did in the mini game, the sooner you pick (or last place picks first, in a match of just races), and a taken upgrade is gone for that round.
 - Rows of yellow boxes stand on the road. Drive into one for a weapon and fire it with E: three rockets, two punches from a boxing glove that knocks rivals off the side, two cherry bombs, six seconds of being enormous, or a turbo. The further back you are, the better the odds of something that helps you catch up. In front, a bomb drops behind you. A box is back after 4 seconds.
 - Picking an upgrade again makes it stronger. A sixth ability replaces your lowest-level one.
 - The dots above each ability are the rivals it would reach now, in their colours. An arrow means they are behind you. On the road, the same rivals have a ring around them, which turns red while your missile is after them.
-- During a race there is one line of text at a time, above the abilities. It tells you who hit you and with what. While a rival has your controls flipped, a pink frame and a countdown show how long is left. Falling off or popping also gets you a big "You got Squee'd!", with the name of the rival who did it if there was one.
+- During a race there is one line of text at a time, above the abilities. It tells you who hit you and with what. While a rival has your controls flipped, a pink frame and a countdown show how long is left. Falling off or popping also gets you a big "You got Squee'd!", with the name of the rival who did it if there was one. Whenever a player pops another or knocks them off, a killfeed at the top (at the left on a phone) shows who did it and with what for a few seconds.
 - The label at the top left says which round it is, and whether you are racing or playing for the draft. The see-through map on the right shows the whole course from above with everyone on it. The yellow part is behind you. It shows every way through a fork, but no shortcuts.
 - Two seconds after you finish a race, the camera follows someone who is still driving, a friend if there is one.
 - The results show the course record: the best time a person (not a bot) has set in that environment. Beat it and it gets a gold plaque. Records are kept in your browser. In a lobby the host's records count, and guests keep a copy of any that are set.
 - 30 seconds after the first finisher, everyone still racing is ranked by distance.
+
+## What a match is made of
+
+Pick one under **Play** on the main menu, or in the lobby.
+
+- **Everything:** races, each followed by a mini game that decides who drafts first.
+- **Just races:** no mini games or battles. Last place drafts first.
+- **Just mini games:** one after another, with no races and no drafts. Each scores 10, 7, 4 and 2 points, like a race.
 
 ## Platform Battle
 
@@ -72,7 +79,7 @@ One of the mini games that decide draft order. It comes out of the same bag as t
 
 ## Mini games for draft order
 
-With **Draft order** set to **Mini games**, in the settings and in the lobby, everyone plays a short game after each round, and the better you do, the sooner you draft. The top three also score 3, 2 and 1 points, which count towards the target, so a mini game can end the match. This is how matches start out. Pick **Last first** to leave mini games and battles out. Except in Platform Battle, no upgrades count in here, everyone sees the whole floor, and the keys move you up, down, left and right on screen.
+Everyone plays a short game after each race, and the better you do, the sooner you draft. The top three also score 3, 2 and 1 points, which count towards the target, so a mini game can end the match. Except in Platform Battle, no upgrades count in here, everyone sees the whole floor, and the keys move you up, down, left and right on screen.
 
 | Game | Idea |
 | --- | --- |
@@ -93,9 +100,12 @@ With **Draft order** set to **Mini games**, in the settings and in the lobby, ev
 | Critter Count | Count the ducks, pigs or frogs that rush past |
 | Quick Draw | Press Space when the lamp turns green, and not before |
 | Copy Cat | Watch a row of arrows, then repeat it |
+| Soccer | Two against two. Push or kick the ball into their goal |
+| Flag Heist | Two against two. Bring their flag home and catch whoever takes yours |
+| Tug of War | Two against two. Press Space on the beat to pull |
 | Night Owl | Sneak across while the owl sleeps, and freeze when it looks |
 
-Each takes between half a minute and a minute, and no game comes up twice until all of them have been played. Level scores go to whoever got there first.
+Each takes between half a minute and a minute, and no game comes up twice until all of them have been played. Level scores go to whoever got there first. In the team games, the winning pair drafts first, and whoever did more for their side goes ahead of their partner. Pairs change from game to game.
 
 ## Garage
 

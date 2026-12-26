@@ -14,6 +14,11 @@
   <p class="touch">You need a keyboard to play this version.</p>
   <nav aria-label="Main menu">
     <button class="go" id="play" type="button">Play</button>
+    <fieldset id="kind" aria-label="What to play">
+      <label><input type="radio" name="kind" value="both" checked><span>Everything</span></label>
+      <label><input type="radio" name="kind" value="races"><span>Just races</span></label>
+      <label><input type="radio" name="kind" value="minis"><span>Just mini games</span></label>
+    </fieldset>
     <button class="go alt" id="to-friends" type="button">Play with friends</button>
     <button class="go sun" id="to-garage" type="button">Garage</button>
     <button class="go soft" id="to-settings" type="button">Settings</button>
@@ -31,11 +36,6 @@
         <label><input type="radio" name="difficulty" value="chill"><span>Chill</span></label>
         <label><input type="radio" name="difficulty" value="normal" checked><span>Normal</span></label>
         <label><input type="radio" name="difficulty" value="wild"><span>Wild</span></label>
-      </fieldset>
-      <fieldset id="draft-by">
-        <legend>Draft order</legend>
-        <label><input type="radio" name="draft-by" value="place"><span>Last first</span></label>
-        <label><input type="radio" name="draft-by" value="mini" checked><span>Mini games</span></label>
       </fieldset>
       <fieldset id="target">
         <legend>Points to win</legend>
@@ -77,7 +77,7 @@
   <div class="panel">
     <img class="logo" alt="">
     <h2>How to play</h2>
-    <p>Every place in a race scores, and first to <span id="help-target">70</span> points wins. After each race comes a mini game, sometimes a battle on a platform, for a few extra points. The better you do, the sooner you pick an upgrade from the draft. Win a race from 10 or more points behind and you get a Nutback Bonus of 5. In Settings you can turn mini games off, and then last place picks first.</p>
+    <p>Every place in a race scores, and first to <span id="help-target">70</span> points wins. After each race comes a mini game, sometimes a battle on a platform, for a few extra points. The better you do, the sooner you pick an upgrade from the draft. Win a race from 10 or more points behind and you get a Nutback Bonus of 5. Under Play on the main menu you can pick just races, where last place drafts first, or just mini games, which then score like races and have no draft.</p>
     <ul class="keys">
       <li><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span> Move (arrow keys work too)</li>
       <li><span><kbd>Space</kbd></span> Jump</li>
@@ -119,16 +119,17 @@
     <div id="players"><ol id="seats"></ol><button class="go sun" id="lobby-garage" type="button">Change my car</button></div>
     <form id="lobby-form">
       <div class="settings">
+        <fieldset id="lobby-kind">
+          <legend>Play</legend>
+          <label><input type="radio" name="lobby-kind" value="both" checked><span>Everything</span></label>
+          <label><input type="radio" name="lobby-kind" value="races"><span>Races</span></label>
+          <label><input type="radio" name="lobby-kind" value="minis"><span>Mini games</span></label>
+        </fieldset>
         <fieldset id="lobby-bots">
           <legend>Bots</legend>
           <label><input type="radio" name="difficulty" value="chill"><span>Chill</span></label>
           <label><input type="radio" name="difficulty" value="normal" checked><span>Normal</span></label>
           <label><input type="radio" name="difficulty" value="wild"><span>Wild</span></label>
-        </fieldset>
-        <fieldset id="lobby-draft-by">
-          <legend>Draft order</legend>
-          <label><input type="radio" name="lobby-draft-by" value="place"><span>Last first</span></label>
-          <label><input type="radio" name="lobby-draft-by" value="mini" checked><span>Mini games</span></label>
         </fieldset>
         <fieldset id="lobby-target">
           <legend>Points to win</legend>
