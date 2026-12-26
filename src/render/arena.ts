@@ -4,6 +4,7 @@ import { Battle } from '../sim/battle';
 import { Vec3 } from '../sim/vec';
 import { Quads } from './course';
 import { discard } from './discard';
+import { logoCloud } from './logo';
 import { Loot } from './loot';
 import { scenery } from './scenery';
 import { canvasTexture } from './scenery/kit';
@@ -23,6 +24,7 @@ export class ArenaStage {
   private falling: { o: THREE.Object3D; at: number }[] = [];
   private floors: THREE.MeshLambertMaterial[] = [];
   private loot: Loot;
+  private logo = logoCloud(10);
 
   constructor(private battle: Battle, private theme: Theme, private calm: boolean) {
     const { arena, track } = battle;
@@ -34,7 +36,7 @@ export class ArenaStage {
     this.stage = scenery(track, theme);
     this.group.add(this.stage.group);
     this.loot = new Loot(calm);
-    this.group.add(this.loot.group);
+    this.group.add(this.loot.group, this.logo);
   }
 
   private ring(i: number, outer: number, inner: number) {
@@ -132,7 +134,8 @@ export class ArenaStage {
       m.emissiveIntensity = left > WARNING || left < 0 ? 0 : this.calm ? 0.6 : 0.35 + 0.35 * Math.sin((WARNING - left) ** 1.6 * 4.5);
     });
     this.loot.update(time, this.battle.boxes, this.battle.cherries);
-
+    // High over the middle, out of the way of the fight.
+    this.logo.position.set(0, 10.5 + (this.calm ? 0 : Math.sin(time * 0.8) * 0.4), 0);
   }
 
   dispose() {

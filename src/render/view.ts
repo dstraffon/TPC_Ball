@@ -118,9 +118,10 @@ export class View {
     this.snap = true;
   }
 
+  /** No name tags behind the menus, where nobody is playing. */
   private addRacers(race: Race, focus: number, names: readonly string[]) {
     this.balls = race.balls.map((b) => {
-      const m = new BallMesh({ ...RACERS[b.id], name: names[b.id] }, b.id !== focus || isMini(race), this.calm);
+      const m = new BallMesh({ ...RACERS[b.id], name: names[b.id] }, (focus >= 0 && b.id !== focus) || isMini(race), this.calm);
       m.scale = b.stats.radius;
       this.scene.add(m.group, m.shadow);
       if (m.tag) this.scene.add(m.tag.sprite);

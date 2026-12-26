@@ -1,3 +1,4 @@
+import logoUrl from '../assets/tpc-logo.webp';
 import { RACERS } from '../racers';
 import { Seat, cleanName } from '../net/protocol';
 import { CODE_LENGTH, cleanCode } from '../net/room';
@@ -285,7 +286,7 @@ export class UI {
     document.body.classList.remove('battle');
     document.body.classList.add('mini');
     $('where').textContent = '';
-    html('intro', `<h2>${def.name}</h2><p>${worded(def.how)}</p><ul class="keys">${def.still ? '' : '<li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</li>'}<li><kbd>Space</kbd> ${def.space ?? 'Jump'}</li></ul><small>The better you do, the sooner you draft. The top three also score ${MINI_POINTS[0]}, ${MINI_POINTS[1]} and ${MINI_POINTS[2]} points.</small>`);
+    html('intro', `<img class="logo" src="${logoUrl}" alt=""><h2>${def.name}</h2><p>${worded(def.how)}</p><ul class="keys">${def.still ? '' : '<li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</li>'}<li><kbd>Space</kbd> ${def.space ?? 'Jump'}</li></ul><small>The better you do, the sooner you draft. The top three also score ${MINI_POINTS[0]}, ${MINI_POINTS[1]} and ${MINI_POINTS[2]} points.</small>`);
     $('pause-race').textContent = `${def.name} · ${worded(def.how)}`;
   }
 

@@ -34,6 +34,12 @@ const candy = (look: Omit<Theme, Shared>): Theme => ({
   env: 'candy', glow: '#ffffff', sun: ['#fff4dd', 2.3], fill: ['#ffffff', '#b58ad6', 1.7], haze: [90, 420], paving: 'checks', rail: 'beads', ...look,
 });
 
+/** The world of the TPC logo: white clouds and magenta road with a black outline. Also behind the menus. */
+export const CLOUDS = candy({
+  name: 'TPC Clouds', skyTop: '#1e8ff0', skyLow: '#cdeeff', road: ['#f05cf0', '#f782f7'], edge: '#1a1030', side: '#8f0d94',
+  warn: '#ffffff', pit: ['#ffffff', '#ffffff', '#f3f1f7', '#e3e1ea'],
+});
+
 /** Each environment comes in one or more colourings. */
 export const ENVIRONMENTS: Theme[][] = [
   [
@@ -53,6 +59,7 @@ export const ENVIRONMENTS: Theme[][] = [
       name: 'Limeade Loop', skyTop: '#4fce5d', skyLow: '#f1ffb8', road: ['#1560f0', '#2f7bff'], edge: '#ffffff', side: '#0a3aa0',
       warn: '#ffd400', pit: ['#b7ef3f', '#ffe34d', '#38c77a', '#ffffff', '#ff9a4d'],
     }),
+    CLOUDS,
   ],
   [{
     env: 'jungle', name: 'Lost Jungle', skyTop: '#1c9fd0', skyLow: '#d9f5c4', glow: '#fff6c0',
