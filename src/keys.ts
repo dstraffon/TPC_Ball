@@ -10,6 +10,8 @@ export class Keys {
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.target instanceof HTMLInputElement && e.target.type === 'text') return;
+      // Holding Enter or Space from the last screen must not press a button on this one.
+      if (e.repeat && /^(Space|Enter|NumpadEnter)$/.test(e.code)) e.preventDefault();
       if (!e.repeat && onKey(e.code)) {
         e.preventDefault();
         return;

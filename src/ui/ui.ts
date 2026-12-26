@@ -165,6 +165,12 @@ export class UI {
     $('quit').addEventListener('click', () => this.onQuit());
     $('spin-skip').addEventListener('click', () => this.onSkip());
     $('mute').addEventListener('click', () => this.onMute());
+    $('cards').addEventListener('focusin', (e) => (this.lastCard = (e.target as HTMLElement).dataset.id ?? ''));
+    // One highlight for mouse and keyboard.
+    $('cards').addEventListener('pointermove', (e) => {
+      const card = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-id]');
+      if (card && !card.disabled && card !== document.activeElement) card.focus({ preventScroll: true });
+    });
     $('cards').addEventListener('click', (e) => {
       const card = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-id]');
       if (card && !card.disabled) this.onPick(card.dataset.id as UpgradeId);
@@ -180,6 +186,7 @@ export class UI {
     const focus = { title: from === 'settings' || from === 'help' || from === 'friends' || from === 'garage' ? `to-${from}` : 'play', settings: 'settings-done', help: 'help-done', friends: ($('name') as HTMLInputElement).value ? 'code' : 'name', garage: 'garage-done', lobby: from === 'garage' ? 'lobby-garage' : '', results: 'results-next', champion: 'champ-next', draft: '', spin: '', hud: '' }[s];
     if (focus) $(focus).focus({ preventScroll: true });
     else (document.activeElement as HTMLElement | null)?.blur();
+    if (s === 'draft') this.focusCard();
   }
   /** Fills in the friends screen without wiping what is already typed. */
   friends(name: string, code: string) {
@@ -235,6 +242,7 @@ export class UI {
     $('quit').textContent = this.role === 'solo' ? 'Quit to title' : 'Leave the match';
     $('pause').hidden = !on;
     if (on) $('resume').focus();
+    else if (document.body.dataset.screen === 'draft') this.focusCard();
   }
   muted(on: boolean) {
     $('mute').textContent = on ? 'Sound is off' : 'Sound is on';
@@ -572,7 +580,7 @@ export class UI {
     const done = who < 0;
     const latest = d.picks.length - 1;
     $('draft-title').textContent = done ? 'All picked!' : mine ? 'Your pick!' : `${this.names[who]} is choosing`;
-    $('draft-sub').textContent = done ? 'Upgrades last for the rest of the match.' : mine ? 'Click a capsule or press its number.' : match.mini ? `The winner of ${miniDef(match.mini.id).name} picks first.` : 'Last place picks first.';
+    $('draft-sub').textContent = done ? 'Upgrades last for the rest of the match.' : mine ? 'Choose with A and D, then press Space. Clicking or pressing its number works too.' : match.mini ? `The winner of ${miniDef(match.mini.id).name} picks first.` : 'Last place picks first.';
     $('draft').classList.toggle('mine', mine);
     html('draft-order', d.order.map((i, k) => {
       const got = d.picks[k];
@@ -602,7 +610,29 @@ export class UI {
     this.nextButton('draft-next', match.isBattle(match.round + 1) ? 'Next: a battle!' : 'Next: a race');
     $('draft-next').hidden = !done;
     if (done) $('draft-next').focus();
+    this.focusCard();
     this.hand(d.picks[latest]);
+  }
+
+  /** The capsules we could take right now. */
+  private openCards = () => [...document.querySelectorAll<HTMLButtonElement>('#cards .card:not(:disabled)')];
+  private lastCard = '';
+  /** Highlights a capsule when it is our turn: the one we were on, or else the first. */
+  private focusCard() {
+    const open = this.openCards();
+    if (!open.length || !$('pause').hidden) return;
+    (open.find((c) => c.dataset.id === this.lastCard) ?? open[0]).focus({ preventScroll: true });
+  }
+  /** Moves the highlight along the shelf, round to the other end if need be. */
+  moveCard(step: number) {
+    const open = this.openCards();
+    if (!open.length) return;
+    const at = open.findIndex((c) => c.dataset.id === this.lastCard);
+    open[at < 0 ? 0 : (at + step + open.length) % open.length].focus();
+  }
+  /** The highlighted capsule, if there is one. */
+  chosenCard(): UpgradeId | undefined {
+    return this.openCards().find((c) => c === document.activeElement)?.dataset.id as UpgradeId | undefined;
   }
 
   private handed = '';
