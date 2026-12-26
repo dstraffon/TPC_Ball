@@ -521,7 +521,7 @@ describe('races', () => {
 
 describe('scoring', () => {
   const after = (...orders: number[][]) => {
-    const m = new Match(4, 1, 'mix', 'place', 50);
+    const m = new Match(4, 1, 'place', 50);
     for (const o of orders) m.finishRace(o);
     return m;
   };
@@ -546,7 +546,7 @@ describe('scoring', () => {
 
   it('ends the match at the chosen target', () => {
     for (const target of TARGETS) {
-      const m = new Match(4, 1, 'mix', 'place', target);
+      const m = new Match(4, 1, 'place', target);
       while (m.champion() < 0) m.finishRace([0, 1, 2, 3]);
       expect(m.history).toHaveLength(target / 10);
       expect(Match.load(structuredClone(m.save())).target).toBe(target);

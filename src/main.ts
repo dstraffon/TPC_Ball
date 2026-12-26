@@ -13,11 +13,10 @@ import { FromGuest, FromHost, Phase, Seat, Sync, VERSION, checkSync, cleanName }
 import { Link, Room, cleanCode, hostRoom, joinRoom } from './net/room';
 import { Predictor, RemoteInput, SNAPSHOT_EVERY, snapshot } from './net/sync';
 import { startTicker } from './net/ticker';
-import { makeArena } from './sim/arena';
-import { Battle, isBattle } from './sim/battle';
+import { isBattle } from './sim/battle';
 import { BattleBot } from './sim/battleBot';
 import { Bot, Difficulty, botDraft } from './sim/bot';
-import { DraftBy, Match, Rounds, TARGETS, Target, USUAL_TARGET } from './sim/match';
+import { DraftBy, Match, TARGETS, Target, USUAL_TARGET } from './sim/match';
 import { MiniBot, isMini, miniDef } from './sim/mini';
 import { Race, RaceEvent, TICK, WEAPON_SLOT, noInput } from './sim/race';
 import { Rng } from './sim/rng';
@@ -44,8 +43,7 @@ const view = new View(document.getElementById('view') as HTMLCanvasElement);
 
 let screen: Screen = 'title';
 let difficulty: Difficulty = 'normal';
-let rounds: Rounds = 'mix';
-let draftBy: DraftBy = 'place';
+let draftBy: DraftBy = 'mini';
 /** Points that win the next match. */
 let target: Target = USUAL_TARGET;
 let match = new Match(PLAYERS, 1);
@@ -79,7 +77,7 @@ let stopTicker = () => {};
 /** Counts attempts to get online, so an abandoned one cannot finish later. */
 let attempt = 0;
 
-type Saved = 'name' | 'bots' | 'rounds' | 'draft' | 'target';
+type Saved = 'name' | 'bots' | 'draft' | 'target';
 const store = {
   get(key: Saved) {
     try { return localStorage.getItem(`tpc-ball-${key}`) ?? ''; } catch { return ''; }
@@ -92,16 +90,13 @@ const store = {
 /** Our own settings, from last time or from before a host's took over. */
 function loadSettings() {
   const bots = store.get('bots');
-  const kind = store.get('rounds');
   if (bots === 'chill' || bots === 'normal' || bots === 'wild') difficulty = bots;
-  if (kind === 'mix' || kind === 'races' || kind === 'battles') rounds = kind;
   const draft = store.get('draft');
   if (draft === 'place' || draft === 'mini') draftBy = draft;
   ui.draftBy(draftBy);
   target = TARGETS.find((t) => String(t) === store.get('target')) ?? target;
   ui.target(target);
   ui.difficulty(difficulty);
-  ui.rounds(rounds);
 }
 
 /** Screens with bots racing behind them. */
@@ -137,23 +132,22 @@ function startDemo() {
   view.load(race, fixedPlace ?? CLOUDS, -1, demoNames);
 }
 
-/** A mini game is on, rather than a race or a battle. */
+/** A mini game is on, rather than a race. */
 const inMini = () => !!match.mini && !match.mini.order;
-const newBot = (seat: number) => inMini() ? new MiniBot(seat, match.trackSeed(), difficulty) : match.isBattle() ? new BattleBot(seat, match.trackSeed(), difficulty) : new Bot(seat, match.trackSeed(), difficulty, humans);
+const newBot = (seat: number) => !inMini() ? new Bot(seat, match.trackSeed(), difficulty, humans) : new (isBattle(race) ? BattleBot : MiniBot)(seat, match.trackSeed(), difficulty);
 
 /** Gets the next round ready behind the wheel or the slot machine, or goes straight to it. */
 function startRace(spin = true) {
   dressUp();
   const seed = match.trackSeed();
   const mini = inMini() ? miniDef(match.mini!.id) : null;
-  const arena = !mini && match.isBattle() ? makeArena(seed) : null;
-  race = mini ? mini.make(seed) : arena ? new Battle(arena, match.loadouts, seed) : new Race(generateTrack(seed), match.loadouts, seed, twistFor(seed, match.round));
+  race = mini ? mini.make(seed, match.loadouts) : new Race(generateTrack(seed), match.loadouts, seed, twistFor(seed, match.round));
   bots = RACERS.map((_, i) => (online?.role === 'guest' || humans.includes(i) ? null : newBot(i)));
   focus = me;
   const theme = (!online && fixedPlace) || pickTheme(match.seed, match.round);
   view.load(race, theme, focus, ui.names);
-  if (mini) ui.intro(mini);
-  else ui.where(arena ? `${arena.name}, ${theme.name}` : theme.name, race.twist, match.round, !!arena, match.trailing(me));
+  if (mini) ui.intro(mini, isBattle(race) ? race.arena.name : '');
+  else ui.where(theme.name, race.twist, match.round, match.trailing(me));
   ui.newRace();
   if (online?.role === 'host') {
     online.raceId++;
@@ -162,7 +156,7 @@ function startRace(spin = true) {
   // There is nothing to pick when the address says where to go.
   if (!spin || (!mini && !online && fixedPlace)) return beginRace();
   if (mini) ui.slots(match);
-  else ui.wheel(match, theme, race.twist, arena?.name ?? '');
+  else ui.wheel(match, theme, race.twist);
   // The first picture of a new place takes a moment, so get it over with now.
   view.frame(race, 0, 0, focus, false);
   spinT = 0;
@@ -199,7 +193,7 @@ function skipSpin() {
 }
 
 function startMatch() {
-  match = new Match(PLAYERS, freshSeed(), rounds, draftBy, target);
+  match = new Match(PLAYERS, freshSeed(), draftBy, target);
   draftRng = new Rng(match.seed + 1);
   openRace();
 }
@@ -221,7 +215,7 @@ function setPaused(on: boolean) {
 const finishTimes = () => race.balls.map((b) => b.finishTime);
 
 function endRace() {
-  if (isMini(race)) match.finishMini(race.order(), race.kind === 'score' ? race.tally : race.balls.map((b) => (b.finishTime < Infinity ? b.finishTime : -1)));
+  if (inMini()) match.finishMini(race.order(), isMini(race) && race.kind === 'score' ? race.tally : race.balls.map((b) => (b.finishTime < Infinity ? b.finishTime : -1)));
   else match.finishRace(race.order());
   ui.results(finishTimes(), match, me);
   if (online) setPaused(false);
@@ -372,7 +366,7 @@ function showLobby() {
   if (!online) return;
   dressUp();
   garage.reserve(reserved());
-  ui.lobby(online.room.code, cast, me, difficulty, rounds, draftBy, target);
+  ui.lobby(online.room.code, cast, me, difficulty, draftBy, target);
 }
 
 /** Colors that the other people in the lobby wear. */
@@ -391,7 +385,7 @@ function syncAll(phase: Phase) {
 function syncTo(g: Guest) {
   if (online?.role !== 'host') return;
   g.link.send({
-    t: 'sync', phase: online.phase, you: g.seat, seats: online.seats, difficulty, rounds, draftBy, target, raceId: online.raceId,
+    t: 'sync', phase: online.phase, you: g.seat, seats: online.seats, difficulty, draftBy, target, raceId: online.raceId,
     match: match.save(), times: finishTimes().map((t) => (t < Infinity ? t : null)), pickLeft: pickT, spun: spinT,
   } satisfies Sync);
 }
@@ -504,7 +498,6 @@ function follow(s: Sync) {
   const picked = match.draft?.picks.length ?? 0;
   me = s.you;
   difficulty = s.difficulty;
-  rounds = s.rounds;
   draftBy = s.draftBy;
   target = s.target;
   applySeats(s.seats);
@@ -586,7 +579,7 @@ const keys = new Keys((code) => {
     return true;
   }
   if (code === 'Enter' && screen === 'hud' && !online && !paused && (race.balls[me].state === 'finished' || race.balls[me].state === 'out')) {
-    if (isMini(race)) skipMini();
+    if (inMini()) skipMini();
     else race.closing = 0;
     return true;
   }
@@ -637,12 +630,6 @@ ui.onDifficulty = (d) => {
   difficulty = d;
   store.set('bots', d);
   ui.difficulty(d);
-  syncAll('lobby');
-};
-ui.onRounds = (r) => {
-  rounds = r;
-  store.set('rounds', r);
-  ui.rounds(r);
   syncAll('lobby');
 };
 ui.onDraftBy = (d) => {
@@ -760,8 +747,8 @@ function onEvent(e: RaceEvent) {
     }
     case 'finish':
       if (e.place === 1) {
-        // Rivals can win a race while we are still driving. Everything else ends with its winner.
-        const driving = e.ball !== me && !isMini(race) && !isBattle(race);
+        // Rivals can win a race while we are still driving. A mini game ends with its winner.
+        const driving = e.ball !== me && !inMini();
         const bonus = ui.won(e.ball, match, me, driving);
         if (!driving) {
           sound.win();
@@ -813,7 +800,6 @@ function stepRace() {
   // With every person home, do not make them wait for the bots.
   if (hosting && humans.every((i) => race.balls[i].state === 'finished')) race.closing = Math.min(race.closing, 3);
   const beaten = hosting && humans.every((i) => race.balls[i].state === 'out');
-  if (beaten && !isMini(race)) race.closing = Math.min(race.closing, 12);
   const events = race.events;
   race.events = [];
   if (hosting) {
@@ -822,7 +808,7 @@ function stepRace() {
       for (const g of hosting.guests) g.link.sendFast(snapshot(race, hosting.raceId, inputs, g.input.margin(race.tick)));
   }
   events.forEach(onEvent);
-  if (beaten && isMini(race) && !race.over) skipMini();
+  if (beaten && !race.over) skipMini();
 }
 
 /** Rivals to mark on screen: those our charged abilities would reach, and those our missiles are after. */

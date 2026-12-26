@@ -151,6 +151,11 @@ const GAMES: Record<MiniId, [tint: string, art: string]> = {
     <path d="M32 50C24 56 40 58 32 64" fill="none"/>
     <path d="M32 2C48 2 54 14 54 24C54 36 42 46 36 48L39 53H25L28 48C22 46 10 36 10 24C10 14 16 2 32 2Z" fill="#ff3b2f"/>
     ${eyes(32, 22, 6, 16)}<path d="M20 36C24 30 28 34 32 34S40 30 44 36" fill="none"/>${shine('M16 21C17 15 19 12 23 9', 4)}`],
+  battle: ['#b4f04a', `
+    <path d="M4 48L12 62H52L60 48Z" fill="#7b2ff2"/><ellipse cx="32" cy="48" rx="28" ry="8" fill="#ffd21f"/>
+    <path d="M54 26L64 18M57 34L67 34" fill="none"/>
+    <path d="M10 26C6 6 38 -2 46 12C52 14 53 26 46 30C46 36 42 38 38 38H18C13 38 11 32 10 26Z" fill="#ff3b2f"/>
+    <path d="M17 38H39V47H17Z" fill="#fff"/><path d="M46 14C38 13 34 19 38 24" fill="none"/>${eyes(24, 21, 5, 13, [1.2, 0])}`],
 };
 /** A mini game's picture on its own coloured tile. */
 export const gameIcon = (id: MiniId) =>

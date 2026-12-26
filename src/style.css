@@ -263,6 +263,7 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 #marks .locked { border-color: var(--red); border-width: 3px; }
 #big { left: 0; right: 0; top: 30%; text-align: center; white-space: pre-line; font-size: clamp(48px, 8vw, 104px); text-shadow: 0 .05em 0 var(--ink); }
 #where { left: 50%; translate: -50%; width: max-content; max-width: 90vw; padding: 12px 26px 9px; border-radius: 22px; background: #1a1030b3; text-shadow: none; top: 52px; text-align: center; font: 400 clamp(20px, 2.4vw, 30px)/1.1 Chango, sans-serif; opacity: 0; animation: where 3.4s; }
+#where:empty { display: none; }
 #where small { display: block; margin-top: 4px; font: 700 17px/1.2 'Baloo 2', sans-serif; }
 #where .chance { color: var(--yellow); font-weight: 800; font-size: 20px; }
 #speedo { right: 20px; bottom: 16px; width: 104px; aspect-ratio: 200 / 170; text-align: center; }
@@ -288,7 +289,7 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 #big.hit { animation: hit .25s ease-out; }
 @keyframes hit { from { transform: scale(1.2); opacity: 0; } }
 
-/* Battles: lives instead of places, and no course to be along. */
+/* Battles, the mini game with a race's keys and abilities: lives instead of places, and no course to be along. */
 .battle #course { display: none; }
 .hearts { display: inline-flex; gap: 3px; vertical-align: middle; }
 .hearts svg { width: 13px; height: 12px; fill: #ff4b5c; }
@@ -308,7 +309,7 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 .mini #board b { min-width: 1em; }
 .mini #board li { grid-template-columns: 12px 96px auto; }
 .mini #place small { font-size: .5em; margin-left: .4em; }
-body:not(.mini) :is(#call, #intro) { display: none; }
+body:not(.mini) #call, body:not(.mini, .battle) #intro { display: none; }
 #call { top: 14px; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: auto auto; align-items: center; justify-content: center; gap: 6px 16px; padding: 10px 24px 10px; background: #1a1030e6; border-radius: 24px; text-shadow: none; }
 #call:empty { display: none; }
 #call svg { width: 60px; height: 60px; }
@@ -318,6 +319,8 @@ body:not(.mini) :is(#call, #intro) { display: none; }
 #call i { display: block; height: 100%; background: #fff; }
 #intro { left: 50%; bottom: 24px; transform: translateX(-50%); width: min(560px, 92vw); padding: 20px 28px 18px; border-radius: 32px; border: 5px solid var(--ink); background: #f7f6fa; color: var(--ink); text-shadow: none; text-align: center; }
 #intro .logo { position: absolute; left: -46px; top: -44px; width: 136px; rotate: -7deg; }
+/* Clear of the abilities and the health bar. */
+.battle #intro { bottom: 176px; }
 @media (max-width: 700px) { #intro .logo { left: 8px; top: -58px; } }
 #intro h2 { font-size: clamp(30px, 4vw, 44px); }
 #intro p { margin: 8px 0 12px; font-size: 20px; line-height: 1.25; font-weight: 700; text-wrap: balance; }

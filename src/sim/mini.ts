@@ -1,3 +1,5 @@
+import { makeArena } from './arena';
+import { Battle } from './battle';
 import { Balloon } from './minis/balloon';
 import { Beach } from './minis/beach';
 import { Candy } from './minis/candy';
@@ -12,6 +14,7 @@ import { Potato } from './minis/potato';
 import { Skip } from './minis/skip';
 import { Snow } from './minis/snow';
 import { Rng } from './rng';
+import { Loadout } from './upgrades';
 
 export { INTRO, Mini, MiniBot, isMini } from './minis/base';
 
@@ -26,11 +29,15 @@ export interface MiniDef {
   /** What the space bar does, when it is not a jump, and whether that is the only key. */
   space?: string;
   still?: boolean;
+  /** The keys are those of a race, abilities and all. */
+  drive?: boolean;
   /** What is counted, for one and for more. Leave out when the last one left wins. */
   unit?: [string, string];
-  make: (seed: number) => Mini;
+  /** Only a battle has any use for what everyone has drafted. */
+  make: (seed: number, loadouts: Loadout[]) => Mini | Battle;
 }
 export const MINIS = {
+  battle: { name: 'Platform Battle', how: 'Knock everyone off with your abilities and the weapons in yellow boxes. The rim falls away. Three lives.', drive: true, make: (s, loadouts) => new Battle(makeArena(s), loadouts, s) },
   panic: { name: 'Color Panic', how: 'Get to the color that is called before every other tile drops. Three lives.', make: (s) => new Panic(s) },
   potato: { name: 'Hot Potato', how: 'Whoever holds the bomb when it blows is out. Touch someone to hand it over.', make: (s) => new Potato(s) },
   skip: { name: 'Bar Hop', how: 'Jump the sweeping bar. It speeds up and turns back without asking. Three lives.', make: (s) => new Skip(s) },

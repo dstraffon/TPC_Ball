@@ -22,10 +22,14 @@ const run = (m: Mini, until: number, inputs: () => Input[] = idle) => {
   while (m.time < until && !m.over) m.step(inputs());
 };
 
+/** All but the battle, which has its own rules, bots and tests. */
+const GAMES = MINI_IDS.filter((id) => id !== 'battle');
+const make = (id: (typeof GAMES)[number], seed: number) => MINIS[id].make(seed);
+
 describe('mini games', () => {
-  it.each(MINI_IDS)('%s ends in about a minute with a full order', (id) => {
+  it.each(GAMES)('%s ends in about a minute with a full order', (id) => {
     for (const seed of [3, 4, 5]) {
-      const m = MINIS[id].make(seed);
+      const m = make(id, seed);
       const bots = m.balls.map((_, i) => new MiniBot(i, seed, 'normal'));
       run(m, 200, () => bots.map((b) => b.think(m, TICK)));
       expect(m.over).toBe(true);
@@ -38,25 +42,25 @@ describe('mini games', () => {
     }
   });
 
-  it.each(MINI_IDS)('%s ends even if nobody touches a key', (id) => {
-    const m = MINIS[id].make(9);
+  it.each(GAMES)('%s ends even if nobody touches a key', (id) => {
+    const m = make(id, 9);
     run(m, 200);
     expect(m.over).toBe(true);
   });
 
-  it.each(MINI_IDS)('%s survives a trip through a snapshot and stays in step', (id) => {
-    const a = MINIS[id].make(8);
+  it.each(GAMES)('%s survives a trip through a snapshot and stays in step', (id) => {
+    const a = make(id, 8);
     const bots = a.balls.map((_, i) => new MiniBot(i, 8, 'wild'));
     run(a, 21, () => bots.map((b) => b.think(a, TICK)));
-    const b = MINIS[id].make(8);
+    const b = make(id, 8);
     b.unpack(a.pack());
     expect(b.pack()).toEqual(a.pack());
     for (let i = 0; i < 400; i++) for (const m of [a, b]) m.step(idle());
     expect(b.pack()).toEqual(a.pack());
   });
 
-  it.each(MINI_IDS)('%s keeps a guest in step with the host', (id) => {
-    const [host, guest] = [MINIS[id].make(5), MINIS[id].make(5)];
+  it.each(GAMES)('%s keeps a guest in step with the host', (id) => {
+    const [host, guest] = [make(id, 5), make(id, 5)];
     const p = new Predictor(guest, 1, 7);
     const remote = new RemoteInput();
     const bots = host.balls.map((_, i) => new MiniBot(i, 5, 'normal'));
@@ -231,7 +235,7 @@ describe('mini games', () => {
 
 describe('draft order', () => {
   it('follows the mini game when there is one', () => {
-    const m = new Match(4, 1, 'mix', 'mini');
+    const m = new Match(4, 1, 'mini');
     m.finishRace([0, 1, 2, 3]);
     expect(m.miniDue).toBe(true);
     m.startMini();
@@ -246,7 +250,7 @@ describe('draft order', () => {
     expect(plain.startDraft().order).toEqual([3, 2, 1, 0]);
   });
   it('comes with a few points, which count towards the bonus and the end of the match', () => {
-    const m = new Match(4, 1, 'mix', 'mini', 50);
+    const m = new Match(4, 1, 'mini', 50);
     const round = (race: number[], mini: number[]) => {
       m.finishRace(race);
       m.startMini();
@@ -269,7 +273,7 @@ describe('draft order', () => {
     expect(Match.load(structuredClone(m.save())).champion()).toBe(0);
   });
   it('is not played for once the match is decided', () => {
-    const m = new Match(4, 1, 'mix', 'mini', 50);
+    const m = new Match(4, 1, 'mini', 50);
     for (let i = 0; i < 5; i++) m.finishRace([0, 1, 2, 3]);
     expect(m.miniDue).toBe(false);
   });
@@ -282,9 +286,9 @@ describe('draft order', () => {
     }
   });
   it('from a host is checked', () => {
-    const m = new Match(4, 1, 'mix', 'mini');
+    const m = new Match(4, 1, 'mini');
     m.startMini();
-    const sync = () => ({ t: 'sync', phase: 'race', you: 1, difficulty: 'normal', rounds: 'mix', draftBy: 'mini', target: 70, raceId: 1, times: [], pickLeft: 0, spun: 0, seats: Array.from({ length: 4 }, () => ({ name: 'A', human: true })), match: structuredClone(m.save()) }) as Parameters<typeof checkSync>[0];
+    const sync = () => ({ t: 'sync', phase: 'race', you: 1, difficulty: 'normal', draftBy: 'mini', target: 70, raceId: 1, times: [], pickLeft: 0, spun: 0, seats: Array.from({ length: 4 }, () => ({ name: 'A', human: true })), match: structuredClone(m.save()) }) as Parameters<typeof checkSync>[0];
     expect(checkSync(sync()).match.mini!.id).toBe(m.mini!.id);
     const bad = sync();
     bad.match.mini!.id = 'toString' as 'eggs';

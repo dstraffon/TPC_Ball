@@ -452,7 +452,7 @@ export class Race {
     this.time += dt;
     if (this.time < 0) {
       const n = Math.ceil(-this.time);
-      if (n !== Math.ceil(-before) || before === -COUNTDOWN) this.events.push({ type: 'count', n });
+      if ((n <= COUNTDOWN && n !== Math.ceil(-before)) || before === -COUNTDOWN) this.events.push({ type: 'count', n });
       return;
     }
     if (before < 0) this.events.push({ type: 'go' });

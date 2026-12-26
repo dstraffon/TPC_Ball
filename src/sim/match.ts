@@ -8,20 +8,16 @@ import {
 export const POINTS = [10, 7, 4, 2];
 /** The same for a mini game: a little extra, never enough to outweigh a race. */
 export const MINI_POINTS = [3, 2, 1, 0];
-/** The Nutback Bonus: extra points for winning a race or battle from this far or further behind the leader. */
+/** The Nutback Bonus: extra points for winning a race from this far or further behind the leader. */
 export const NUTBACK = { gap: 10, points: 5 };
-/** The match ends after the race, battle or mini game in which someone gets this far. The host or solo player picks one. */
+/** The match ends after the race or mini game in which someone gets this far. The host or solo player picks one. */
 export const TARGETS = [30, 50, 70, 100, 150] as const;
 export type Target = (typeof TARGETS)[number];
 export const USUAL_TARGET: Target = 70;
 export const DRAFT_SIZE = 5;
-/** What a match is made of. In a mix, every third round is a battle, starting with the second. */
-export const ROUNDS = ['mix', 'races', 'battles'] as const;
-export type Rounds = (typeof ROUNDS)[number];
 /** Who drafts first: whoever came last, or whoever wins a mini game. */
 export const DRAFT_BY = ['place', 'mini'] as const;
 export type DraftBy = (typeof DRAFT_BY)[number];
-export const battleIn = (rounds: Rounds, round: number) => rounds === 'battles' || (rounds === 'mix' && round % 3 === 2);
 
 /** Five different upgrades with at least two of each type. */
 export function rollDraft(rng: Rng): UpgradeId[] {
@@ -53,10 +49,9 @@ export interface Draft {
 export interface MatchData {
   seed: number;
   round: number;
-  rounds: Rounds;
   draftBy: DraftBy;
   target: Target;
-  /** The finishing order of every race and battle so far. Scores follow from it, and from `minis`. */
+  /** The finishing order of every race so far. Scores follow from it, and from `minis`. */
   history: number[][];
   /** The finishing order of the mini game after each round, if they are on. */
   minis: number[][];
@@ -76,18 +71,18 @@ export class Match {
   mini: MiniRound | null = null;
   private rng: Rng;
 
-  constructor(public players: number, public seed: number, public rounds: Rounds = 'mix', public draftBy: DraftBy = 'place', public target: Target = USUAL_TARGET) {
+  constructor(public players: number, public seed: number, public draftBy: DraftBy = 'place', public target: Target = USUAL_TARGET) {
     this.rng = new Rng(seed);
     this.loadouts = Array.from({ length: players }, emptyLoadout);
   }
 
   save(): MatchData {
-    const { seed, round, rounds, draftBy, target, history, minis, loadouts, draft, mini } = this;
-    return { seed, round, rounds, draftBy, target, history, minis, loadouts, draft, mini };
+    const { seed, round, draftBy, target, history, minis, loadouts, draft, mini } = this;
+    return { seed, round, draftBy, target, history, minis, loadouts, draft, mini };
   }
 
   static load(d: MatchData): Match {
-    const m = new Match(d.loadouts.length, d.seed, d.rounds, d.draftBy, d.target);
+    const m = new Match(d.loadouts.length, d.seed, d.draftBy, d.target);
     m.round = d.round;
     m.history = d.history;
     m.minis = d.minis;
@@ -95,11 +90,6 @@ export class Match {
     m.draft = d.draft;
     m.mini = d.mini;
     return m;
-  }
-
-  /** Whether this round, or another one, is a battle. */
-  isBattle(round = this.round): boolean {
-    return battleIn(this.rounds, round);
   }
 
   trackSeed(): number {
