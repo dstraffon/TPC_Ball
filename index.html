@@ -85,7 +85,7 @@
     <h2>How to play</h2>
     <p>Race or battle in each round. Every place scores, and first to <span id="help-target">70</span> points wins. Between rounds everyone drafts an upgrade, and last place picks first. Win from 10 or more points behind and you get a Nutback Bonus of 5. In Settings you can have a mini game decide who picks first instead, for a few extra points.</p>
     <ul class="keys">
-      <li><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span> Move</li>
+      <li><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span> Move (arrow keys work too)</li>
       <li><span><kbd>Space</kbd></span> Jump</li>
       <li><span><kbd>1</kbd>to<kbd>5</kbd></span> Abilities</li>
       <li><span><kbd>E</kbd></span> Box weapon</li>
@@ -159,12 +159,13 @@
 </section>
 
 <section id="spin" class="screen">
-  <div id="spin-text"><p id="spin-round"></p><h2 id="spin-title" aria-live="polite"></h2><p id="spin-detail" role="status"></p><button class="go soft" id="spin-skip" type="button">Skip</button></div>
+  <div id="spin-text"><p class="round"></p><h2 id="spin-title" aria-live="polite"></h2><p id="spin-detail" role="status"></p><button class="go soft" id="spin-skip" type="button">Skip</button></div>
   <div id="spin-stage"></div>
 </section>
 
 <section id="hud" class="screen">
-  <div id="course"><b></b><i class="ball p0"></i><i class="ball p1"></i><i class="ball p2"></i><i class="ball p3"></i></div>
+  <p class="round"></p>
+  <div id="map" role="img" aria-label="Course map"></div>
   <ol id="board"></ol>
   <ul id="feed"></ul>
   <div id="marks" aria-hidden="true"></div>
@@ -192,11 +193,11 @@
 <div id="win" role="status"></div>
 
 <section id="results" class="screen">
-  <div class="panel"><h2 id="results-title"></h2><p id="results-sub"></p><ol id="results-list"></ol><button class="go" id="results-next">Go to the draft</button></div>
+  <div class="panel"><p class="round"></p><h2 id="results-title"></h2><p id="results-sub"></p><ol id="results-list"></ol><div id="record"></div><button class="go" id="results-next">Go to the draft</button></div>
 </section>
 
 <section id="draft" class="screen">
-  <header><img class="logo" alt=""><h2 aria-live="polite"><span id="draft-title"></span> <span id="draft-clock" hidden></span></h2><p id="draft-sub"></p></header>
+  <header><img class="logo" alt=""><p class="round"></p><h2 aria-live="polite"><span id="draft-title"></span> <span id="draft-clock" hidden></span></h2><p id="draft-sub"></p></header>
   <div id="cards"></div>
   <div id="counter"><ol id="draft-order"></ol><div id="build"></div><button class="go" id="draft-next" hidden>Next round</button></div>
 </section>
@@ -211,7 +212,7 @@
   <h2 id="pause-title">Paused</h2>
   <p id="pause-race"></p>
   <ul class="keys">
-    <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</li><li><kbd>Space</kbd> Jump</li><li><kbd>1</kbd>to<kbd>5</kbd> Abilities</li><li><kbd>E</kbd> Box weapon</li><li><kbd>Tab</kbd> Hold for stats</li>
+    <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrow keys</li><li><kbd>Space</kbd> Jump</li><li><kbd>1</kbd>to<kbd>5</kbd> Abilities</li><li><kbd>E</kbd> Box weapon</li><li><kbd>Tab</kbd> Hold for stats</li>
   </ul>
   <button class="go" id="resume">Keep playing</button>
   <button class="plain" id="mute">Sound is on</button>
