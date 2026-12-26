@@ -6,7 +6,7 @@ import './style.css';
 import { Sound } from './audio';
 import { Keys } from './keys';
 import { ColorId, RACERS, Style, USUAL, cleanStyle, dress, painted, settle } from './racers';
-import { pickTheme } from './render/theme';
+import { findTheme, pickTheme } from './render/theme';
 import { View } from './render/view';
 import { FromGuest, FromHost, Phase, Seat, Sync, VERSION, checkSync, cleanName } from './net/protocol';
 import { Link, Room, cleanCode, hostRoom, joinRoom } from './net/room';
@@ -113,6 +113,8 @@ function dressUp() {
 }
 
 const demoNames = RACERS.map((r, i) => (i ? r.name : 'Jellybean'));
+/** `?place=house` in the address keeps every solo round in one environment. */
+const fixedPlace = findTheme(new URLSearchParams(location.search).get('place') ?? '');
 /** Bots race on their own behind the menus. */
 function startDemo() {
   dressUp();
@@ -121,7 +123,7 @@ function startDemo() {
   race.time = -0.01; // No countdown.
   bots = RACERS.map((_, i) => new Bot(i, seed, difficulty));
   focus = 1 + (seed % (PLAYERS - 1));
-  view.load(race, pickTheme(seed, 1), -1, demoNames);
+  view.load(race, fixedPlace ?? pickTheme(seed, 1), -1, demoNames);
 }
 
 /** A mini game is on, rather than a race or a battle. */
@@ -136,7 +138,7 @@ function startRace() {
   race = mini ? mini.make(seed) : arena ? new Battle(arena, match.loadouts, seed) : new Race(generateTrack(seed), match.loadouts, seed, twistFor(seed, match.round));
   bots = RACERS.map((_, i) => (online?.role === 'guest' || humans.includes(i) ? null : newBot(i)));
   focus = me;
-  const theme = pickTheme(match.seed, match.round);
+  const theme = (!online && fixedPlace) || pickTheme(match.seed, match.round);
   view.load(race, theme, focus, ui.names);
   if (mini) ui.intro(mini);
   else ui.where(arena ? `${arena.name}, ${theme.name}` : theme.name, race.twist, match.round, !!arena);
