@@ -11,6 +11,8 @@ export interface Win {
   seat: number;
   name: string;
   mine: boolean;
+  /** Their partner, when two won it together. */
+  mate?: { seat: number; name: string };
   /** What they won, such as "the race" or a mini game's name. */
   prize: string;
   /** Points from the Nutback Bonus, if they earned it. */
@@ -80,14 +82,16 @@ export class WinnerBanner {
     this.box.className = aside ? 'aside' : '';
     const badge = el('div', 'badge');
     badge.style.setProperty('--who', `var(--p${w.seat})`);
-    badge.innerHTML = `<div class="rays"></div><div class="pop">${BLAST}${racer(w.seat)}</div>`;
-    const who = w.mine ? 'You' : w.name;
-    const verb = w.mine ? 'win!' : 'wins!';
+    badge.innerHTML = `<div class="rays"></div><div class="pop">${BLAST}${racer(w.seat)}${w.mate ? racer(w.mate.seat) : ''}</div>`;
+    badge.classList.toggle('duo', !!w.mate);
+    const who = (w.mine ? 'You' : w.name) + (w.mate ? ` & ${w.mate.name}` : '');
+    const many = w.mine || !!w.mate;
+    const verb = many ? 'win!' : 'wins!';
     const words = el('p', 'words');
     words.setAttribute('aria-hidden', 'true');
     words.append(line(who, 21, 0), line(verb, 21, [...who].length), el('span', 'prize', w.prize));
     // Read out as one sentence instead of letter by letter.
-    badge.append(words, el('span', 'spoken', `${who} ${w.mine ? 'win' : 'wins'} ${w.prize}!`));
+    badge.append(words, el('span', 'spoken', `${who} ${many ? 'win' : 'wins'} ${w.prize}!`));
     if (w.nutback) {
       badge.classList.add('bonus');
       const nut = el('div', 'nutback');

@@ -4,6 +4,7 @@ import { GOO_RADIUS, PULL_RADIUS, PULSE_RADIUS, Race, RaceEvent, TICK } from '..
 import { isBattle } from '../sim/battle';
 import { GLOVE_REACH } from '../sim/weapons';
 import { Mini, isMini } from '../sim/mini';
+import { TEAMS } from '../teams';
 import { Vec3, clamp, lerp, wrapAngle } from '../sim/vec';
 import { project } from '../sim/track';
 import { ArenaStage, Punch } from './arena';
@@ -327,6 +328,11 @@ export class View {
         if (e.what === 'splash') this.burst(e.p, 60, 15, [RACERS[e.ball].color, RACERS[e.ball].color, '#ffffff'], 0.55);
         else if (e.what === 'pass' || e.what === 'steal') this.burst(e.p, 20, 9, ['#ff3b2f', '#ffe14d', '#ffffff'], 0.4);
         else if (e.what === 'splat') this.burst(e.p, e.ball < 0 ? 12 : 34, e.ball < 0 ? 6 : 11, ['#ffffff', '#cfe6ff'], 0.4);
+        else if (e.what === 'goal') {
+          const { color } = TEAMS[e.ball];
+          this.burst(e.p, 140, 20, [color, color, '#ffffff', '#ffe14d'], 0.6);
+          this.shake = 0.5;
+        } else if (e.what === 'kick') this.burst(e.p, 16, 9, ['#ffffff', '#ffe14d'], 0.35);
         else if (e.what === 'foul') this.burst(e.p, 24, 9, ['#2a2140', '#ff3b2f', '#ffffff'], 0.4);
         else if (e.what === 'burst') this.burst(e.p, 70, 16, [RACERS[e.ball].color, RACERS[e.ball].color, '#ffffff', '#ffe14d'], 0.5);
         else if (e.what === 'golden') this.burst(e.p, 60, 14, ['#ffc61a', '#fff3b0'], 0.5);

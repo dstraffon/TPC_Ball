@@ -9,6 +9,8 @@ import { DraftBy, MINI_POINTS, Match, NUTBACK, POINTS, Target } from '../sim/mat
 import { Mini, MiniDef, isMini, miniDef, minisLeft } from '../sim/mini';
 import { Theme, themesLeft } from '../render/theme';
 import { Crown } from '../sim/minis/crown';
+import { TeamMini } from '../sim/minis/team';
+import { TEAMS } from '../teams';
 import { Panic } from '../sim/minis/panic';
 import { Potato } from '../sim/minis/potato';
 import { Ball, HitWith, Race, RaceEvent, WEAPON_SLOT } from '../sim/race';
@@ -267,20 +269,26 @@ export class UI {
   private prize(match: Match) {
     return match.mini ? miniDef(match.mini.id).name : 'the race';
   }
+  /** The winner for the banner, and their partner in a team game. We come first if we are one of them. */
+  private who(seat: number, mate: number, me: number) {
+    const [a, b] = mate === me ? [mate, seat] : [seat, mate];
+    return { seat: a, name: this.names[a], mine: a === me, mate: b < 0 ? undefined : { seat: b, name: this.names[b] } };
+  }
   /** Someone just won. `driving` means we are still on the road, so it keeps out of the way. Returns whether they got the Nutback Bonus. */
-  won(seat: number, match: Match, me: number, driving: boolean): boolean {
+  won(seat: number, match: Match, me: number, driving: boolean, mate = -1): boolean {
     this.big('');
     // Mini games come after their round, so the bonus is not at stake in them.
     const bonus = !match.mini && match.trailing(seat);
-    this.winner.show({ seat, name: this.names[seat], mine: seat === me, prize: this.prize(match), nutback: bonus ? NUTBACK.points : 0 }, (driving ? 2.4 : 3) + (bonus ? 2 : 0), driving);
+    this.winner.show({ ...this.who(seat, mate, me), prize: this.prize(match), nutback: bonus ? NUTBACK.points : 0 }, (driving ? 2.4 : 3) + (bonus ? 2 : 0), driving);
     return bonus;
   }
   /** Puts the winner beside the results. Returns whether that set off a new explosion, and with the Nutback Bonus in it. */
   crown(match: Match, me: number): { fresh: boolean; bonus: boolean } {
     const fresh = !this.winner.up;
     const seat = (match.mini?.order ?? match.lastOrder)[0];
+    const mate = match.mini?.order && miniDef(match.mini.id).team ? match.mini.order[1] : -1;
     const bonus = !match.mini?.order && match.nutbacks().at(-1) === seat;
-    if (fresh) this.winner.show({ seat, name: this.names[seat], mine: seat === me, prize: this.prize(match), nutback: bonus ? NUTBACK.points : 0 }, 0);
+    if (fresh) this.winner.show({ ...this.who(seat, mate, me), prize: this.prize(match), nutback: bonus ? NUTBACK.points : 0 }, 0);
     this.winner.hold();
     return { fresh, bonus };
   }
@@ -335,12 +343,14 @@ export class UI {
   }
 
   /** A mini game's name and rules, up until it starts. `place` is the name of a battle's platform. */
-  intro(def: MiniDef, place = '') {
+  intro(def: MiniDef, place = '', team: TeamMini | null = null, me = 0) {
+    const [a, b] = team ? [0, 1, 2, 3].filter((i) => team.sides[i] !== team.sides[me]) : [];
+    const sides = team ? `<p class="sides">You and ${this.name(team.mate(me))} play ${this.name(a)} and ${this.name(b)}</p>` : '';
     document.body.classList.toggle('battle', !!def.drive);
     document.body.classList.toggle('mini', !def.drive);
     html('call', '');
     $('where').textContent = '';
-    html('intro', `<img class="logo" src="${logoUrl}" alt=""><h2>${def.name}</h2><p>${place ? `${place}: ` : ''}${worded(def.how)}</p><ul class="keys">${def.still ? '' : `<li>${[...(def.keys ?? 'WASD')].map((k) => `<kbd>${k}</kbd>`).join('')} ${def.move ?? 'or arrow keys'}</li>`}${def.space === '' ? '' : `<li><kbd>Space</kbd> ${def.space ?? 'Jump'}</li>`}${def.drive ? '<li><kbd>1</kbd>to<kbd>5</kbd> Abilities</li><li><kbd>E</kbd> Weapon</li>' : ''}</ul><small>The better you do, the sooner you draft. The top three also score ${MINI_POINTS[0]}, ${MINI_POINTS[1]} and ${MINI_POINTS[2]} points.</small>`);
+    html('intro', `<img class="logo" src="${logoUrl}" alt=""><h2>${def.name}</h2><p>${place ? `${place}: ` : ''}${worded(def.how)}</p>${sides}<ul class="keys">${def.still ? '' : `<li>${[...(def.keys ?? 'WASD')].map((k) => `<kbd>${k}</kbd>`).join('')} ${def.move ?? 'or arrow keys'}</li>`}${def.space === '' ? '' : `<li><kbd>Space</kbd> ${def.space ?? 'Jump'}</li>`}${def.drive ? '<li><kbd>1</kbd>to<kbd>5</kbd> Abilities</li><li><kbd>E</kbd> Weapon</li>' : ''}</ul><small>The better you do, the sooner you draft. The top three also score ${MINI_POINTS[0]}, ${MINI_POINTS[1]} and ${MINI_POINTS[2]} points.</small>`);
     $('pause-race').textContent = [def.name, place, worded(def.how)].filter(Boolean).join(' · ');
   }
 
@@ -523,8 +533,11 @@ export class UI {
     const tries = race.tries;
     $('intro').hidden = race.time >= -1.6;
     const tally = (i: number) => (scoring ? `<b>${race.tally[i]}</b>` : tries > 1 ? hearts(race.balls[i].lives, tries) : '<b></b>');
-    html('board', (scoring ? race.order() : race.balls.map((o) => o.id)).map((i) => `<li class="${i === me ? 'me' : ''}${race.balls[i].lives <= 0 ? ' gone' : ''}">${ball(i)}<span>${esc(this.names[i])}</span>${tally(i)}</li>`).join(''));
-    html('place', scoring ? `${race.tally[me]}<small>${def.unit![race.tally[me] === 1 ? 0 : 1]}</small>` : tries > 1 && b.lives > 0 ? hearts(b.lives, tries) : '');
+    const team = race instanceof TeamMini ? race : null;
+    if (team) html('board', team.sides.map((_, i) => i).sort((i, k) => team.sides[i] - team.sides[k]).map((i) => `<li class="side ${i === me ? 'me' : ''}" style="--side:${TEAMS[team.sides[i]].color}">${ball(i)}<span>${esc(this.names[i])}</span><b></b></li>`).join(''));
+    else html('board', (scoring ? race.order() : race.balls.map((o) => o.id)).map((i) => `<li class="${i === me ? 'me' : ''}${race.balls[i].lives <= 0 ? ' gone' : ''}">${ball(i)}<span>${esc(this.names[i])}</span>${tally(i)}</li>`).join(''));
+    const mine = team ? team.goals[team.sides[me]] : 0;
+    html('place', team ? `${mine}<small>${team.word[mine === 1 ? 0 : 1]}</small>` : scoring ? `${race.tally[me]}<small>${def.unit![race.tally[me] === 1 ? 0 : 1]}</small>` : tries > 1 && b.lives > 0 ? hearts(b.lives, tries) : '');
 
     // Some games count down each round, and the others the whole game.
     const { clock, cue } = race;
@@ -535,6 +548,9 @@ export class UI {
       html('call', `<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="12" fill="${c.color}"/><path d="${c.shape}" fill="${c.mark}"/></svg><b>${c.name}!</b><u><i></i></u>`);
       const left = Math.max(0, (call.drop - race.time) / (call.drop - call.call));
       ($('call').querySelector('i') as HTMLElement).style.width = `${left * 100}%`;
+    } else if (team && race.time > 0 && race.closing === Infinity) {
+      const goals = team.goals.map((n, s) => `<b style="--side:${TEAMS[s].color}">${n}</b>`);
+      html('call', `<div class="versus">${goals[0]}<b class="now ${clock !== null && clock <= 10 ? 'late' : ''}">${clock !== null ? Math.ceil(clock) : cue ?? ''}</b>${goals[1]}</div>`);
     } else html('call', !scoring || race.time <= 0 || race.closing < Infinity ? '' : clock !== null ? `<b class="${clock <= (clock === race.left ? 10 : 2) ? 'late' : ''}">${Math.ceil(clock)}</b>` : cue ? `<b>${cue}</b>` : '');
 
     this.saidT -= dt;

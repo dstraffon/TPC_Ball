@@ -93,9 +93,12 @@ With **Draft order** set to **Mini games**, in the settings and in the lobby, ev
 | Critter Count | Count the ducks, pigs or frogs that rush past |
 | Quick Draw | Press Space when the lamp turns green, and not before |
 | Copy Cat | Watch a row of arrows, then repeat it |
+| Soccer | Two against two. Push or kick the ball into their goal |
+| Flag Heist | Two against two. Bring their flag home and catch whoever takes yours |
+| Tug of War | Two against two. Press Space on the beat to pull |
 | Night Owl | Sneak across while the owl sleeps, and freeze when it looks |
 
-Each takes between half a minute and a minute, and no game comes up twice until all of them have been played. Level scores go to whoever got there first.
+Each takes between half a minute and a minute, and no game comes up twice until all of them have been played. Level scores go to whoever got there first. In the team games, the winning pair drafts first, and whoever did more for their side goes ahead of their partner. Pairs change from game to game.
 
 ## Garage
 

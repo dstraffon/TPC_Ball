@@ -175,6 +175,18 @@ const GAMES: Record<MiniId, [tint: string, art: string]> = {
     <path d="M10 6L22 14H42L54 6C58 26 58 62 32 62S6 26 10 6Z" fill="#9a6bea"/><path d="M20 46C20 38 44 38 44 46C44 58 20 58 20 46Z" fill="#e6d6ff" stroke-width="2.500"/>
     <circle cx="21" cy="27" r="10" fill="#fff"/><circle cx="43" cy="27" r="10" fill="#fff"/><circle cx="43" cy="28" r="5" fill="${INK}" stroke="none"/>
     <path d="M11 27A10 10 0 0 0 31 27Z" fill="#6b43b8"/><path d="M11 27A10 10 0 0 1 31 27Z" fill="#6b43b8"/><path d="M28 34H36L32 41Z" fill="#ffb300" stroke-width="2.500"/>`],
+  soccer: ['#4fc05c', `
+    <circle cx="32" cy="32" r="27" fill="#fff"/>
+    ${plain('M22 6L32 12L42 6A27 27 0 0 0 22 6ZM5.500 27L13 33L10 45A27 27 0 0 1 5.500 27ZM58.500 27L51 33L54 45A27 27 0 0 0 58.500 27ZM24 57.500L28 50H36L40 57.500A27 27 0 0 1 24 57.500Z', INK)}
+    <circle cx="32" cy="32" r="27" fill="none"/>${eyes(32, 27, 6, 16)}${smile(32, 37, 11, 4)}`],
+  flags: ['#6a7bff', `
+    <path d="M16 62V4" fill="none" stroke-width="8"/><path d="M16 61V5" fill="none" stroke="#fff" stroke-width="3.500"/>
+    <path d="M18 6C30 0 38 14 58 6C54 16 56 28 60 36C42 44 32 30 18 38Z" fill="#ff7a1f"/>
+    ${eyes(37, 18, 5, 13)}${smile(37, 26, 9, 3)}`],
+  tug: ['#ffb44d', `
+    ${lines('M1 40H63', INK, 13)}${lines('M1 40H63', '#e8c88a', 7)}${lines('M6 43L11 37M15 43L20 37M46 43L51 37M55 43L60 37', '#9a6426', 2.5)}
+    <path d="M22 30H42V50L32 61L22 50Z" fill="#ff3b2f"/>${eyes(32, 38, 4, 10)}<path d="M27 47L30 45L32 47L34 45L37 47" fill="none" stroke-width="2.500"/>
+    ${lines('M10 24L4 18M54 24L60 18M32 22V12', '#fff')}`],
 };
 /** A mini game's picture on its own coloured tile. */
 export const gameIcon = (id: MiniId) =>

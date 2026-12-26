@@ -62,7 +62,7 @@ export abstract class Mini extends Race {
   /** When each racer's points last changed. Whoever got there first wins a tie. */
   protected since: number[];
   /** Settles what is still level after that. */
-  private luck: number[];
+  protected luck: number[];
 
   constructor(protected seed: number, readonly area: Floor, readonly tries = 1, start = 7) {
     super(bareTrack(seed, area.half - 1), Array.from({ length: 4 }, emptyLoadout), seed);
@@ -121,6 +121,10 @@ export abstract class Mini extends Race {
   veiled(_id: number, _me: number): boolean {
     return false;
   }
+  /** Whether it can end when time is up. */
+  protected get settled(): boolean {
+    return true;
+  }
   get alive(): Ball[] {
     return this.balls.filter((b) => b.lives > 0);
   }
@@ -164,7 +168,7 @@ export abstract class Mini extends Race {
     this.collide(dt);
     if (live) {
       this.play(dt);
-      if (this.closing === Infinity && this.time >= this.limit) this.end();
+      if (this.closing === Infinity && this.time >= this.limit && this.settled) this.end();
     } else this.closing -= dt;
     if (!this.over && this.closing <= 0) {
       this.over = true;
@@ -237,7 +241,7 @@ export abstract class Mini extends Race {
     const R = b.stats.radius;
     const was = b.grounded;
     b.grounded = false;
-    if (this.solid(b.p.x, b.p.z) && b.p.y < R + (was && b.v.y <= 0 ? 0.1 : 0) && b.p.y > R - 0.7 && b.v.y <= 0) {
+    if (this.solid(b.p.x, b.p.z) && b.p.y < R + (was && b.v.y <= 0 ? 0.1 : 0) && (this.area.walls || b.p.y > R - 0.7) && b.v.y <= 0) {
       if (!was && b.v.y < -6) this.events.push({ type: 'land', ball: b.id, speed: -b.v.y });
       b.p.y = R;
       b.v.y = 0;

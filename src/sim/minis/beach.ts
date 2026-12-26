@@ -66,7 +66,7 @@ export class Beach extends Mini {
       const want = pace > 9 ? pace - (pace - 9) * dt * 0.6 : pace + dt * 4;
       if (pace > 0.01) addScaled(o.v, o.v, Math.min(want, TOP) / pace - 1);
       addScaled(o.p, o.v, dt);
-      this.bat(o);
+      for (const b of this.balls) if (bat(o, b, this)) o.by = b.id;
       this.edge(o);
     }
     for (let i = 0; i < this.beach.length; i++)
@@ -82,24 +82,6 @@ export class Beach extends Mini {
         addScaled(a.v, n, -into);
         addScaled(b.v, n, into);
       }
-  }
-
-  private bat(o: BeachBall) {
-    for (const b of this.balls) {
-      const d = v3(o.p.x - b.p.x, (o.p.y - b.p.y) * 0.6, o.p.z - b.p.z);
-      const dist = Math.hypot(d.x, d.y, d.z) || 0.01;
-      const over = BEACH_R + b.stats.radius - dist;
-      if (over <= 0) continue;
-      const far = Math.hypot(d.x, d.z) || 0.01;
-      const n = v3(d.x / far, 0, d.z / far);
-      addScaled(o.p, n, over);
-      const into = dot(b.v, n) - dot(o.v, n);
-      if (into <= 0) continue;
-      addScaled(o.v, n, into * 1.5 + 2);
-      addScaled(b.v, n, -into * 0.25);
-      if (o.by !== b.id || into > 4) this.events.push({ type: 'bump', a: b.id, b: b.id, power: into * 0.6, p: v3(b.p.x + n.x, 1.2, b.p.z + n.z) });
-      o.by = b.id;
-    }
   }
 
   private edge(o: BeachBall) {
@@ -154,4 +136,20 @@ export class Beach extends Mini {
     const across = v3(g.z ? clamp(ahead.x, -GOAL_HALF, GOAL_HALF) : 0, 0, g.x ? clamp(ahead.z, -GOAL_HALF, GOAL_HALF) : 0);
     return { to: v3(home.x + across.x * 0.8 + off.x * wild, 0, home.z + across.z * 0.8 + off.z * wild) };
   }
+}
+
+/** A racer runs into a big light ball. Says whether they touched it. */
+export function bat(o: { p: Vec3; v: Vec3; by: number }, b: Ball, game: Pick<Mini, 'events'>, loud = true): boolean {
+  const d = v3(o.p.x - b.p.x, (o.p.y - b.p.y) * 0.6, o.p.z - b.p.z);
+  const over = BEACH_R + b.stats.radius - (Math.hypot(d.x, d.y, d.z) || 0.01);
+  if (over <= 0) return false;
+  const far = Math.hypot(d.x, d.z) || 0.01;
+  const n = v3(d.x / far, 0, d.z / far);
+  addScaled(o.p, n, over);
+  const into = dot(b.v, n) - dot(o.v, n);
+  if (into <= 0) return false;
+  addScaled(o.v, n, into * 1.5 + 2);
+  addScaled(b.v, n, -into * 0.25);
+  if (loud && (into > 4 || (o.by !== b.id && into > 1.5))) game.events.push({ type: 'bump', a: b.id, b: b.id, power: into * 0.6, p: v3(b.p.x + n.x, 1.2, b.p.z + n.z) });
+  return true;
 }

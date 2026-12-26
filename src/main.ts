@@ -18,7 +18,7 @@ import { isBattle } from './sim/battle';
 import { BattleBot } from './sim/battleBot';
 import { Bot, Difficulty, botDraft } from './sim/bot';
 import { DraftBy, Match, TARGETS, Target, USUAL_TARGET } from './sim/match';
-import { MiniBot, isMini, miniDef } from './sim/mini';
+import { MiniBot, TeamMini, isMini, miniDef } from './sim/mini';
 import { Race, RaceEvent, TICK, WEAPON_SLOT, noInput } from './sim/race';
 import { Rng } from './sim/rng';
 import { generateTrack } from './sim/track';
@@ -154,7 +154,7 @@ function startRace(spin = true) {
   const theme = (!online && fixedPlace) || pickTheme(match.seed, match.round);
   course = theme.name;
   view.load(race, theme, focus, ui.names);
-  if (mini) ui.intro(mini, isBattle(race) ? race.arena.name : '');
+  if (mini) ui.intro(mini, isBattle(race) ? race.arena.name : '', race instanceof TeamMini ? race : null, me);
   else ui.where(theme.name, race.twist, match.round, match.trailing(me));
   ui.newRace();
   if (online?.role === 'host') {
@@ -780,7 +780,7 @@ function onEvent(e: RaceEvent) {
       if (e.place === 1) {
         // Rivals can win a race while we are still driving. A mini game ends with its winner.
         const driving = e.ball !== me && !inMini();
-        const bonus = ui.won(e.ball, match, me, driving);
+        const bonus = ui.won(e.ball, match, me, driving, race instanceof TeamMini ? race.mate(e.ball) : -1);
         if (!driving) {
           sound.win();
           if (bonus) sound.nutback();
@@ -794,7 +794,7 @@ function onEvent(e: RaceEvent) {
       if (e.ball === me) e.n > 0 ? sound.pick() : sound.reverse();
       break;
     case 'mini':
-      ({ call: () => sound.checkpoint(), drop: () => sound.rumble(), flip: () => sound.reverse(), golden: () => sound.box(), splash: () => e.ball === me && sound.goo(), pass: () => sound.toss(), steal: () => e.ball === me && sound.swap(), throw: () => e.ball === me && sound.toss(), splat: () => e.ball >= 0 && sound.bonk(), burst: () => sound.boom(), fire: () => sound.punch(), tick: () => e.ball === me && sound.tick(), bell: () => sound.checkpoint(), foul: () => e.ball === me && sound.reverse(), wake: () => sound.hoot() })[e.what]();
+      ({ call: () => sound.checkpoint(), drop: () => sound.rumble(), flip: () => sound.reverse(), golden: () => sound.box(), splash: () => e.ball === me && sound.goo(), pass: () => sound.toss(), steal: () => e.ball === me && sound.swap(), throw: () => e.ball === me && sound.toss(), splat: () => e.ball >= 0 && sound.bonk(), burst: () => sound.boom(), fire: () => sound.punch(), tick: () => e.ball === me && sound.tick(), bell: () => sound.checkpoint(), foul: () => e.ball === me && sound.reverse(), wake: () => sound.hoot(), kick: () => sound.punch(), goal: () => sound.fanfare(), heave: () => e.ball === me && sound.pick(), drum: () => sound.drum() })[e.what]();
       break;
     case 'box':
       if (e.ball !== me) break;
