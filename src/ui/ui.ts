@@ -381,6 +381,10 @@ export class UI {
     this.said = markup;
     this.saidT = seconds;
   }
+  /** A small word on passing a checkpoint, unless something that matters more is showing. */
+  checkpoint(n: number, of: number) {
+    if (this.saidT <= 0) this.say(`<b class="reached">Checkpoint</b> ${n}/${of}`, 1.3);
+  }
   /** Tells the player who just hit them, and with what. What they did to others shows on the road. */
   hit(e: Extract<RaceEvent, { type: 'hit' }>, me: number) {
     // Balls rub shoulders all the time, and you can see and hear it.
