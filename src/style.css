@@ -262,6 +262,12 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 #marks i { position: absolute; left: 0; top: 0; aspect-ratio: 1; border: 2px solid #ffffffd9; border-radius: 50%; }
 #marks .locked { border-color: var(--red); border-width: 3px; }
 #big { left: 0; right: 0; top: 30%; text-align: center; white-space: pre-line; font-size: clamp(48px, 8vw, 104px); text-shadow: 0 .05em 0 var(--ink); }
+/* Your own controls are reversed: a frame round the window and a countdown, gone as soon as it is over. */
+#flipped { inset: 0; box-shadow: inset 0 0 0 10px #ff4fd0, inset 0 0 110px #ff4fd0b3; animation: flipped .3s ease-out; }
+#flipped div { position: absolute; top: 15%; left: 50%; translate: -50%; width: max-content; display: grid; grid-template-columns: auto 2.1em; gap: 6px 14px; align-items: baseline; padding: 11px 20px 13px; border-radius: 20px; background: #ff4fd0; color: var(--ink); text-shadow: none; font: 400 clamp(20px, 2.6vw, 32px)/1.1 Chango, sans-serif; }
+#flipped b { font-weight: 400; font-variant-numeric: tabular-nums; text-align: right; }
+#flipped u { grid-column: 1 / -1; height: 9px; border-radius: 99px; background: #2a145040; overflow: hidden; }
+#flipped i { display: block; height: 100%; border-radius: 99px; background: var(--ink); }
 #where { left: 50%; translate: -50%; width: max-content; max-width: 90vw; padding: 12px 26px 9px; border-radius: 22px; background: #1a1030b3; text-shadow: none; top: 52px; text-align: center; font: 400 clamp(20px, 2.4vw, 30px)/1.1 Chango, sans-serif; opacity: 0; animation: where 3.4s; }
 #where small { display: block; margin-top: 4px; font: 700 17px/1.2 'Baloo 2', sans-serif; }
 #where .chance { color: var(--yellow); font-weight: 800; font-size: 20px; }
@@ -283,6 +289,7 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 #compare td span { display: inline-flex; align-items: center; gap: 3px; margin-right: 10px; font-size: 14px; }
 #compare svg { width: 20px; height: 20px; }
 #compare .me th { color: var(--yellow); }
+@keyframes flipped { from { opacity: 0; } }
 @keyframes where { 0% { opacity: 0; } 8%, 85% { opacity: 1; } }
 #big.long { font-size: clamp(34px, 5.4vw, 70px); }
 #big.hit { animation: hit .25s ease-out; }
