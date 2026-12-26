@@ -1,3 +1,5 @@
+import { Crate, placeCrates } from './crates';
+import { LEVEL } from './level';
 import { Rng } from './rng';
 import { Gate, Hazard, HazardKind, RIDE_STEP, Ride, WALL_DEPTH, divePath, holePath, loopPath, rightOf, shotPath, tubePath, wallPath } from './toys';
 import { Vec3, clamp, lerp, smooth, wrapAngle } from './vec';
@@ -143,6 +145,7 @@ export interface Track {
   forks: Fork[];
   gaps: Gap[];
   pads: Pad[];
+  crates: Crate[];
   pieces: PieceKind[];
   /** Main road samples. Nobody who has passed one is sent back behind it. */
   checkpoints: number[];
@@ -169,6 +172,7 @@ export interface Projection {
   over: boolean;
 }
 
+export { LEVEL };
 export const GRAVITY = 30;
 const CELL = 8;
 /** Vertical room needed where the road crosses itself. */
@@ -209,8 +213,6 @@ interface Way {
 }
 /** What a way of a fork is like to drive. */
 type WayStyle = 'cave' | 'alley' | 'thin' | 'hop' | 'swing' | 'stomp' | 'wide' | 'pinball' | 'jelly' | 'holes';
-/** Both ends of a fork are level, and all ways count as one road there. */
-export const LEVEL = 26;
 
 /** A point of a shortcut, which other pieces of the course must stay clear of. */
 interface Reserved {
@@ -1356,11 +1358,12 @@ function finishTrack(seed: number, b: Builder, grid: Map<string, number[]>): Tra
     minY = Math.min(minY, a.p.y);
     maxY = Math.max(maxY, a.p.y);
   }
-  return {
+  const track = {
     seed, samples: s, gaps: b.gaps, pads: b.pads, pieces: b.pieces, mainLen, strips, shortcuts: b.shortcuts,
     rides: b.rides, gates: b.gates, hazards: b.hazards, holes: b.holes, walls: b.walls, covers: b.covers, forks, checkpoints: marks,
     startIdx: 14, finishIdx: mainLen - 44, minY, maxY, grid,
   };
+  return { ...track, crates: placeCrates(track, seed) };
 }
 
 /** The hole at this spot on the road, if there is one. */

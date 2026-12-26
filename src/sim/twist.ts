@@ -22,7 +22,7 @@ export function twistFor(seed: number, round: number): Twist {
 export function twisted(s: Stats, t: Twist): Stats {
   const size = (k: number) => {
     const radius = Math.min(s.radius * k, 2.4);
-    return { ...s, radius, mass: radius ** 2.5 };
+    return { ...s, radius, mass: s.mass * k ** 2.5 };
   };
   switch (t) {
     case 'turbo': return { ...s, topSpeed: s.topSpeed * 1.25, accel: s.accel * 1.3, turn: s.turn * 1.1 };

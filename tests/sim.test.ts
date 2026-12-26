@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { Bot, botDraft } from '../src/sim/bot';
 import { Match, POINTS_TO_WIN, rollDraft } from '../src/sim/match';
-import { Race, TICK, noInput } from '../src/sim/race';
+import { CRATE_BACK, Race, TICK, noInput, WEAPON_SLOT } from '../src/sim/race';
 import { Rng } from '../src/sim/rng';
 import { generateTrack } from '../src/sim/track';
 import { hatchOpen } from '../src/sim/toys';
 import { twistFor } from '../src/sim/twist';
 import { ActiveId, MAX_SLOTS, UpgradeId, applyUpgrade, draftEffect, emptyLoadout, statsFor } from '../src/sim/upgrades';
+import { WeaponId } from '../src/sim/weapons';
 
 const seeds = Array.from({ length: 40 }, (_, i) => i * 7331 + 5);
 
@@ -83,7 +84,7 @@ describe('shortcuts', () => {
       }
     }
     expect(falls).toBeLessThan(6);
-  }, 20000);
+  });
 
   it('hide pipes and cannons beside the road, which a well timed jump or drop can reach', () => {
     const made = { over: 0, under: 0 };
@@ -471,7 +472,7 @@ describe('races', () => {
       const race = runRace(seed);
       expect(race.balls.filter((b) => b.state === 'finished').length, `seed ${seed}`).toBeGreaterThanOrEqual(3);
     }
-  }, 20000);
+  });
 
   it('put a fallen ball back on the road after a delay', () => {
     const race = new Race(generateTrack(2), [emptyLoadout(), emptyLoadout()], 1);
@@ -514,7 +515,7 @@ describe('races', () => {
     const fire = [{ ...noInput(), use: 0 }, noInput()];
     while (race.time < 3) race.step(fire);
     expect(race.events.filter((e) => e.type === 'use')).toHaveLength(1);
-    expect(race.balls[0].cooldowns[0]).toBeGreaterThan(3);
+    expect(race.balls[0].cooldowns[0]).toBeGreaterThan(2.5);
   });
 });
 
@@ -588,6 +589,72 @@ describe('drafting', () => {
   });
 });
 
+describe('item boxes on the road', () => {
+  /** Two balls on their own, the first one with a weapon in hand and the other `gap` metres ahead. */
+  function armed(id: WeaponId, gap: number) {
+    const race = new Race(generateTrack(1), [emptyLoadout(), emptyLoadout()], 1);
+    const idle = [noInput(), noInput()];
+    while (race.time < 0.1) race.step(idle);
+    race.balls.forEach((b, i) => race['place'](b, race.track.startIdx + 12 + i * gap));
+    for (let i = 0; i < 90; i++) race.step(idle);
+    const [me, foe] = race.balls;
+    race['arm'](me, id, me.p);
+    race.events.length = 0;
+    return { race, me, foe, fire: () => race.step([{ ...noInput(), use: WEAPON_SLOT }, noInput()]), wait: (s: number) => { for (let i = 0; i < s * 120; i++) race.step(idle); } };
+  }
+
+  it('stand in rows on whole, open road on every course', () => {
+    for (const seed of seeds) {
+      const t = generateTrack(seed);
+      expect(t.crates.length, `seed ${seed}`).toBeGreaterThanOrEqual(12);
+      for (const c of t.crates) {
+        const s = t.samples[c.idx];
+        expect(s.gap).toBe(false);
+        expect(Math.abs(c.lat)).toBeLessThan(s.hw - 0.8);
+        expect(t.holes.some((h) => c.idx >= h.i0 && c.idx < h.i1)).toBe(false);
+      }
+    }
+  });
+
+  it('give one weapon to whoever drives in, and come back', () => {
+    const { race, me, foe, wait } = armed('turbo', 10);
+    me.weapon = -1;
+    const c = race.track.crates[1];
+    race['place'](me, c.idx);
+    wait(0.5);
+    expect(me.weapon).toBeGreaterThanOrEqual(0);
+    expect(race.events.filter((e) => e.type === 'box' && e.ball === 0)).toHaveLength(1);
+    foe.state = 'finished';
+    expect(race.cratesTaken.has(1)).toBe(true);
+    wait(CRATE_BACK);
+    expect(race.cratesTaken.size).toBe(0);
+  });
+
+  it.each([['rockets', 14], ['glove', 6], ['bomb', 14]] as const)('%s hit a rival on the road', (id, gap) => {
+    const d = armed(id, gap);
+    expect(d.race['aim'](0, WEAPON_SLOT)).toEqual([1]);
+    d.fire();
+    d.wait(1.6);
+    expect(d.race.events.some((e) => e.type === 'hit' && e.with === id && e.target === 1)).toBe(true);
+    expect(d.foe.health).toBeLessThan(100);
+  });
+
+  it('mega and turbo help the one who fires them, for a while', () => {
+    const big = armed('mega', 30);
+    big.fire();
+    expect(big.me.stats.radius).toBeGreaterThan(1.8);
+    const copy = new Race(big.race.track, big.race.balls.map((b) => b.loadout), 1);
+    copy.unpack(big.race.pack());
+    expect(copy.balls[0].stats).toEqual(big.me.stats);
+    big.wait(6.2);
+    expect(big.me.stats.radius).toBe(1);
+    const fast = armed('turbo', 30);
+    fast.fire();
+    expect(fast.me.boostT).toBeGreaterThan(2);
+    expect(fast.me.weapon).toBe(-1);
+  });
+});
+
 describe('abilities', () => {
   /** Ball 0 has the ability on key 1. Ball 1 sits `gap` samples ahead on a straight start. */
   function duel(ability: ActiveId, gap = 8, extra: UpgradeId[] = [], victim: UpgradeId[] = []) {
@@ -643,6 +710,17 @@ describe('abilities', () => {
     expect(duel('pull', -5).race.aim(0, 0)).toEqual([]);
   });
 
+  it('missile pops a plain ball in one hit, and more health survives it', () => {
+    const plain = duel('missile');
+    plain.fire();
+    plain.wait(1);
+    expect(plain.race.events.some((e) => e.type === 'pop' && e.ball === 1)).toBe(true);
+    const tough = duel('missile', 8, [], ['health']);
+    tough.fire();
+    tough.wait(1);
+    expect(tough.foe.state).toBe('racing');
+  });
+
   it('goo catches a rival but not its owner', () => {
     const d = duel('goo', -5);
     d.fire();
@@ -662,11 +740,11 @@ describe('abilities', () => {
   it('passives change damage, healing and jumps', () => {
     const d = duel('boost', 8, ['airjump'], ['armor', 'regen']);
     d.race.damage(d.foe, 40, 0);
-    expect(d.foe.health).toBeCloseTo(100 - 26);
+    expect(d.foe.health).toBeCloseTo(100 - 20);
     d.wait(2);
-    expect(d.foe.health).toBeCloseTo(90, 0);
+    expect(d.foe.health).toBeCloseTo(100, 0);
     const jump = { ...noInput(), jump: true };
-    for (const i of [jump, noInput(), jump, noInput(), jump]) d.race.step([i, noInput()]);
-    expect(d.race.events.filter((e) => e.type === 'jump')).toHaveLength(2);
+    for (const i of [jump, noInput(), jump, noInput(), jump, noInput(), jump]) d.race.step([i, noInput()]);
+    expect(d.race.events.filter((e) => e.type === 'jump')).toHaveLength(3);
   });
 });

@@ -207,8 +207,8 @@ export class BattleBot {
           case 'boost': return me.grounded && near > 5 && near < 18 && facing < 0.3 && Math.hypot(me.p.x, me.p.z) < race.radius * 0.7;
           case 'superjump': return false;
           case 'missile': return near < 35;
-          case 'pull': return near < 22 && near > 4;
-          case 'pulse': return near < 11;
+          case 'pull': return near < 30 && near > 4;
+          case 'pulse': return near < 15;
           case 'reverse':
           case 'freeze': return near < 25;
           case 'shield': return near < 6 || race.missiles.some((m) => m.target === this.id);

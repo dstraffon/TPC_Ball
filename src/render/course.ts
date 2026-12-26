@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import type { Race } from '../sim/race';
 import { LEVEL, Track, WALL_HEIGHT, holeAt } from '../sim/track';
 import { Vec3, clamp } from '../sim/vec';
 import { covers } from './covers';
 import { discard } from './discard';
+import { Loot } from './loot';
 import { canvasTexture } from './scenery/kit';
 import { scenery } from './scenery';
 import { Theme } from './theme';
@@ -88,8 +90,10 @@ export class Course {
   private padTextures: THREE.Texture[] = [];
   private stage;
   private toys;
+  private loot: Loot;
 
-  constructor(track: Track, theme: Theme) {
+  constructor(private race: Race, theme: Theme, calm: boolean) {
+    const { track } = race;
     this.road(track, theme);
     this.pads(track);
     this.checkpoints(track, theme);
@@ -103,6 +107,8 @@ export class Course {
     this.group.add(this.toys.group);
     this.stage = scenery(track, theme);
     this.group.add(this.stage.group);
+    this.loot = new Loot(calm);
+    this.group.add(this.loot.group);
   }
 
   /** `clock` is the race's own time, which swinging and rolling things follow. */
@@ -110,9 +116,18 @@ export class Course {
     this.toys.update(clock);
     this.stage.update(time, eye);
     for (const t of this.padTextures) t.offset.y = -time * 1.6;
+    // Only what is near enough to see, so a long course costs no more to draw.
+    const { crates, samples } = this.race.track;
+    const boxes = crates.flatMap((c, id) => (this.race.cratesTaken.has(id) || Math.hypot(c.p.x - eye.x, c.p.z - eye.z) > 260 ? [] : [{ id, p: c.p, n: samples[c.idx].n, t: 99 }]));
+    this.loot.update(time, boxes, this.race.cherries);
+  }
+
+  blast(p: Vec3) {
+    this.loot.blast(p);
   }
 
   dispose() {
+    this.loot.dispose();
     discard(this.group);
   }
 

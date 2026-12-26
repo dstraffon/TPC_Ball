@@ -706,7 +706,7 @@ function onEvent(e: RaceEvent) {
       const { p } = race.balls[me];
       const q = race.balls[e.ball].p;
       if (e.ball !== me && Math.hypot(p.x - q.x, p.z - q.z) > 14) break;
-      ({ rockets: () => sound.missile(), glove: () => sound.punch(), bomb: () => sound.toss(), mega: () => sound.mega() })[e.weapon]();
+      ({ rockets: () => sound.missile(), glove: () => sound.punch(), bomb: () => sound.toss(), mega: () => sound.mega(), turbo: () => sound.boost() })[e.weapon]();
       break;
     }
     case 'blast': sound.boom(); break;
