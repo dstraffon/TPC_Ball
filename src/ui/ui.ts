@@ -373,6 +373,8 @@ export class UI {
     this.winner.clear();
     this.needle = 0;
     this.saidT = 0;
+    this.flipFor = 0;
+    $('flipped').hidden = true;
     this.compare(false);
     $('feed').textContent = '';
     this.marks([]);
@@ -482,6 +484,7 @@ export class UI {
     this.speedo(race.balls[watching], dt);
     if (this.comparing) this.table(race, me);
 
+    this.flipped(b);
     this.saidT -= dt;
     const chasing = b.state === 'racing' && race.missiles.find((m) => m.target === me && m.owner !== me);
     const helpless = b.state === 'racing' && (b.reversedT > 0 || b.slowT > 0);
@@ -496,6 +499,19 @@ export class UI {
       : match.round === 1 && race.time > 0 && race.time < 6 ? 'Jump the striped edges with Space'
       : '');
     if (this.saidT <= 0 && !helpless) this.said = '';
+  }
+
+  /** How long the controls were flipped for when it began, to know how much of that is left. */
+  private flipFor = 0;
+  /** Nobody should have to guess why their keys do the opposite, or for how long. */
+  private flipped(b: Ball) {
+    const left = b.state === 'racing' ? b.reversedT : 0;
+    this.flipFor = left > 0 ? Math.max(this.flipFor, left) : 0;
+    const e = $('flipped');
+    e.hidden = left <= 0;
+    if (left <= 0) return;
+    e.querySelector('b')!.textContent = left.toFixed(1);
+    e.querySelector('i')!.style.width = `${(left / this.flipFor) * 100}%`;
   }
 
   private miniHud(race: Mini, match: Match, me: number, dt: number) {
