@@ -716,6 +716,7 @@ function credit(e: Extract<RaceEvent, { type: 'pop' | 'fall' }>) {
 }
 
 function onEvent(e: RaceEvent) {
+  if (isMini(race) && race.secret(e, focus)) return;
   view.onEvent(e, race, focus);
   if (screen !== 'hud') return;
   switch (e.type) {
@@ -776,7 +777,7 @@ function onEvent(e: RaceEvent) {
       if (e.ball === me) e.n > 0 ? sound.pick() : sound.reverse();
       break;
     case 'mini':
-      ({ call: () => sound.checkpoint(), drop: () => sound.rumble(), flip: () => sound.reverse(), golden: () => sound.box(), splash: () => e.ball === me && sound.goo(), pass: () => sound.toss(), steal: () => e.ball === me && sound.swap(), throw: () => e.ball === me && sound.toss(), splat: () => e.ball >= 0 && sound.bonk(), burst: () => sound.boom(), fire: () => sound.punch() })[e.what]();
+      ({ call: () => sound.checkpoint(), drop: () => sound.rumble(), flip: () => sound.reverse(), golden: () => sound.box(), splash: () => e.ball === me && sound.goo(), pass: () => sound.toss(), steal: () => e.ball === me && sound.swap(), throw: () => e.ball === me && sound.toss(), splat: () => e.ball >= 0 && sound.bonk(), burst: () => sound.boom(), fire: () => sound.punch(), tick: () => e.ball === me && sound.tick(), bell: () => sound.checkpoint(), foul: () => e.ball === me && sound.reverse(), wake: () => sound.hoot() })[e.what]();
       break;
     case 'box':
       if (e.ball !== me) break;

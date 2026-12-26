@@ -5,6 +5,8 @@ export class Keys {
   private down = new Set<string>();
   private queued = -1;
   private jumpT = 0;
+  /** Space went down again so soon that the last press still counts. */
+  private again = false;
 
   constructor(onKey: (code: string) => boolean) {
     addEventListener('keydown', (e) => {
@@ -20,7 +22,10 @@ export class Keys {
       if (/^(Space|Arrow)/.test(e.code)) e.preventDefault();
       if (e.repeat) return;
       this.down.add(e.code);
-      if (e.code === 'Space') this.jumpT = 0.14;
+      if (e.code === 'Space') {
+        this.again = this.jumpT > 0;
+        this.jumpT = 0.14;
+      }
       const digit = /^(?:Digit|Numpad)([1-5])$/.exec(e.code);
       if (digit) this.queued = Number(digit[1]) - 1;
       if (e.code === 'KeyE') this.queued = WEAPON_SLOT;
@@ -37,12 +42,15 @@ export class Keys {
     const on = (...c: string[]) => (c.some((k) => this.down.has(k)) ? 1 : 0);
     // A quick tap is remembered briefly, so jumping just before landing works.
     this.jumpT = Math.max(0, this.jumpT - dt);
+    // Lets go for one tick, so that fast hammering counts as separate presses.
+    const lift = this.again;
+    this.again = false;
     const use = this.queued;
     this.queued = -1;
     return {
       throttle: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'),
       steer: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'),
-      jump: this.jumpT > 0,
+      jump: this.jumpT > 0 && !lift,
       use,
     };
   }

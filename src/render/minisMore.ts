@@ -7,7 +7,7 @@ import { CROWN_POSTS, Crown } from '../sim/minis/crown';
 import { ICE_GRID, ICE_HOLDS, ICE_TILE, Ice } from '../sim/minis/ice';
 import { SNOW_POSTS, SNOW_R, Snow } from '../sim/minis/snow';
 import { discard } from './discard';
-import { Act, INK, TAU, flatPaint, lambert, painted, pillar, rail, shiny } from './miniKit';
+import { Act, INK, TAU, Tag, flatPaint, lambert, painted, pillar, rail, shiny } from './miniKit';
 import { box, canvasTexture, cone, orb, part, prop, tube } from './scenery/kit';
 import { Theme } from './theme';
 
@@ -313,11 +313,31 @@ export class BeachAct implements Act {
 
 /* ---- Balloon Bounce ---- */
 
+/** Folds in the owner's color, with a question mark. */
+function curtain(color: string) {
+  const map = canvasTexture(256, 256, (c) => {
+    c.fillStyle = color;
+    c.fillRect(0, 0, 256, 256);
+    c.fillStyle = '#1a103040';
+    for (let x = 0; x < 256; x += 32) c.fillRect(x, 0, 12, 256);
+    c.font = '150px Chango, sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.lineWidth = 22;
+    c.lineJoin = 'round';
+    c.strokeStyle = INK;
+    c.strokeText('?', 128, 136);
+    c.fillStyle = '#ffffff';
+    c.fillText('?', 128, 136);
+  });
+  return new THREE.MeshLambertMaterial({ map });
+}
+
 export class BalloonAct implements Act {
   group = new THREE.Group();
-  private sets: { balloon: THREE.Group; skin: THREE.MeshPhongMaterial; top: THREE.Mesh; tag: THREE.Sprite; shown: number; size: number }[];
+  private sets: { balloon: THREE.Group; skin: THREE.MeshPhongMaterial; top: THREE.Mesh; tag: Tag; booth: THREE.Mesh | null; size: number }[];
 
-  constructor(private game: Balloon, private calm: boolean) {
+  constructor(private game: Balloon, private me: number, private calm: boolean) {
     this.sets = RACERS.map((r, i) => {
       const x = PUMP_X[i];
       const base = new THREE.Mesh(prop(
@@ -338,11 +358,13 @@ export class BalloonAct implements Act {
       const shine = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8).scale(1, 1.5, 0.5), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.75 }));
       shine.position.set(-0.42, 1.85, 0.68);
       balloon.add(knot, body, shine);
-      const tag = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, transparent: true, fog: false }));
-      tag.scale.set(3.6, 1.8, 1);
-      tag.renderOrder = 5;
-      this.group.add(base, top, balloon, tag);
-      return { balloon, skin, top, tag, shown: NaN, size: 0.6 };
+      const tag = new Tag();
+      // A curtain around the rivals, which only drops once the round is over.
+      const booth = i === me ? null : new THREE.Mesh(new THREE.BoxGeometry(5.3, 6.4, 10.4).translate(0, 3.2, 0), curtain(r.color));
+      booth?.position.set(x, 0, PUMP_Z - 3);
+      if (booth) this.group.add(booth);
+      this.group.add(base, top, balloon, tag.sprite);
+      return { balloon, skin, top, tag, booth, size: 0.6 };
     });
   }
 
@@ -350,23 +372,9 @@ export class BalloonAct implements Act {
     const { pumps, into } = this.game;
     this.sets.forEach((s, i) => {
       const n = pumps[i];
-      if (n !== s.shown) {
-        s.shown = n;
-        s.tag.material.map?.dispose();
-        s.tag.material.map = canvasTexture(192, 96, (c) => {
-          c.font = `${n < 0 ? 46 : 74}px Chango, sans-serif`;
-          c.textAlign = 'center';
-          c.textBaseline = 'middle';
-          c.lineJoin = 'round';
-          c.lineWidth = 14;
-          c.strokeStyle = INK;
-          c.strokeText(n < 0 ? 'POP!' : String(n), 96, 52);
-          c.fillStyle = '#ffffff';
-          c.fillText(n < 0 ? 'POP!' : String(n), 96, 52);
-        });
-        s.tag.material.needsUpdate = true;
-        if (n < 0) s.size = 0.3;
-      }
+      const mine = i === this.me;
+      const told = mine || (time > 0 && !this.game.open);
+      if (s.tag.set(!told ? '' : n < 0 ? 'POP!' : String(n)) && n < 0) s.size = 0.3;
       s.size += (0.95 + Math.max(0, n) * 0.125 - s.size) * Math.min(1, dt * 14);
       const scared = this.game.trembling(i);
       const shake = scared && !this.calm ? Math.sin(time * 55 + i) * 0.1 : 0;
@@ -376,7 +384,12 @@ export class BalloonAct implements Act {
       s.balloon.position.set(PUMP_X[i] + shake, 0.7 + gone, PUMP_Z - 6);
       s.balloon.scale.setScalar(s.size);
       s.skin.emissiveIntensity = scared ? (this.calm ? 0.5 : 0.35 + 0.3 * Math.sin(time * 25)) : 0;
-      s.tag.position.set(PUMP_X[i], 0.7 + s.size * 1.2, PUMP_Z - 6 + s.size);
+      if (s.booth) {
+        const to = this.game.open || time <= 0 ? 1 : 0.02;
+        s.booth.scale.y += (to - s.booth.scale.y) * Math.min(1, dt * (to === 1 ? 30 : 9));
+        s.booth.visible = s.booth.scale.y > 0.03;
+      }
+      s.tag.sprite.position.set(PUMP_X[i], 0.7 + s.size * 1.2, PUMP_Z - 6 + s.size);
       s.top.position.y = 0.25 + Math.min(0.9, Math.max(0, at(i).y - 1.05) * 0.8);
     });
   }
