@@ -32,7 +32,7 @@ export interface Sample {
   railR: boolean;
   /** Which entry of `Track.strips` this belongs to. 0 is the main road. */
   strip: number;
-  /** How far it leans into bends, from 0 to 1. */
+  /** How far it leans into bends: 1 is usual, 0 is flat. */
   lean: number;
 }
 
@@ -101,6 +101,12 @@ export interface Wall {
   l1: number;
 }
 export const WALL_HEIGHT = 3.4;
+/** Samples [i0, i1) with fans along one side. `push` is how hard they blow, positive to the right. */
+export interface Wind {
+  i0: number;
+  i1: number;
+  push: number;
+}
 
 /**
  * A closed-in stretch of samples [i0, i1), all on one strip. Caves have walls and
@@ -127,7 +133,8 @@ export type PieceKind =
   | 'loops' | 'cannon' | 'skijump' | 'mystery' | 'pinball' | 'wreckers' | 'sweepers' | 'boulders' | 'jelly'
   | 'wallup' | 'coil' | 'giants' | 'megaloop' | 'cliff' | 'skydive' | 'helter' | 'geysers' | 'stompers'
   | 'hairpins' | 'corners' | 'chicane' | 'corkscrew' | 'trapdoors' | 'cheese' | 'slalom'
-  | 'fork' | 'threeways' | 'crossover' | 'cave' | 'alley' | 'overpass';
+  | 'fork' | 'threeways' | 'crossover' | 'cave' | 'alley' | 'overpass'
+  | 'speedway' | 'plaza' | 'lanes' | 'dunes' | 'hourglass' | 'crossing' | 'gusts' | 'islands';
 
 export interface Track {
   seed: number;
@@ -142,6 +149,7 @@ export interface Track {
   holes: Hole[];
   walls: Wall[];
   covers: Cover[];
+  winds: Wind[];
   forks: Fork[];
   gaps: Gap[];
   pads: Pad[];
@@ -236,6 +244,7 @@ class Builder {
   holes: Hole[] = [];
   walls: Wall[] = [];
   covers: Cover[] = [];
+  winds: Wind[] = [];
   forks: { i0: number; i1: number; ways: Way[] }[] = [];
   /** Where rows of mystery pipes stand. They are plumbed in once the whole road is known. */
   mysteries: number[] = [];
@@ -355,12 +364,12 @@ class Builder {
   mark() {
     return {
       cur: { ...this.cur },
-      lengths: [this.samples, this.gaps, this.pads, this.pieces, this.shortcuts, this.strips, this.reserved, this.rides, this.gates, this.hazards, this.mysteries, this.holes, this.walls, this.covers, this.forks].map((l) => l.length),
+      lengths: [this.samples, this.gaps, this.pads, this.pieces, this.shortcuts, this.strips, this.reserved, this.rides, this.gates, this.hazards, this.mysteries, this.holes, this.walls, this.covers, this.winds, this.forks].map((l) => l.length),
     };
   }
   undo(m: ReturnType<Builder['mark']>) {
     this.cur = m.cur;
-    [this.samples, this.gaps, this.pads, this.pieces, this.shortcuts, this.strips, this.reserved, this.rides, this.gates, this.hazards, this.mysteries, this.holes, this.walls, this.covers, this.forks].forEach((l, i) => (l.length = m.lengths[i]));
+    [this.samples, this.gaps, this.pads, this.pieces, this.shortcuts, this.strips, this.reserved, this.rides, this.gates, this.hazards, this.mysteries, this.holes, this.walls, this.covers, this.winds, this.forks].forEach((l, i) => (l.length = m.lengths[i]));
   }
 }
 
@@ -470,7 +479,7 @@ function dress(w: Way, style: WayStyle, rng: Rng): Way {
       for (const at of [mid - 24, mid + 2]) for (const lat of [-2.7, 2.7]) hazard('stomper', at, lat, rng.range(2.4, 3.2));
       break;
     case 'wide':
-      wide(5.4, true);
+      wide(8, true);
       break;
     case 'pinball': {
       wide(6.6, true);
@@ -531,6 +540,10 @@ function addPiece(b: Builder, kind: PieceKind, rng: Rng) {
     return h;
   };
   const reserve = (points: Vec3[]) => points.forEach((p) => b.reserved.push({ p, lo: start, hi: b.samples.length + 30 }));
+  /** Keeps other road clear of the edges of a wide piece, not just of its middle. */
+  const spread = () => {
+    for (let i = start; i < b.samples.length; i += 5) if (S[i].hw > 6) reserve([-1, 1].map((side) => pointAt(S[i], side * (S[i].hw - 3))));
+  };
   /** The long way round: out to one side and back onto the same line. */
   const detour = (drop: number) => {
     const dir = rng.sign();
@@ -913,7 +926,7 @@ function addPiece(b: Builder, kind: PieceKind, rng: Rng) {
       // Swings out over the first stretch and back over the last.
       const out = (z: number) => smooth(clamp(z / R, 0, 1)) * smooth(clamp((length - z) / R, 0, 1));
       const hill = (z: number) => smooth(clamp((z - LEVEL) / 46, 0, 1)) * smooth(clamp((length - LEVEL - z) / 46, 0, 1));
-      const length = kind === 'crossover' ? 206 : rng.range(190, 215);
+      const length = kind === 'crossover' ? 206 : rng.range(178, 202);
       const styles = rng.shuffle<WayStyle>(['cave', 'alley', 'thin', 'hop', 'swing', 'stomp', 'wide', 'pinball', 'jelly', 'holes']);
       // At least one way is closed in, for a change of scene.
       if (!styles.slice(0, 2).some((s) => s === 'cave' || s === 'alley')) styles.unshift(rng.pick(['cave', 'alley'] as const));
@@ -997,6 +1010,114 @@ function addPiece(b: Builder, kind: PieceKind, rng: Rng) {
       const ease = (u: number) => smooth(Math.min(1, u * 25, (1 - u) * 25));
       b.emit(L, { k: (u) => (dir * Math.PI * 1.5 * ease(u)) / (L * 0.96), slope: rise(h, L), hw: 4.8, rail: dir > 0 ? 'L' : 'R' });
       b.emit(r + 26, { hw: 4.8 });
+      break;
+    }
+    case 'speedway': {
+      // Room for everyone side by side, tipped into long fast bends.
+      b.emit(24, { hw: 9 });
+      let dir: number = turnDir(1.6);
+      const n = rng.int(2, 3);
+      for (let j = 0; j < n; j++) {
+        const a = rng.range(1, 1.7);
+        const L = Math.round(a * rng.range(48, 58));
+        b.emit(L, { k: bend(dir * a, L), hw: 11, lean: 1.7, slope: rise(rng.range(-7, 7), L) });
+        for (const lat of [-6, 0, 6]) if (rng.chance(0.5)) boost(b.samples.length - start - (L >> 1), lat);
+        dir = -dir;
+      }
+      b.emit(20, { hw: 9 });
+      spread();
+      break;
+    }
+    case 'plaza': {
+      // An open square with things dotted about. Any line through will do.
+      const L = 136;
+      const a = rng.range(0.3, 0.7) * turnDir(0.6);
+      b.emit(L, { hw: 14, k: bend(a, L) });
+      const placed: { i: number; lat: number }[] = [];
+      for (let tries = 0; tries < 120 && placed.length < 17; tries++) {
+        const p = { i: start + rng.int(34, L - 34), lat: rng.range(-11, 11) };
+        if (placed.some((q) => Math.hypot(q.i - p.i, q.lat - p.lat) < 7.5)) continue;
+        placed.push(p);
+        if (placed.length % 3 === 0) boost(p.i - start - 2, p.lat);
+        else hazard(placed.length % 3 === 1 ? 'pillar' : 'bumper', p.i, p.lat);
+      }
+      spread();
+      break;
+    }
+    case 'lanes': {
+      // Three lanes side by side, and nothing but nerve to stop you changing over.
+      const L = 134;
+      b.emit(L, { hw: 11 });
+      const kinds = rng.shuffle(['boost', 'jelly', 'holes'] as const);
+      kinds.forEach((lane, j) => {
+        const mid = (j - 1) * 7.2;
+        if (lane === 'boost') {
+          for (const at of [30, 60, 90]) boost(at, mid);
+          for (const at of [50, 80]) hazard('pillar', start + at, mid + rng.sign() * 1.6);
+        } else if (lane === 'jelly') b.pads.push({ kind: 'jelly', i0: start + 30, i1: start + 100, lat: mid, halfWidth: 3, up: 12, forward: 0 });
+        else for (const at of [36, 60, 84]) b.holes.push({ i0: start + at, i1: start + at + 6, l0: mid - 2.4, l1: mid + 2.4, ride: -1 });
+      });
+      spread();
+      break;
+    }
+    case 'dunes': {
+      // Broad humps, taken fast enough to leave the ground.
+      const waves = rng.int(3, 4);
+      const L = waves * 40;
+      const amp = rng.range(0.3, 0.38);
+      b.emit(24, { hw: 9 });
+      b.emit(L, { hw: 10, slope: (u) => amp * Math.sin(u * waves * Math.PI * 2) - 0.03 });
+      for (let j = 0; j < waves; j++) boost(24 + j * 40 + 32, rng.range(-7, 7));
+      b.emit(24, { hw: 9 });
+      spread();
+      break;
+    }
+    case 'hourglass': {
+      // Broad, then barely wider than a car, and again. Everyone wants the same bit of road.
+      const L = 168;
+      const a = rng.range(0.2, 0.5) * turnDir(0.5);
+      b.emit(L, { hw: 12, k: bend(a, L) });
+      for (let i = 0; i < L; i++) S[start + i].hw = 7.4 + 4.8 * Math.cos((i / L) * Math.PI * 4);
+      for (const at of [L >> 1, L - 22]) boost(at - 2, rng.range(-6, 6));
+      spread();
+      break;
+    }
+    case 'crossing': {
+      // A broad road with traffic going the other way: sideways.
+      const L = 122;
+      b.emit(L, { hw: 10 });
+      let side: number = rng.sign();
+      for (const at of [30, 50, 70, 90]) {
+        hazard('slider', start + at, side * 7.6, rng.range(0.9, 1.4));
+        side = -side;
+      }
+      spread();
+      break;
+    }
+    case 'gusts': {
+      b.emit(24, { hw: 5.6 });
+      let side: number = rng.sign();
+      for (let j = 0; j < 3; j++) {
+        const i0 = b.samples.length;
+        b.emit(28, { hw: 5.6 });
+        b.winds.push({ i0, i1: i0 + 28, push: side * 34 });
+        b.emit(12, { hw: 5.6 });
+        side = -side;
+      }
+      b.emit(12, { hw: 5.6 });
+      break;
+    }
+    case 'islands': {
+      // Broad slabs of road, adrift.
+      b.emit(34, { hw: 7 });
+      const n = rng.int(3, 4);
+      for (let j = 0; j < n; j++) {
+        b.gap(rng.range(12, 15), rng.range(-3, 0.4), 'hop');
+        const a = rng.range(-0.35, 0.35);
+        b.emit(36, { hw: 8.5, k: (u) => (u > 0.4 && u < 0.7 ? a / 11 : 0) });
+      }
+      b.emit(14, { hw: 7 });
+      spread();
       break;
     }
     case 'stompers':
@@ -1167,16 +1288,28 @@ function planPieces(rng: Rng): PieceKind[] {
   const cuts = rng.shuffle<PieceKind>(['bridge', 'leap', rng.chance(0.55) ? 'plunge' : 'skylift']);
   const ups = rng.shuffle<PieceKind>(['wallup', 'coil', 'giants', 'cannon']);
   const downs = rng.shuffle<PieceKind>(['cliff', 'skydive', 'helter', 'skijump']);
-  const wild = rng.shuffle<PieceKind>(['loops', 'megaloop', 'mystery', 'pinball', 'wreckers', 'sweepers', 'boulders', 'jelly', 'geysers', 'stompers', 'cheese', 'slalom']);
+  const wild = rng.shuffle<PieceKind>(['loops', 'megaloop', 'mystery', 'pinball', 'wreckers', 'sweepers', 'boulders', 'jelly', 'geysers', 'stompers', 'cheese', 'slalom', 'gusts']);
   // Every course has places where flat out is the wrong speed.
   const slow = rng.shuffle<PieceKind>(['hairpins', 'corners', 'chicane', 'corkscrew', 'trapdoors']);
   // More than one way to go, twice, and somewhere to drive through or under in between.
   const forks = rng.shuffle<PieceKind>(['fork', 'threeways', 'crossover']);
   const covered = rng.shuffle<PieceKind>(['cave', 'alley', 'overpass']);
   const plain = rng.shuffle<PieceKind>(['hop', 'ramp', 'stairs', 'curve', 'curve', 'sbend', 'narrow', 'hills', 'dive']);
-  const out = [wild[0], ups[0], forks[0], slow[0], downs[0], cuts[0], covered[0], ups[1], slow[1], cuts[1], downs[1], forks[1]];
+  // Broad road for everyone to spread out on.
+  const wide = rng.shuffle<PieceKind>(['speedway', 'plaza', 'lanes', 'dunes', 'hourglass', 'crossing', 'islands']);
+  // Two mountains. What comes on the way up, on top and on the way down is different every time, but never two of a kind in a row.
+  const odd = [rng.pick([wild[0], covered[0]])];
+  const kinds = [forks, slow, cuts, wide];
+  const lone = rng.int(0, 1);
+  const [first, second] = [0, 1].map((j) => rng.shuffle(j === lone ? [...kinds, odd] : kinds));
+  if (first[first.length - 1] === second[0]) second.push(second.shift()!);
+  const half = (order: PieceKind[][], j: number) => {
+    const rest = order.map((k) => (k === odd ? k[0] : k[j]));
+    return [rest[0], ups[j], rest[1], rest[2], downs[j], ...rest.slice(3)];
+  };
+  const out = [...half(first, 0), ...half(second, 1)];
   // Sometimes one last surprise before the line.
-  if (rng.chance(0.5)) out.push(rng.pick([plain[0], wild[1], covered[1]]));
+  if (rng.chance(0.4)) out.push(rng.pick([plain[0], wild[1], covered[1], wide[2]]));
   return out;
 }
 
@@ -1190,7 +1323,7 @@ function addWarps(b: Builder, seed: number) {
     for (let j = i; j < i + n; j++) if (S[j].gap || Math.abs(S[j].k) > 0.012 || Math.abs(S[j].slope) > 0.3) return false;
     return true;
   };
-  const quiet = (i: number, j: number) => !b.forks.some((f) => f.i0 - 6 < j && f.i1 + 6 > i) && !b.covers.some((c) => c.i0 - 4 < j && c.i1 + 4 > i) && !b.holes.some((h) => h.i0 < j && h.i1 > i) && !b.walls.some((w) => w.i < j && w.i > i - 8) && !b.hazards.some((h) => h.to < j && h.idx > i) && !b.pads.some((p) => p.kind !== 'boost' && p.i0 < j && p.i1 > i);
+  const quiet = (i: number, j: number) => !b.forks.some((f) => f.i0 - 6 < j && f.i1 + 6 > i) && !b.covers.some((c) => c.i0 - 4 < j && c.i1 + 4 > i) && !b.holes.some((h) => h.i0 < j && h.i1 > i) && !b.winds.some((w) => w.i0 < j && w.i1 > i) && !b.walls.some((w) => w.i < j && w.i > i - 8) && !b.hazards.some((h) => h.to < j && h.idx > i) && !b.pads.some((p) => p.kind !== 'boost' && p.i0 < j && p.i1 > i);
   const path = (from: number, lat: number, to: number, kind: 'tube' | 'cannon', up = 0): Vec3[] => {
     const p = pointAt(S[from], lat);
     p.y += up;
@@ -1259,7 +1392,7 @@ function addWarps(b: Builder, seed: number) {
   let made = 0;
   for (const i of spots) {
     if (made >= 3) break;
-    if (used.some((u) => Math.abs(u - i) < 80) || !clear(i - 46, 52) || !quiet(i - 50, i + 6)) continue;
+    if (used.some((u) => Math.abs(u - i) < 80) || S[i].hw > 7 || !clear(i - 46, 52) || !quiet(i - 50, i + 6)) continue;
     if (b.shortcuts.some((c) => i > c.from - 6 && i < c.off + 12)) continue;
     const up = made % 2 ? -4.2 : 2.8;
     const lat = rng.sign() * (S[i].hw + 4.2);
@@ -1333,8 +1466,8 @@ function finishTrack(seed: number, b: Builder, grid: Map<string, number[]>): Tra
   const forks: Fork[] = b.forks.map((f) => ({ i0: f.i0, i1: f.i1, ways: f.ways.map(() => next++) }));
   const s = b.samples;
   // Ease width changes so the road tapers instead of stepping.
-  for (let i = 1; i < s.length; i++) if (!s[i].gap && !s[i - 1].gap) s[i].hw = Math.min(s[i].hw, s[i - 1].hw + 0.25);
-  for (let i = s.length - 2; i >= 0; i--) if (!s[i].gap && !s[i + 1].gap) s[i].hw = Math.min(s[i].hw, s[i + 1].hw + 0.25);
+  for (let i = 1; i < s.length; i++) if (!s[i].gap && !s[i - 1].gap) s[i].hw = Math.min(s[i].hw, s[i - 1].hw + 0.4);
+  for (let i = s.length - 2; i >= 0; i--) if (!s[i].gap && !s[i + 1].gap) s[i].hw = Math.min(s[i].hw, s[i + 1].hw + 0.4);
 
   let minY = Infinity;
   let maxY = -Infinity;
@@ -1360,7 +1493,7 @@ function finishTrack(seed: number, b: Builder, grid: Map<string, number[]>): Tra
   }
   const track = {
     seed, samples: s, gaps: b.gaps, pads: b.pads, pieces: b.pieces, mainLen, strips, shortcuts: b.shortcuts,
-    rides: b.rides, gates: b.gates, hazards: b.hazards, holes: b.holes, walls: b.walls, covers: b.covers, forks, checkpoints: marks,
+    rides: b.rides, gates: b.gates, hazards: b.hazards, holes: b.holes, walls: b.walls, covers: b.covers, winds: b.winds, forks, checkpoints: marks,
     startIdx: 14, finishIdx: mainLen - 44, minY, maxY, grid,
   };
   return { ...track, crates: placeCrates(track, seed) };
@@ -1452,7 +1585,7 @@ export function project(track: Track, near: number, p: Vec3): Projection {
 export function roadBelow(track: Track, p: Vec3, maxDrop = Infinity): Projection | null {
   let best: Projection | null = null;
   const near = new Map<number, { i: number; d: number }>();
-  forNear(track.grid, p.x, p.z, 1, (i) => {
+  forNear(track.grid, p.x, p.z, 2, (i) => {
     const q = track.samples[i];
     if (q.gap || q.p.y > p.y + 2) return;
     const d = (q.p.x - p.x) ** 2 + (q.p.z - p.z) ** 2;
