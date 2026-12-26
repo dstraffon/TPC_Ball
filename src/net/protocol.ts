@@ -1,4 +1,5 @@
 import { Style, cleanStyle } from '../racers';
+import { Best, RecordNews, isBest } from '../records';
 import { Difficulty } from '../sim/bot';
 import { DRAFT_BY, DraftBy, MatchData, TARGETS, Target } from '../sim/match';
 import { MINIS } from '../sim/mini';
@@ -6,7 +7,7 @@ import { RaceEvent } from '../sim/race';
 import { UPGRADES } from '../sim/upgrades';
 
 /** Raise this whenever the messages or the race rules change, so mismatched copies refuse to mix. */
-export const VERSION = 23;
+export const VERSION = 24;
 export const NAME_LENGTH = 12;
 
 export type Phase = 'lobby' | 'spin' | 'race' | 'results' | 'draft' | 'champion';
@@ -31,6 +32,8 @@ export interface Sync {
   match: MatchData;
   /** Finishing times, or null for did not finish. */
   times: (number | null)[];
+  /** The course record after the latest race, or null if there is none or it was no race. */
+  record: RecordNews | null;
   /** Seconds left for the current pick. */
   pickLeft: number;
   /** Seconds since the wheel or the slot machine started, while it is on. */
@@ -54,10 +57,14 @@ export function checkSync(s: Sync): Sync {
     num(m.seed) && num(m.round) && DRAFT_BY.includes(m.draftBy) && TARGETS.includes(m.target) && m.history.length <= 50 && m.history.every(everyone) &&
     m.minis.length <= m.history.length && m.minis.every(everyone) &&
     (!m.mini || (Object.hasOwn(MINIS, m.mini.id) && (!m.mini.order || everyone(m.mini.order)) && m.mini.tally.length <= 4 && m.mini.tally.every(num))) &&
-    s.times.every((t) => t === null || num(t)) && m.loadouts.length === 4 &&
+    s.times.every((t) => t === null || num(t)) && (s.record === null || (isBest(s.record.best) && (s.record.old === null || isBest(s.record.old)))) && m.loadouts.length === 4 &&
     m.loadouts.every((l) => l.actives.length <= 5 && l.actives.every((a) => upgrade(a.id) && num(a.level)) && Object.entries(l.passives).every(([k, n]) => upgrade(k) && num(n))) &&
     (!m.draft || (m.draft.options.every(upgrade) && m.draft.picks.every(upgrade) && m.draft.order.every(seat)));
   if (!ok) throw new Error('Bad message from host');
   s.seats = s.seats.map((q) => ({ name: cleanName(q.name), human: !!q.human, style: cleanStyle(q.style) }));
+  if (s.record) {
+    const tidy = (b: Best): Best => ({ time: b.time, name: b.name && cleanName(b.name) });
+    s.record = { best: tidy(s.record.best), old: s.record.old && tidy(s.record.old), fresh: !!s.record.fresh };
+  }
   return s;
 }

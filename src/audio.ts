@@ -83,6 +83,7 @@ export class Sound {
   mega() { [130, 196, 262, 392].forEach((f, i) => this.tone('sawtooth', f, f * 1.5, 0.22, 0.25, i * 0.09)); }
   rumble() { this.hiss(500, 1.4, 1); this.tone('sine', 70, 25, 1.3, 0.9); }
   fall() { this.tone('sine', 700, 90, 0.8, 0.45); }
+  hoot() { this.tone('sine', 420, 340, 0.22, 0.6); this.tone('sine', 420, 300, 0.4, 0.6, 0.28); }
   tick() { this.tone('square', 1500, 900, 0.03, 0.16); }
   lever() { this.tone('triangle', 420, 110, 0.22, 0.6); this.hiss(1800, 0.12, 0.4, 0.2); }
   reel() { this.tone('triangle', 260, 120, 0.12, 0.8); this.hiss(1200, 0.08, 0.5); }
@@ -106,6 +107,12 @@ export class Sound {
     this.hiss(3000, 0.5, 0.8, 1.3);
     [[494, 1.32], [659, 1.46], [831, 1.6], [988, 1.74]].forEach(([f, t]) => this.tone('square', f, f * 1.02, 0.16, 0.26, t));
     [659, 831, 988, 1319].forEach((f) => this.tone('square', f, f, 0.9, 0.15, 1.92));
+  }
+  /** A course record falls: the clock ticks up, stops dead, and a bell rings it in. */
+  record(wait: number) {
+    for (let i = 0; i < 6; i++) this.tone('square', 1100 + i * 130, 900 + i * 130, 0.04, 0.22, wait + i * 0.06);
+    this.hiss(3200, 0.4, 0.7, wait + 0.4);
+    [784, 1175, 1568, 2349].forEach((f, i) => this.tone('triangle', f, f, 1.3 - i * 0.2, 0.4, wait + 0.4 + i * 0.05));
   }
   fanfare() { [523, 659, 784, 1047].forEach((f, i) => this.tone('square', f, f, i === 3 ? 0.6 : 0.16, 0.3, i * 0.13)); }
 }

@@ -24,6 +24,7 @@ npm run build    # one self-contained file: dist/index.html
 | Tab (hold) | Compare everyone's stats and upgrades |
 | Esc or P | Pause (online, the menu opens but the race goes on) |
 | M | Sound on or off |
+| A and D, or left and right | Once you have finished: watch someone else |
 | Enter | Skip ahead once you have finished |
 | W A S D or arrows, then Space or Enter | Choose an upgrade in the draft (1 to 5 picks one directly) |
 | Space or Enter | Skip the wheel or the slot machine |
@@ -38,7 +39,8 @@ npm run build    # one self-contained file: dist/index.html
 - Mystery pipes block the whole road. One saves you a few seconds, one barely gets you past, and one goes back. They keep swapping.
 - The road forks twice on every course, into two or three ways that part at a striped post with a yellow arrow sign and meet again later. Each way is its own challenge, such as a cave, an alley between buildings, a thin ledge, a jump or wrecking balls. Sometimes two ways cross, one over the other.
 - Caves, alleys and rows of low bridges also turn up on the main road. Their walls stop you from falling off, but scraping along them costs speed. Steer round the striped posts.
-- Shortcuts are hidden and nothing points to them. Up to three pipes and cannons hang beside the road: a small gold star on the edge marks where to jump out to one, or roll off and drop to one below. A red hatch keeps shutting them, so time it. Each saves a second or two. There is also a thin bridge above a detour (a tiny purple pad throws you up), a thin road below a bend, and a spiral with a gap in its rail or another tiny pad. Thin roads have a hole to jump and a wrecking ball on guard. Fall off one and you restart from where you left the main road.
+- Every course has at least two broad stretches with room to race side by side: banked speedway bends, an open square full of posts and bumpers, three lanes to choose from, dunes, an hourglass, buses crossing the road, or floating islands to hop between. Fans beside the road blow you sideways.
+- Shortcuts are hidden and nothing points to them. Up to three pipes and cannons hang beside the road: a small gold star on the edge marks where to jump out to one, or roll off and drop to one below. They are always open. Each saves a second or two. There is also a thin bridge above a detour (a tiny purple pad throws you up), a thin road below a bend, and a spiral with a gap in its rail or another tiny pad. Thin roads have a hole to jump and a wrecking ball on guard. Fall off one and you restart from where you left the main road.
 - Green hoops are checkpoints. Once past one, a fall never puts you back before it, apart from a few metres of run-up. Only the wrong mystery pipe can. Fall three times without reaching the next one and you are carried on to it.
 - Before each round a wheel spins to pick the environment, and before each mini game a slot machine picks the game. Only places and games that have not come up yet are on them. Space, Enter or **Skip** stops them at once, and a second press starts the round. Online, only the host can skip.
 - From the second race on, each race has a twist, such as giant balls, slippery roads or turbo speed.
@@ -52,6 +54,9 @@ npm run build    # one self-contained file: dist/index.html
 - Picking an upgrade again makes it stronger. A sixth ability replaces your lowest-level one.
 - The dots above each ability are the rivals it would reach now, in their colours. An arrow means they are behind you. On the road, the same rivals have a ring around them, which turns red while your missile is after them.
 - During a race there is one line of text at a time, above the abilities. It tells you who hit you and with what. While a rival has your controls flipped, a pink frame and a countdown show how long is left. Falling off or popping also gets you a big "You got Squee'd!", with the name of the rival who did it if there was one.
+- The label at the top left says which round it is, and whether you are racing or playing for the draft. The see-through map on the right shows the whole course from above with everyone on it. The yellow part is behind you. It shows every way through a fork, but no shortcuts.
+- Two seconds after you finish a race, the camera follows someone who is still driving, a friend if there is one.
+- The results show the course record: the best time a person (not a bot) has set in that environment. Beat it and it gets a gold plaque. Records are kept in your browser. In a lobby the host's records count, and guests keep a copy of any that are set.
 - 30 seconds after the first finisher, everyone still racing is ranked by distance.
 
 ## Platform Battle
@@ -73,19 +78,24 @@ With **Draft order** set to **Mini games**, in the settings and in the lobby, ev
 | --- | --- |
 | Platform Battle | Knock everyone off with abilities and weapons, as above |
 | Color Panic | A color is called and every other tile drops |
-| Hot Potato | Touch someone to hand over the bomb before it blows |
+| Hot Potato | Touch someone to hand over the bomb before it blows. It cannot go straight back |
 | Bar Hop | Jump the sweeping bar, which speeds up and turns back |
 | Paint Party | Paint the most tiles. Buckets make a big splash |
 | Candy Rain | Catch candy and stars, dodge bombs |
 | Egg Heist | Carry eggs to your nest and rob the others |
 | Thin Ice | The ice breaks behind you, so keep moving |
 | Cannon Alley | Get out of the way of cannons that light up before they fire |
-| Snowball Fight | Space throws a snowball. Every hit is a point |
+| Snowball Fight | Space throws a snowball. A hit earns a point and costs the other one |
 | Crown Thief | Score for every second you wear the crown |
 | Beach Bash | Knock beach balls into the other goals, not your own |
-| Balloon Bounce | Pump for points, but stop before the balloon bursts |
+| Balloon Bounce | Pump for points, but stop before the balloon bursts. Curtains hide the others until the round ends |
+| Button Basher | Hammer Space to lift your rocket |
+| Critter Count | Count the ducks, pigs or frogs that rush past |
+| Quick Draw | Press Space when the lamp turns green, and not before |
+| Copy Cat | Watch a row of arrows, then repeat it |
+| Night Owl | Sneak across while the owl sleeps, and freeze when it looks |
 
-Each takes between half a minute and a minute, and no game comes up twice until all twelve have been played. Level scores go to whoever got there first.
+Each takes between half a minute and a minute, and no game comes up twice until all of them have been played. Level scores go to whoever got there first.
 
 ## Garage
 
@@ -116,7 +126,7 @@ VITE_PEER_HOST=localhost:9000 npm run dev
 | --- | --- |
 | `src/sim/mini.ts` | The list of mini games, their names and rules text, and which comes up when |
 | `src/sim/minis` | Rules and bots of each mini game. `base.ts` has what they share |
-| `src/render/minis.ts` | What each mini game looks like, with `minisMore.ts` for the newer six and `miniKit.ts` for what they share |
+| `src/render/minis.ts` | What each mini game looks like, with `minisMore.ts` and `minisStand.ts` for the newer ones and `miniKit.ts` for what they share |
 | `src/sim/upgrades.ts` | Upgrades, base speed, jump, health and cooldowns |
 | `src/sim/track.ts` | Course pieces and how they are mixed |
 | `src/sim/toys.ts` | Loops, walls, dives, cannons and pipes, and the things that swing, spin, stomp and roll |
@@ -144,7 +154,9 @@ VITE_PEER_HOST=localhost:9000 npm run dev
 | `src/ui/garage.ts`, `src/render/showroom.ts` | The garage screen and its turntable |
 | `src/render/gadgets.ts` | The contraption that pops out of a ball for each active ability. For show only, and it should match the icon |
 | `src/render/flames.ts` | The burning tail and tracks of anyone who is boosted, by a pad or by Speed Boost |
+| `src/records.ts`, `src/ui/record.ts` | Course records, and how the results show them. When courses get clearly longer or shorter, change `KEY` so that old times stop counting |
 | `src/ui/spin.ts` | The wheel and the slot machine, and how long they take. They only show what the match has already picked |
 | `src/ui/emblems.ts` | The picture of each environment and mini game on them. A new one needs an entry here |
+| `src/ui/map.ts` | The see-through course map |
 | `src/ui/icons.ts` | The character and colour for each upgrade |
 | `src/ui`, `src/style.css` | Menus, HUD and draft screen |

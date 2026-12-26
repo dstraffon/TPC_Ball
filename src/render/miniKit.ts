@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { orb, part, prop, tube } from './scenery/kit';
+import { canvasTexture, orb, part, prop, tube } from './scenery/kit';
 import { Theme } from './theme';
 
 /** What the looks of all mini games share. */
@@ -34,3 +34,35 @@ export const rail = (long: number, color: string, knob: string) => [
   part(orb(0.7), knob, { at: [long / 2, 0.55, 0] }),
   part(orb(0.7), knob, { at: [-long / 2, 0.55, 0] }),
 ];
+
+/** A few big letters that float over something. */
+export class Tag {
+  readonly sprite = new THREE.Sprite(new THREE.SpriteMaterial({ depthTest: false, transparent: true, fog: false }));
+  private shown: string | null = null;
+
+  constructor() {
+    this.sprite.scale.set(4, 1.5, 1);
+    this.sprite.renderOrder = 5;
+  }
+  /** Says whether the text is new. */
+  set(text: string): boolean {
+    if (text === this.shown) return false;
+    this.shown = text;
+    this.sprite.visible = !!text;
+    const m = this.sprite.material;
+    m.map?.dispose();
+    m.map = canvasTexture(256, 96, (c) => {
+      c.font = `${text.length > 3 ? 54 : 74}px Chango, sans-serif`;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.lineJoin = 'round';
+      c.lineWidth = 14;
+      c.strokeStyle = INK;
+      c.strokeText(text, 128, 52, 236);
+      c.fillStyle = '#ffffff';
+      c.fillText(text, 128, 52, 236);
+    });
+    m.needsUpdate = true;
+    return true;
+  }
+}

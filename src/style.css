@@ -54,6 +54,13 @@ kbd {
 .score u { width: 56px; height: 10px; border-radius: 99px; background: #1a103030; overflow: hidden; }
 .score i { display: block; height: 100%; }
 
+/* Which round it is, and what it is for. The same on every screen. */
+.round { display: inline-flex; align-items: center; gap: 11px; width: max-content; padding: 5px 5px 5px 16px; border-radius: 99px; background: var(--ink); color: #fff; font: 400 22px/1 Chango, sans-serif; text-shadow: none; }
+.round:empty { display: none; }
+.round b { font-weight: 400; }
+.round i { font-style: normal; padding: 6px 13px 7px; border-radius: 99px; background: #b90fbd; }
+.round .draft { background: var(--yellow); color: var(--ink); }
+
 /* Screens */
 .screen { position: fixed; inset: 0; display: none; }
 [data-screen=title] #title, [data-screen=settings] #settings, [data-screen=help] #help, [data-screen=garage] #garage, [data-screen=friends] #friends, [data-screen=lobby] #lobby, [data-screen=spin] #spin, [data-screen=results] #results, [data-screen=draft] #draft, [data-screen=champion] #champion { display: grid; }
@@ -165,7 +172,6 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 #spin::before { content: ''; position: absolute; inset: -60%; background: repeating-conic-gradient(from 0deg at 62% 50%, #ffffff1f 0 9deg, #0000 9deg 18deg); }
 #spin > * { position: relative; }
 #spin-text { display: grid; gap: 14px; justify-items: start; }
-#spin-round { font: 400 22px/1 Chango, sans-serif; padding: 9px 16px 7px; border-radius: 99px; background: var(--ink); color: #fff; }
 #spin h2 { font-size: clamp(40px, min(6vw, 13vh), 92px); color: #fff; -webkit-text-stroke: .16em var(--ink); paint-order: stroke fill; }
 #spin.landed h2 { color: var(--yellow); animation: slam .3s cubic-bezier(.3, 1.5, .5, 1); }
 #spin-detail { max-width: 26em; font-size: 20px; font-weight: 700; line-height: 1.25; color: #fff; }
@@ -223,17 +229,23 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 /* HUD: small, still and out of the way, so the road gets the attention. */
 #hud { pointer-events: none; color: #fff; text-shadow: 0 1px 3px #1a1030cc; }
 #hud > * { position: absolute; }
-#course { top: 24px; left: 50%; width: min(420px, 40vw); height: 6px; transform: translateX(-50%); border-radius: 9px; background: #1a103099; }
-#course b { position: absolute; right: -4px; top: -6px; width: 6px; height: 18px; background: repeating-conic-gradient(#fff 0 25%, var(--ink) 0 50%) 0 0/6px 6px; }
-#course i { position: absolute; top: -4px; margin-left: -7px; width: 14px; height: 14px; }
-#course i.me { width: 20px; height: 20px; top: -7px; margin-left: -10px; box-shadow: 0 0 0 2px #fff; }
+#hud .round { top: 14px; left: 16px; }
+#map { top: 128px; right: 16px; width: 168px; height: min(315px, 100vh - 262px); opacity: .8; }
+#map svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#map path { fill: none; stroke: #ffffffb0; stroke-width: 3.5; stroke-linejoin: round; stroke-linecap: round; }
+#map .edge { stroke: #1a1030b0; stroke-width: 8; }
+#map .done { stroke: var(--yellow); stroke-width: 4; stroke-linecap: butt; }
+#map .flag rect { fill: #fff; stroke: var(--ink); stroke-width: 2; }
+#map .flag path { fill: var(--ink); stroke: none; }
+#map circle { stroke: var(--ink); stroke-width: 1.5; }
+#map .me { stroke: #fff; stroke-width: 3; }
 #board { top: 14px; right: 16px; display: grid; gap: 2px; font-size: 15px; background: #1a103080; border-radius: 14px; padding: 7px 12px 5px; text-shadow: none; }
 #board li { display: grid; grid-template-columns: 12px 96px 24px; align-items: center; gap: 8px; }
 #board .ball { width: 12px; height: 12px; }
 #board span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #board b { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
 #board .me { font-weight: 800; color: var(--yellow); }
-#feed { top: 130px; right: 20px; display: grid; gap: 4px; justify-items: end; font-size: 15px; }
+#feed { top: 14px; right: 200px; display: grid; gap: 4px; justify-items: end; font-size: 15px; }
 #place { left: 24px; bottom: 20px; font-size: clamp(36px, 4.6vw, 58px); text-shadow: 0 .06em 0 var(--ink); }
 #dash { left: 50%; bottom: 20px; transform: translateX(-50%); display: grid; gap: 10px; justify-items: center; }
 #line { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 28px; font-size: 17px; font-weight: 700; white-space: nowrap; }
@@ -296,8 +308,8 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 #big.hit { animation: hit .25s ease-out; }
 @keyframes hit { from { transform: scale(1.2); opacity: 0; } }
 
-/* Battles, the mini game with a race's keys and abilities: lives instead of places, and no course to be along. */
-.battle #course { display: none; }
+/* Battles, the mini game with a race's keys and abilities: lives instead of places, and no course to map. */
+.battle #map { display: none; }
 .hearts { display: inline-flex; gap: 3px; vertical-align: middle; }
 .hearts svg { width: 13px; height: 12px; fill: #ff4b5c; }
 .hearts .gone { fill: #ffffff40; }
@@ -311,8 +323,12 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 #slots strong { position: absolute; right: -6px; bottom: -5px; padding: 3px 6px 1px; border-radius: 99px; background: var(--ink); font-size: 13px; line-height: 1; text-shadow: none; }
 #slots strong:empty { display: none; }
 
+/* Watching the others after finishing: our own abilities and health are of no use. */
+.watching :is(#health, #slots) { display: none; }
+#line > span { opacity: .8; margin-left: 6px; }
+
 /* Mini games: no road, no abilities, and one thing to watch at the top. */
-.mini :is(#course, #speedo, #health, #slots) { display: none; }
+.mini :is(#map, #speedo, #health, #slots) { display: none; }
 .mini #board b { min-width: 1em; }
 .mini #board li { grid-template-columns: 12px 96px auto; }
 .mini #place small { font-size: .5em; margin-left: .4em; }
@@ -400,6 +416,8 @@ body:not(.mini) #call, body:not(.mini, .battle) #intro { display: none; }
 #results, #champion { justify-items: start; align-content: center; padding: 24px clamp(16px, 5vw, 72px); overflow: auto; }
 .panel { position: relative; background: #f7f6fa; border: 5px solid var(--ink); box-shadow: inset 0 -12px 0 #dddbe4; border-radius: 40px; padding: clamp(22px, 4vw, 40px); width: min(620px, 100%); }
 .panel > .logo { position: absolute; right: 18px; top: -48px; width: 136px; rotate: 5deg; pointer-events: none; }
+.panel > .round { margin-bottom: 12px; }
+#draft .round { margin-bottom: 8px; }
 .panel h2 { font-size: clamp(32px, 5vw, 50px); }
 .panel h2 + p { margin-top: 10px; }
 .panel ol { margin: 22px 0; display: grid; gap: 6px; }
@@ -411,6 +429,21 @@ body:not(.mini) #call, body:not(.mini, .battle) #intro { display: none; }
 .panel li.me { background: var(--yellow); }
 .panel li > span.extra:not(.score) { flex: none; display: inline-flex; align-items: center; gap: 3px; padding: 2px 10px 0 5px; border-radius: 99px; background: #2fae4a; color: var(--ink); font-size: 16px; font-weight: 800; }
 .extra .nut { width: 22px; height: 22px; }
+/* The course record: one line, or a plaque that crashes in when it is beaten. */
+#record:empty { display: none; }
+#record { margin: -8px 0 20px; }
+#record .calm { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; padding: 0 16px; }
+#record .calm b { font-size: 19px; font-variant-numeric: tabular-nums; }
+.broken { position: relative; display: flex; align-items: center; gap: 14px; margin: 0 -26px; padding: 22px 34px 20px 26px; rotate: -2deg; animation: stamp .5s var(--wait, .3s) cubic-bezier(.3, 1.3, .5, 1) backwards; }
+.broken > * { position: relative; }
+.broken .plaque { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 7px 0 #1a103050); }
+.broken .watch { flex: none; width: 104px; height: 118px; margin: -26px 0 -8px; animation: cheer .42s calc(var(--wait, .3s) + .5s) 8 alternate cubic-bezier(.3, 0, .4, 1); transform-origin: 50% 100%; font-size: 3px; }
+.broken p { flex: 1; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 14px; line-height: 1.15; }
+.broken strong { grid-column: 1 / -1; font: 400 clamp(18px, 4.6vw, 30px)/1.1 Chango, sans-serif; color: #fff; -webkit-text-stroke: .2em var(--ink); paint-order: stroke fill; white-space: nowrap; }
+.broken b { grid-row: 2 / 4; font: 400 clamp(24px, 5vw, 36px)/1 Chango, sans-serif; white-space: nowrap; }
+.broken span { font-weight: 800; font-size: 17px; }
+.broken small { font-size: 15px; font-weight: 700; }
+@keyframes stamp { 0% { opacity: 0; transform: scale(3) rotate(14deg); } 55% { opacity: 1; transform: scale(.92) rotate(-3deg); } 80% { transform: scale(1.04); } }
 .loot { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
 .loot svg { width: 20px; height: 20px; display: block; }
 .loot:empty { display: none; }
@@ -535,8 +568,10 @@ body:not(.mini) #call, body:not(.mini, .battle) #intro { display: none; }
 @media (max-height: 760px) { .tag { padding: 10px 10px 8px; font-size: 15px; line-height: 1.2; gap: 2px; } #draft { --c: min(15.5vw, 23vh); } #counter { min-height: 84px; margin-top: 88px; } }
 
 @media (max-width: 900px) {
-  #course { left: 20px; transform: none; width: calc(100vw - 210px); }
-  #place { bottom: auto; top: 48px; left: 20px; font-size: 36px; }
+  .round { font-size: 18px; }
+  #map { width: 116px; height: min(218px, 100vh - 300px); right: 12px; }
+  #feed { top: 104px; right: auto; left: 20px; justify-items: start; }
+  #place { bottom: auto; top: 58px; left: 20px; font-size: 36px; }
   #where { top: 100px; }
   #speedo { width: 78px; right: 12px; } #speedo b { font-size: 20px; } #speedo span { font-size: 11px; }
   #slots { gap: 8px; } #slots li, #slots .key { width: 44px; } #slots .key { height: 44px; } #slots .key svg { width: 32px; height: 32px; } #slots em { line-height: 46px; }

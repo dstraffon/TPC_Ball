@@ -156,6 +156,25 @@ const GAMES: Record<MiniId, [tint: string, art: string]> = {
     <path d="M54 26L64 18M57 34L67 34" fill="none"/>
     <path d="M10 26C6 6 38 -2 46 12C52 14 53 26 46 30C46 36 42 38 38 38H18C13 38 11 32 10 26Z" fill="#ff3b2f"/>
     <path d="M17 38H39V47H17Z" fill="#fff"/><path d="M46 14C38 13 34 19 38 24" fill="none"/>${eyes(24, 21, 5, 13, [1.2, 0])}`],
+  mash: ['#ff5a4a', `
+    <path d="M22 44L10 56V42ZM42 44L54 56V42Z" fill="#1a7bff"/><path d="M26 50C24 58 30 58 32 63C34 58 40 58 38 50Z" fill="#ffd21f"/>
+    <path d="M32 2C44 10 46 24 44 48H20C18 24 20 10 32 2Z" fill="#fff"/><path d="M32 2C38 6 41 11 43 17H21C23 11 26 6 32 2Z" fill="#1a7bff"/>
+    ${eyes(32, 28, 5.5, 14, [0, -1])}${smile(32, 37, 9, 3)}`],
+  count: ['#8fdcff', `
+    <circle cx="26" cy="20" r="15" fill="#ffd21f"/><path d="M4 44C4 32 20 34 30 34C44 34 50 32 58 24C62 46 50 60 30 60C14 60 4 56 4 44Z" fill="#ffd21f"/>
+    <path d="M12 21C4 21 0 25 2 28C6 31 12 30 16 27Z" fill="#ff7a1f"/>${eyes(24, 16, 4.5, 11, [-1, 0])}<path d="M26 44C32 52 44 50 48 42" fill="none"/>`],
+  quick: ['#ffd21f', `
+    <path d="M32 50V63M22 63H42" fill="none"/><rect x="12" y="2" width="40" height="50" rx="14" fill="#3a3f66"/>
+    <circle cx="32" cy="27" r="16" fill="#25d653"/>${eyes(32, 23, 5, 13)}<path d="M25 32H39C38 39 26 39 25 32Z" fill="${INK}" stroke-width="2"/>
+    ${lines('M4 14L8 17M4 40L8 37M60 14L56 17M60 40L56 37', '#fff')}`],
+  copycat: ['#c49bff', `
+    <path d="M8 28L10 5L26 14H38L54 5L56 28C60 48 48 59 32 59S4 48 8 28Z" fill="#ff9a3d"/>
+    ${eyes(32, 28, 6, 18)}<path d="M29 37H35L32 41Z" fill="#ff4f9a" stroke-width="2"/><path d="M24 43C26 48 32 47 32 41C32 47 38 48 40 43" fill="none"/>
+    ${lines('M2 36L12 38M2 46L12 44M62 36L52 38M62 46L52 44', INK, 2)}`],
+  owl: ['#35408f', `
+    <path d="M10 6L22 14H42L54 6C58 26 58 62 32 62S6 26 10 6Z" fill="#9a6bea"/><path d="M20 46C20 38 44 38 44 46C44 58 20 58 20 46Z" fill="#e6d6ff" stroke-width="2.500"/>
+    <circle cx="21" cy="27" r="10" fill="#fff"/><circle cx="43" cy="27" r="10" fill="#fff"/><circle cx="43" cy="28" r="5" fill="${INK}" stroke="none"/>
+    <path d="M11 27A10 10 0 0 0 31 27Z" fill="#6b43b8"/><path d="M11 27A10 10 0 0 1 31 27Z" fill="#6b43b8"/><path d="M28 34H36L32 41Z" fill="#ffb300" stroke-width="2.500"/>`],
 };
 /** A mini game's picture on its own coloured tile. */
 export const gameIcon = (id: MiniId) =>

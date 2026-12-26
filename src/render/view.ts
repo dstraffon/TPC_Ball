@@ -113,6 +113,8 @@ export class View {
     this.scene.add(this.course.group, this.dome);
     this.addRacers(race, focus, names);
     this.camera.fov = mini ? MINI_FOV : 62;
+    // Trees and towers between the camera and a mini game would hide the floor, so they are cut away.
+    this.camera.near = mini ? 27 : 0.1;
     this.camera.updateProjectionMatrix();
     this.camera.up.copy(Y);
     this.snap = true;
@@ -167,6 +169,8 @@ export class View {
 
   /** Takes away the race, podium or garage on show. */
   private clear() {
+    this.camera.near = 0.1;
+    this.camera.updateProjectionMatrix();
     this.offsets = null;
     this.salute.left = 0;
     if (this.stage) {
@@ -323,6 +327,7 @@ export class View {
         if (e.what === 'splash') this.burst(e.p, 60, 15, [RACERS[e.ball].color, RACERS[e.ball].color, '#ffffff'], 0.55);
         else if (e.what === 'pass' || e.what === 'steal') this.burst(e.p, 20, 9, ['#ff3b2f', '#ffe14d', '#ffffff'], 0.4);
         else if (e.what === 'splat') this.burst(e.p, e.ball < 0 ? 12 : 34, e.ball < 0 ? 6 : 11, ['#ffffff', '#cfe6ff'], 0.4);
+        else if (e.what === 'foul') this.burst(e.p, 24, 9, ['#2a2140', '#ff3b2f', '#ffffff'], 0.4);
         else if (e.what === 'burst') this.burst(e.p, 70, 16, [RACERS[e.ball].color, RACERS[e.ball].color, '#ffffff', '#ffe14d'], 0.5);
         else if (e.what === 'golden') this.burst(e.p, 60, 14, ['#ffc61a', '#fff3b0'], 0.5);
         break;
@@ -339,6 +344,11 @@ export class View {
         }
         break;
     }
+  }
+
+  /** Jumps to whoever the camera follows next, instead of flying there. */
+  cut() {
+    this.snap = true;
   }
 
   /** `alpha` is how far we are between the last two simulation ticks. */
@@ -419,7 +429,9 @@ export class View {
       if (m.tag) {
         // Names far down the road only pile up on each other.
         m.tag.sprite.visible = m.group.visible && (isMini(race) || m.group.position.distanceTo(this.camera.position) < 45);
-        m.tag.sprite.position.set(x, y + m.scale * (2.2 + m.rig.lift) + 1.1, z);
+        // A name that bobs would give away what goes on behind a curtain.
+        const high = isMini(race) && race.veiled(i, focus) ? b.stats.radius : y;
+        m.tag.sprite.position.set(x, high + m.scale * (2.2 + m.rig.lift) + 1.1, z);
         if (isMini(race)) m.tag.drawName();
         else m.tag.draw(b.health / b.stats.maxHealth);
       }

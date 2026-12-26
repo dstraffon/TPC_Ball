@@ -1,5 +1,5 @@
 import { Rng } from './rng';
-import { Hazard, HazardKind, RIDE_ROOM, RIDE_STEP, Ride, bodyOf, hatchOpen, nearestOn } from './toys';
+import { Hazard, HazardKind, RIDE_ROOM, RIDE_STEP, Ride, bodyOf, nearestOn } from './toys';
 import { GRAVITY, LEVEL, Projection, Track, WALL_HEIGHT, holeAt, progressAt, project, roadBelow } from './track';
 import { Twist, twisted } from './twist';
 import { ActiveId, Loadout, Stats, UPGRADES, levelCooldown, levelPower, statsFor } from './upgrades';
@@ -153,7 +153,7 @@ export type RaceEvent =
   | { type: 'crumble'; ring: number }
   /** Mini games: points won or lost, and whatever else is worth a sound. */
   | { type: 'gain'; ball: number; n: number; p: Vec3 }
-  | { type: 'mini'; what: 'call' | 'drop' | 'flip' | 'splash' | 'pass' | 'steal' | 'golden' | 'throw' | 'splat' | 'burst' | 'fire'; ball: number; p: Vec3 }
+  | { type: 'mini'; what: 'call' | 'drop' | 'flip' | 'splash' | 'pass' | 'steal' | 'golden' | 'throw' | 'splat' | 'burst' | 'fire' | 'tick' | 'bell' | 'foul' | 'wake'; ball: number; p: Vec3 }
   | { type: 'over' };
 
 const COUNTDOWN = 3;
@@ -166,7 +166,7 @@ const RUN_UP = 32;
 /** Mystery pipes swap destinations this often, in seconds. */
 const SHUFFLE = 1.5;
 /** How hard each thing in the way knocks a ball back. */
-const KNOCK: Record<HazardKind, number> = { bumper: 17, wrecker: 26, sweeper: 12, boulder: 14, geyser: 0, stomper: 14, pillar: 6 };
+const KNOCK: Record<HazardKind, number> = { bumper: 17, wrecker: 26, sweeper: 12, boulder: 14, geyser: 0, stomper: 14, pillar: 6, slider: 15 };
 /** How fast a geyser throws a ball up. */
 const GUSH = 27;
 /** Fall this often without reaching a checkpoint and you are carried on to it. */
@@ -554,6 +554,10 @@ export class Race {
     // Space pressed just before landing still counts, but each press jumps once.
     if (!input.jump) b.jumpHeld = false;
 
+    const wind = b.state === 'racing' && b.shieldT <= 0 ? this.track.winds.find((w) => b.idx >= w.i0 && b.idx < w.i1) : undefined;
+    // Heavy ones and bubbles stand firmer.
+    if (wind) addScaled(b.v, this.track.samples[b.idx].r, (wind.push * (b.grounded ? 1 : 0.4) * dt) / (b.bubbleT > 0 ? 2 : Math.sqrt(Math.max(0.7, b.stats.mass))));
+
     b.v.y -= GRAVITY * dt;
     addScaled(b.p, b.v, dt);
 
@@ -744,7 +748,7 @@ export class Race {
   private enterRide(b: Ball, pr: Projection): boolean {
     for (const g of this.track.gates) {
       if (pr.idx < g.i0 || pr.idx >= g.i1 || Math.abs(pr.lat - g.lat) > g.halfWidth + 0.3 || dot(b.v, pr.t) < 0) continue;
-      if (g.up === undefined ? pr.d > 6 || pr.d < -1 : Math.abs(pr.d - g.up) > 1.7 || !hatchOpen(g, this.time)) continue;
+      if (g.up === undefined ? pr.d > 6 || pr.d < -1 : Math.abs(pr.d - g.up) > 1.7) continue;
       const turn = Math.floor(this.time / SHUFFLE);
       const ride = g.rides[(g.slot + ((turn * 7 + (turn >> 2)) % g.rides.length)) % g.rides.length];
       const r = this.track.rides[ride];

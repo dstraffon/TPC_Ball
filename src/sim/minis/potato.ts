@@ -9,6 +9,8 @@ const FUSES: [number, number][] = [[15, 20], [13, 17], [11, 15]];
 const LULL = 1.8;
 /** It cannot be handed on again this soon. */
 const STICKY = 0.8;
+/** And it cannot go back to whoever handed it over until this much later. */
+export const NO_RETURNS = 3;
 export const POTATO_POSTS = [[-5, -5], [5, -5], [-5, 5], [5, 5]].map(([x, z]) => ({ x, z, r: 1.3 }));
 
 export class Potato extends Mini {
@@ -21,23 +23,33 @@ export class Potato extends Mini {
   private bombs = 0;
   private wait = 0.6;
   private stickT = 0;
+  /** Who handed it over, or -1, and for how long they are safe from it. */
+  private giver = -1;
+  private safeT = 0;
 
   constructor(seed: number) {
     super(seed, { half: 12, walls: true, posts: POTATO_POSTS });
   }
 
   protected packGame() {
-    return [this.holder, this.fuse, this.whole, this.bombs, this.wait, this.stickT];
+    return [this.holder, this.fuse, this.whole, this.bombs, this.wait, this.stickT, this.giver, this.safeT];
   }
   protected unpackGame(next: () => number) {
-    [this.holder, this.fuse, this.whole, this.bombs, this.wait, this.stickT] = Array.from({ length: 6 }, next);
+    [this.holder, this.fuse, this.whole, this.bombs, this.wait, this.stickT, this.giver, this.safeT] = Array.from({ length: 8 }, next);
   }
 
   protected paceOf(b: Ball) {
     return b.id === this.holder ? 1.12 : 1;
   }
 
+  /** Who cannot be given the bomb right now, or -1. */
+  get safe(): number {
+    return this.holder >= 0 && this.safeT > 0 ? this.giver : -1;
+  }
+
   private give(to: Ball) {
+    this.giver = this.holder;
+    this.safeT = NO_RETURNS;
     this.holder = to.id;
     this.stickT = STICKY;
     // A moment of shock, so whoever handed it over can get away.
@@ -56,8 +68,9 @@ export class Potato extends Mini {
     }
     const b = this.balls[this.holder];
     this.stickT -= dt;
+    this.safeT = Math.max(0, this.safeT - dt);
     if (this.stickT <= 0) {
-      const near = this.balls.find((o) => o !== b && o.state === 'racing' && Math.hypot(o.p.x - b.p.x, o.p.y - b.p.y, o.p.z - b.p.z) < o.stats.radius + b.stats.radius + 0.3);
+      const near = this.balls.find((o) => o !== b && o.id !== this.safe && o.state === 'racing' && Math.hypot(o.p.x - b.p.x, o.p.y - b.p.y, o.p.z - b.p.z) < o.stats.radius + b.stats.radius + 0.3);
       if (near) return this.give(near);
     }
     if ((this.fuse -= dt) > 0) return;
@@ -82,9 +95,11 @@ export class Potato extends Mini {
     if (!chaser) return { to: v3(b.p.x * 0.5, 0, b.p.z * 0.5) };
     if (chaser === b) {
       // Pick someone, and stay on them for a bit.
-      if (brain.t <= 0 || brain.key < 0 || this.balls[brain.key]?.state !== 'racing' || brain.key === b.id) {
+      if (brain.t <= 0 || brain.key < 0 || this.balls[brain.key]?.state !== 'racing' || brain.key === b.id || (brain.key === this.safe && this.alive.length > 2)) {
         brain.t = brain.rng.range(1, 2.2);
-        const rivals = this.balls.filter((o) => o !== b && o.state === 'racing');
+        const others = this.balls.filter((o) => o !== b && o.state === 'racing');
+        const open = others.filter((o) => o.id !== this.safe);
+        const rivals = open.length ? open : others;
         if (!rivals.length) return { to: null };
         brain.key = rivals.reduce((p, o) => (flat(o.p, b.p) * brain.rng.range(0.7, 1.4) < flat(p.p, b.p) ? o : p)).id;
       }

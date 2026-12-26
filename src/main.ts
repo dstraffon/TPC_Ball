@@ -13,6 +13,7 @@ import { FromGuest, FromHost, Phase, Seat, Sync, VERSION, checkSync, cleanName }
 import { Link, Room, cleanCode, hostRoom, joinRoom } from './net/room';
 import { Predictor, RemoteInput, SNAPSHOT_EVERY, snapshot } from './net/sync';
 import { startTicker } from './net/ticker';
+import { RecordNews, enter } from './records';
 import { isBattle } from './sim/battle';
 import { BattleBot } from './sim/battleBot';
 import { Bot, Difficulty, botDraft } from './sim/bot';
@@ -52,6 +53,10 @@ let bots: (Bot | BattleBot | MiniBot | null)[] = [];
 let focus = 1;
 /** The menu is open. Alone, that also stops the race. */
 let paused = false;
+/** What the latest race did to the record of its course. */
+let record: RecordNews | null = null;
+/** The environment of the latest round, which is what a course record belongs to. */
+let course = '';
 let pickT = 0;
 /** Seconds since the wheel or the slot machine started. */
 let spinT = 0;
@@ -103,6 +108,8 @@ function loadSettings() {
 const inMenus = () => ['title', 'settings', 'help', 'friends', 'lobby'].includes(screen);
 
 function show(s: Screen) {
+  // The results are about us again.
+  if (s === 'results' && focus !== me) watch(me);
   screen = s;
   ui.show(s);
 }
@@ -145,6 +152,7 @@ function startRace(spin = true) {
   bots = RACERS.map((_, i) => (online?.role === 'guest' || humans.includes(i) ? null : newBot(i)));
   focus = me;
   const theme = (!online && fixedPlace) || pickTheme(match.seed, match.round);
+  course = theme.name;
   view.load(race, theme, focus, ui.names);
   if (mini) ui.intro(mini, isBattle(race) ? race.arena.name : '');
   else ui.where(theme.name, race.twist, match.round, match.trailing(me));
@@ -217,19 +225,27 @@ const finishTimes = () => race.balls.map((b) => b.finishTime);
 function endRace() {
   if (inMini()) match.finishMini(race.order(), isMini(race) && race.kind === 'score' ? race.tally : race.balls.map((b) => (b.finishTime < Infinity ? b.finishTime : -1)));
   else match.finishRace(race.order());
-  ui.results(finishTimes(), match, me);
+  // Alone, the name is whatever we last played under with friends.
+  record = isMini(race) || isBattle(race) ? null : enter(course, humans.filter((i) => race.balls[i].state === 'finished').map((i) => ({ time: race.balls[i].finishTime, name: online ? ui.names[i] : store.get('name') })));
+  showResults(finishTimes());
   if (online) setPaused(false);
   show('results');
   crown();
   syncAll('results');
 }
 
+const showResults = (times: number[]) => ui.results(times, match, me, record, course);
+
 /** The winner's big moment on the results screen, unless it is still going from the round itself. */
 function crown() {
   const { fresh, bonus } = ui.crown(match, me);
-  if (!fresh) return;
-  sound.win();
-  if (bonus) sound.nutback();
+  if (fresh) {
+    sound.win();
+    if (bonus) sound.nutback();
+  }
+  // A broken record waits until the winner has been heard.
+  const wait = !fresh ? 0.3 : bonus ? 3 : 1.6;
+  if (ui.stamp(wait)) sound.record(wait);
 }
 
 /** Everyone still in a mini game is a bot: work out how it ends. */
@@ -386,7 +402,7 @@ function syncTo(g: Guest) {
   if (online?.role !== 'host') return;
   g.link.send({
     t: 'sync', phase: online.phase, you: g.seat, seats: online.seats, difficulty, draftBy, target, raceId: online.raceId,
-    match: match.save(), times: finishTimes().map((t) => (t < Infinity ? t : null)), pickLeft: pickT, spun: spinT,
+    match: match.save(), times: finishTimes().map((t) => (t < Infinity ? t : null)), pickLeft: pickT, spun: spinT, record,
   } satisfies Sync);
 }
 
@@ -438,7 +454,7 @@ function takeSeat(seat: number, who: Seat, note: string) {
       if (match.picker() === seat) pickT = pickTime();
       ui.draft(match, me);
     }
-    if (screen === 'results') ui.results(finishTimes(), match, me);
+    if (screen === 'results') showResults(finishTimes());
     if (screen === 'champion') ui.champion(match, match.champion(), me);
   }
   syncAll(online.phase);
@@ -528,7 +544,13 @@ function follow(s: Sync) {
     showLobby();
   } else {
     // Joining between races: there is no race to show behind the results yet.
-    if (s.phase === 'results') ui.results(times, match, me);
+    if (s.phase === 'results') {
+      record = s.record;
+      // We may not have been here for the race.
+      course = pickTheme(match.seed, match.round).name;
+      if (fresh && record?.fresh) enter(course, [record.best]);
+      showResults(times);
+    }
     if (s.phase === 'draft') {
       ui.draft(match, me);
       if (!fresh && match.draft!.picks.length > picked) sound.pick();
@@ -582,6 +604,14 @@ const keys = new Keys((code) => {
     if (inMini()) skipMini();
     else race.closing = 0;
     return true;
+  }
+  if (screen === 'hud' && focus !== me && !paused) {
+    const step = /^(KeyA|ArrowLeft)$/.test(code) ? -1 : /^(KeyD|ArrowRight)$/.test(code) ? 1 : 0;
+    const on = driving();
+    if (step && on.length) {
+      watch(on[(Math.max(0, on.indexOf(focus)) + step + on.length) % on.length]);
+      return true;
+    }
   }
   const digit = /^(?:Digit|Numpad)([1-5])$/.exec(code);
   if (digit && screen === 'draft' && match.picker() === me) {
@@ -703,6 +733,7 @@ function credit(e: Extract<RaceEvent, { type: 'pop' | 'fall' }>) {
 }
 
 function onEvent(e: RaceEvent) {
+  if (isMini(race) && race.secret(e, focus)) return;
   view.onEvent(e, race, focus);
   if (screen !== 'hud') return;
   switch (e.type) {
@@ -763,7 +794,7 @@ function onEvent(e: RaceEvent) {
       if (e.ball === me) e.n > 0 ? sound.pick() : sound.reverse();
       break;
     case 'mini':
-      ({ call: () => sound.checkpoint(), drop: () => sound.rumble(), flip: () => sound.reverse(), golden: () => sound.box(), splash: () => e.ball === me && sound.goo(), pass: () => sound.toss(), steal: () => e.ball === me && sound.swap(), throw: () => e.ball === me && sound.toss(), splat: () => e.ball >= 0 && sound.bonk(), burst: () => sound.boom(), fire: () => sound.punch() })[e.what]();
+      ({ call: () => sound.checkpoint(), drop: () => sound.rumble(), flip: () => sound.reverse(), golden: () => sound.box(), splash: () => e.ball === me && sound.goo(), pass: () => sound.toss(), steal: () => e.ball === me && sound.swap(), throw: () => e.ball === me && sound.toss(), splat: () => e.ball >= 0 && sound.bonk(), burst: () => sound.boom(), fire: () => sound.punch(), tick: () => e.ball === me && sound.tick(), bell: () => sound.checkpoint(), foul: () => e.ball === me && sound.reverse(), wake: () => sound.hoot() })[e.what]();
       break;
     case 'box':
       if (e.ball !== me) break;
@@ -811,6 +842,24 @@ function stepRace() {
   if (beaten && !race.over) skipMini();
 }
 
+/** How long we see our own finish, and then the finish of whoever we were watching. */
+const WATCH_AFTER = 2;
+/** Everyone who has not finished yet, by seat, so that they keep their order while we switch. */
+const driving = () => race.balls.filter((b) => b.state !== 'finished').map((b) => b.id);
+/** Moves the camera to another racer. */
+function watch(seat: number) {
+  focus = seat;
+  view.cut();
+}
+/** Home already: follow someone who is still on the road, a friend if possible. */
+function spectate() {
+  if (isMini(race) || isBattle(race) || race.over || race.balls[me].state !== 'finished') return;
+  const { state, finishTime } = race.balls[focus];
+  if (state !== 'finished' || race.time - finishTime < WATCH_AFTER) return;
+  const on = race.order().filter((i) => race.balls[i].state !== 'finished');
+  if (on.length) watch(on.find((i) => humans.includes(i)) ?? on[0]);
+}
+
 /** Rivals to mark on screen: those our charged abilities would reach, and those our missiles are after. */
 function targets() {
   const b = race.balls[me];
@@ -850,12 +899,15 @@ function frame(dt: number, draw = true) {
       if (pickT <= 0 && online?.role !== 'guest') pick(botDraft(match.available(), match.loadouts[match.picker()], draftRng));
     } else ui.draftClock(Infinity);
   }
-  if (screen === 'hud') ui.hud(race, match, me, dt);
+  if (screen === 'hud') {
+    spectate();
+    ui.hud(race, match, me, dt, focus);
+  }
   // The draft and the wheel cover the whole window, so there is nothing to draw behind them.
   if (draw && screen !== 'draft' && screen !== 'spin') {
     const orbit = screen === 'hud' ? race.balls[focus].state === 'finished' : screen === 'results' || screen === 'champion';
     view.frame(race, acc / TICK, frozen ? 0 : dt, focus, orbit);
-    if (screen === 'hud') ui.marks(targets());
+    if (screen === 'hud') ui.marks(focus === me ? targets() : []);
   }
 }
 function tick(now: number, draw = true) {

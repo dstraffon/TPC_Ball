@@ -1,6 +1,6 @@
 import { Ball, Input, Race, WEAPON_SLOT, noInput } from './race';
 import { Rng } from './rng';
-import { Gate, Hazard, bodyOf, hatchOpen, nearestOn } from './toys';
+import { Gate, Hazard, bodyOf, nearestOn } from './toys';
 import { LEVEL, Shortcut, nextGap } from './track';
 import { clamp, wrapAngle } from './vec';
 import { WEAPONS } from './weapons';
@@ -188,12 +188,6 @@ export class Bot {
   /** Lines up for a pipe or cannon at the side of the road, if this bot fancies it. */
   private pickGate(race: Race, me: Ball) {
     if (this.gate) {
-      // Last chance to see whether the hatch will be open.
-      const left = this.gate.i0 - me.idx;
-      if (left < 34 && left > 30 && !this.careless && !hatchOpen(this.gate, race.time + left / Math.max(15, Math.hypot(me.v.x, me.v.z)))) {
-        this.gate = null;
-        return;
-      }
       if (me.idx > this.gate.i1 || me.idx < this.gate.i0 - 70) this.gate = null;
       return;
     }
@@ -217,7 +211,10 @@ export class Bot {
     const next = row.filter((o) => o.i0 === row[0].i0);
     const hw = race.track.samples[next[0].i0].hw;
     // The middle of the widest bit of road left over.
-    const edges = [-hw, ...next.sort((a, b) => a.l0 - b.l0).flatMap((o) => [o.l0, o.l1]), hw];
+    // Most bots would rather not bounce either.
+    const jelly = race.track.pads.filter((p) => p.kind === 'jelly' && p.i0 < next[0].i1 && p.i1 > next[0].i0 && this.id % 4);
+    const taken = [...next, ...jelly.map((p) => ({ l0: p.lat - p.halfWidth, l1: p.lat + p.halfWidth }))];
+    const edges = [-hw, ...taken.sort((a, b) => a.l0 - b.l0).flatMap((o) => [o.l0, o.l1]), hw];
     let free = 0;
     let most = 0;
     for (let i = 0; i < edges.length; i += 2)

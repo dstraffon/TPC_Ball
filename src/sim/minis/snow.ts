@@ -2,7 +2,7 @@ import { Ball } from '../race';
 import { Vec3, addScaled, v3, wrapAngle } from '../vec';
 import { Brain, Mini, Wish, flat } from './base';
 
-/** Snowball Fight: the space bar throws instead of jumping. A hit is a point. */
+/** Snowball Fight: the space bar throws instead of jumping. A hit is a point, and being hit costs one. */
 export const SNOW_R = 0.5;
 const SPEED = 27;
 const RELOAD = 0.5;
@@ -68,8 +68,17 @@ export class Snow extends Mini {
 
   protected play(dt: number) {
     this.reload = this.reload.map((t) => Math.max(0, t - dt));
+    for (const s of this.flying) addScaled(s.p, s.v, dt);
+    // Two that meet in the air break each other.
+    const broken = new Set<Snowball>();
+    this.flying.forEach((s, i) => {
+      const o = this.flying.find((q, k) => k > i && !broken.has(q) && Math.hypot(q.p.x - s.p.x, q.p.y - s.p.y, q.p.z - s.p.z) < SNOW_R * 2.4);
+      if (!o || broken.has(s)) return;
+      broken.add(s).add(o);
+      this.events.push({ type: 'mini', what: 'splat', ball: -1, p: v3((s.p.x + o.p.x) / 2, s.p.y, (s.p.z + o.p.z) / 2) });
+    });
     this.flying = this.flying.filter((s) => {
-      addScaled(s.p, s.v, dt);
+      if (broken.has(s)) return false;
       s.ttl -= dt;
       const wall = Math.max(Math.abs(s.p.x), Math.abs(s.p.z)) > this.area.half || SNOW_POSTS.some((o) => flat(o, s.p) < o.r + SNOW_R * 0.6);
       const b = this.balls.find((o) => o.id !== s.owner && o.state === 'racing' && o.shieldT <= 0 && Math.hypot(o.p.x - s.p.x, o.p.y - s.p.y, o.p.z - s.p.z) < o.stats.radius + SNOW_R);
@@ -80,7 +89,8 @@ export class Snow extends Mini {
         b.reelT = 0.35;
         // A moment to get away, so nobody can be pinned in a corner.
         b.shieldT = 0.8;
-        this.gain(this.balls[s.owner], 1, b.p);
+        this.gain(this.balls[s.owner], 1);
+        this.gain(b, -1);
       }
       return false;
     });
