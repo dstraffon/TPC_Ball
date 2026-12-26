@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { RACERS, Racer } from '../racers';
 import { GOO_RADIUS, PULL_RADIUS, PULSE_RADIUS, Race, RaceEvent, TICK } from '../sim/race';
-import { GLOVE_REACH, isBattle } from '../sim/battle';
+import { isBattle } from '../sim/battle';
+import { GLOVE_REACH } from '../sim/weapons';
 import { Mini, isMini } from '../sim/mini';
 import { Vec3, clamp, lerp, wrapAngle } from '../sim/vec';
 import { project } from '../sim/track';
@@ -101,7 +102,7 @@ export class View {
     this.clear();
     this.theme = theme;
     const mini = isMini(race);
-    this.course = isMini(race) ? new MiniStage(race, this.theme, focus, this.calm, (i) => this.balls[i].group.position) : isBattle(race) ? new ArenaStage(race, this.theme, this.calm) : new Course(race.track, this.theme);
+    this.course = isMini(race) ? new MiniStage(race, this.theme, focus, this.calm, (i) => this.balls[i].group.position) : isBattle(race) ? new ArenaStage(race, this.theme, this.calm) : new Course(race, this.theme, this.calm);
     this.dome = sky(this.theme);
     this.scene.fog = new THREE.Fog(theme.skyLow, ...(mini ? ([110, 520] as const) : theme.haze));
     this.sun.color.set(theme.sun[0]);
@@ -295,13 +296,14 @@ export class View {
           const o = new Punch(GLOVE_REACH);
           this.balls[e.ball].rig.group.add(o.group);
           this.punches.push({ by: this.balls[e.ball], o });
-        } else if (e.weapon === 'mega') {
+        } else if (e.weapon === 'turbo') this.burst(race.balls[e.ball].p, 44, 14, FIRE, 0.42);
+        else if (e.weapon === 'mega') {
           this.ring(e.ball, RACERS[e.ball].color, 1, 7, 0.5);
           this.burst(race.balls[e.ball].p, 40, 12, [RACERS[e.ball].color, '#ffe14d', '#ffffff'], 0.4);
         }
         break;
       case 'blast': {
-        if (this.course instanceof ArenaStage) this.course.blast(e.p);
+        if (this.course instanceof ArenaStage || this.course instanceof Course) this.course.blast(e.p);
         this.burst(e.p, 60, 17, ['#d3122e', '#ff9a1f', '#ffe14d', '#ffffff'], 0.45);
         const { p } = race.balls[focus];
         this.shake = Math.max(this.shake, 0.8 - Math.hypot(p.x - e.p.x, p.z - e.p.z) * 0.04);

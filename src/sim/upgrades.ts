@@ -15,28 +15,28 @@ const active = (id: ActiveId, name: string, cooldown: number, blurb: string): Up
 const passive = (id: PassiveId, name: string, blurb: string): UpgradeDef => ({ id, type: 'passive', name, blurb, cooldown: 0 });
 
 export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
-  boost: active('boost', 'Speed Boost', 7, 'Blast off, then three seconds of full send.'),
-  superjump: active('superjump', 'Super Jump', 7, 'Leap about six times higher.'),
-  missile: active('missile', 'Missile Launch', 8, 'Flattens the next ball ahead. If you lead, it turns back.'),
-  pull: active('pull', 'Gravity Pull', 10, 'Hauls back every rival up ahead and slings you past.'),
-  pulse: active('pulse', 'Pulse', 7, 'Blasts everyone around you sky high.'),
-  reverse: active('reverse', 'Reverse Controls', 11, 'Flips the nearest rival’s steering for four and a half seconds.'),
-  shield: active('shield', 'Bubble Shield', 12, 'Six seconds safe from everything, and rivals bounce off you.'),
-  freeze: active('freeze', 'Freeze Ray', 10, 'Cuts the nearest rival to a third of their speed for three seconds.'),
-  goo: active('goo', 'Goo Puddle', 6, 'Drops a huge puddle behind you. The next rival through it gets stuck.'),
-  swap: active('swap', 'Swap Places', 14, 'Trade places with the next ball ahead, even a long way off.'),
-  speed: passive('speed', 'Top Speed', '+15% top speed.'),
-  size: passive('size', 'Ball Size', '+35% size, and more than twice the weight.'),
-  jump: passive('jump', 'Jump Height', '+60% jump height.'),
-  cooldown: passive('cooldown', 'Quick Recharge', 'Abilities come back 25% sooner.'),
-  accel: passive('accel', 'Acceleration', '+60% acceleration.'),
-  turn: passive('turn', 'Turning', '+30% turning and grip.'),
-  health: passive('health', 'Ball Health', '+80 health.'),
-  armor: passive('armor', 'Tough Shell', 'Take 35% less damage.'),
-  spikes: passive('spikes', 'Spikes', 'Rivals take double damage when you bump them.'),
-  regen: passive('regen', 'Self Repair', 'Win back 8 health every second.'),
-  slipstream: passive('slipstream', 'Slipstream', '+25% top speed while close behind a rival.'),
-  airjump: passive('airjump', 'Double Jump', 'One more jump in mid-air, higher than the first.'),
+  boost: active('boost', 'Speed Boost', 6, 'Blast off, then four seconds at twice the speed.'),
+  superjump: active('superjump', 'Super Jump', 6, 'Leap about nine times higher.'),
+  missile: active('missile', 'Missile Launch', 8, 'Blows up the next ball ahead in one hit. If you lead, it turns back.'),
+  pull: active('pull', 'Gravity Pull', 9, 'Hauls back every rival up ahead and slings you past.'),
+  pulse: active('pulse', 'Pulse', 6, 'A huge shockwave. Half the health of everyone around you, and up they go.'),
+  reverse: active('reverse', 'Reverse Controls', 14, 'Flips the steering of every rival in reach for four and a half seconds.'),
+  shield: active('shield', 'Bubble Shield', 14, 'Heals you, then seven seconds safe from everything. Rivals bounce off you.'),
+  freeze: active('freeze', 'Freeze Ray', 9, 'Freezes the nearest rival almost to a stop for three seconds.'),
+  goo: active('goo', 'Goo Puddle', 5, 'Covers the road behind you. The next rival through it gets stuck fast.'),
+  swap: active('swap', 'Swap Places', 14, 'Trade places with the next ball ahead, even a very long way off.'),
+  speed: passive('speed', 'Top Speed', '+22% top speed.'),
+  size: passive('size', 'Ball Size', '+50% size, and almost three times the weight.'),
+  jump: passive('jump', 'Jump Height', 'Jump twice as high.'),
+  cooldown: passive('cooldown', 'Quick Recharge', 'Abilities come back 35% sooner.'),
+  accel: passive('accel', 'Acceleration', 'Twice the acceleration.'),
+  turn: passive('turn', 'Turning', '+45% turning and grip.'),
+  health: passive('health', 'Ball Health', '+150 health.'),
+  armor: passive('armor', 'Tough Shell', 'Take half the damage.'),
+  spikes: passive('spikes', 'Spikes', 'Rivals take triple damage when you bump them.'),
+  regen: passive('regen', 'Self Repair', 'Win back 15 health every second.'),
+  slipstream: passive('slipstream', 'Slipstream', '+40% top speed while close behind a rival.'),
+  airjump: passive('airjump', 'Air Jumps', 'Two more jumps in mid-air, higher than the first.'),
 };
 export const ACTIVE_IDS = ['boost', 'superjump', 'missile', 'pull', 'pulse', 'reverse', 'shield', 'freeze', 'goo', 'swap'] as const satisfies readonly ActiveId[];
 export const PASSIVE_IDS = ['speed', 'size', 'jump', 'cooldown', 'accel', 'turn', 'health', 'armor', 'spikes', 'regen', 'slipstream', 'airjump'] as const satisfies readonly PassiveId[];
@@ -106,25 +106,26 @@ export interface Stats {
 }
 export function statsFor(l: Loadout): Stats {
   const p = l.passives;
-  const radius = Math.min(1.35 ** p.size, 2.4);
+  const radius = Math.min(1.5 ** p.size, 2.4);
   return {
-    topSpeed: 42 * (1 + 0.15 * p.speed),
-    accel: 30 * (1 + 0.6 * p.accel),
-    turn: 2.6 * (1 + 0.3 * p.turn),
-    grip: 6 * (1 + 0.3 * p.turn),
+    topSpeed: 42 * (1 + 0.22 * p.speed),
+    accel: 30 * (1 + p.accel),
+    turn: 2.6 * (1 + 0.45 * p.turn),
+    grip: 6 * (1 + 0.45 * p.turn),
     // Height goes with the square of launch speed.
-    jump: 11.5 * Math.sqrt(1 + 0.6 * p.jump),
+    jump: 11.5 * Math.sqrt(1 + p.jump),
     radius,
-    mass: radius ** 2.5,
-    maxHealth: 100 + 80 * p.health,
-    cooldown: 0.75 ** p.cooldown,
-    armor: 0.65 ** p.armor,
-    spikes: 1 + p.spikes,
-    regen: 8 * p.regen,
-    slipstream: 0.25 * p.slipstream,
-    airJumps: p.airjump,
+    // Balls stop growing at some point, but never stop getting heavier.
+    mass: 1.5 ** (2.5 * p.size),
+    maxHealth: 100 + 150 * p.health,
+    cooldown: 0.65 ** p.cooldown,
+    armor: 0.5 ** p.armor,
+    spikes: 1 + 2 * p.spikes,
+    regen: 15 * p.regen,
+    slipstream: 0.4 * p.slipstream,
+    airJumps: 2 * p.airjump,
   };
 }
 /** Repeat picks of an ability recharge faster and hit harder. */
 export const levelCooldown = (level: number) => 0.75 ** (level - 1);
-export const levelPower = (level: number) => 1 + 0.4 * (level - 1);
+export const levelPower = (level: number) => 1 + 0.5 * (level - 1);

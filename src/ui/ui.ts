@@ -399,7 +399,7 @@ export class UI {
     $('health').setAttribute('aria-label', `Health ${Math.ceil(b.health)} of ${b.stats.maxHealth}`);
 
     const acts = b.loadout.actives;
-    const weapon = battle && WEAPONS[b.weapon];
+    const weapon = WEAPONS[b.weapon];
     const key = acts.map((a) => a.id + a.level).join() + (weapon ? weapon.id : '');
     if ($('slots').dataset.k !== key || this.slotCount !== acts.length) {
       $('slots').dataset.k = key;
@@ -434,6 +434,7 @@ export class UI {
       : b.state === 'finished' && !race.over ? (this.role === 'solo' ? 'Press Enter to skip ahead' : 'Waiting for the others')
       : battle ? this.battleLine(battle, b)
       : race.closing < 10 && !race.over && b.state !== 'finished' ? `${Math.ceil(race.closing)} s left to finish`
+      : b.weapon >= 0 && !this.armed ? 'Fire it with E'
       : match.round === 1 && race.time > 0 && race.time < 6 ? 'Jump the striped edges with Space'
       : '');
     if (this.saidT <= 0 && !helpless) this.said = '';

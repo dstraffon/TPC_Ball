@@ -1,10 +1,10 @@
 import { Arena, Block, DROPS, Touch, WARNING, extent, fits, hazardExtent, touchBlock, touchFloor } from './arena';
-import { Ball, IN_BATTLE, Missile, Race, WEAPON_SLOT } from './race';
+import { Ball, IN_BATTLE, Missile, Race } from './race';
 import { Rng } from './rng';
 import { Hazard, bodyOf } from './toys';
 import { Loadout, Stats } from './upgrades';
 import { Vec3, addScaled, clamp, dot, len, v3, wrapAngle } from './vec';
-import { WEAPONS } from './weapons';
+import { BOX_REACH, GLOVE_REACH, IN_BATTLE_BOX, WEAPONS } from './weapons';
 
 /**
  * A round with no road: everyone on one platform, three lives each, last one
@@ -22,17 +22,8 @@ const PUNCH = 1;
 
 const BOX_EVERY = 3.5;
 const BOX_LIMIT = 5;
-const BOX_REACH = 1.2;
 /** A box spends this long floating down. Until it lands, nobody can have it. */
 export const BOX_FALL = 1.1;
-
-export const GLOVE_REACH = 11;
-const GLOVE_WIDTH = 2.4;
-const BLAST = 8.5;
-export const BOMB_RADIUS = 0.75;
-const GRAVITY = 30;
-const MEGA_TIME = 6;
-const MEGA_SIZE = 1.9;
 
 export interface Box {
   id: number;
@@ -40,25 +31,14 @@ export interface Box {
   /** Seconds since it appeared. */
   t: number;
 }
-export interface Bomb {
-  id: number;
-  owner: number;
-  p: Vec3;
-  prev: Vec3;
-  v: Vec3;
-  fuse: number;
-}
 
 /** A platform is a lot smaller than a course, so everything is slower and turns tighter. */
 const battling = (s: Stats): Stats => ({ ...s, topSpeed: s.topSpeed * 0.6, accel: s.accel * 1.05, turn: s.turn * 1.3 });
 
 export class Battle extends Race {
   boxes: Box[] = [];
-  bombs: Bomb[] = [];
-  private nextId = 0;
-  private bases: Stats[];
 
-  constructor(readonly arena: Arena, loadouts: Loadout[], private seed: number) {
+  constructor(readonly arena: Arena, loadouts: Loadout[], seed: number) {
     super(arena.track, loadouts, seed);
     this.grudge = 5;
     const turn = new Rng(seed).range(0, Math.PI * 2);
@@ -98,21 +78,11 @@ export class Battle extends Race {
     return IN_BATTLE;
   }
   protected packMore(): number[] {
-    const out = [this.nextId, this.boxes.length, this.bombs.length];
-    for (const b of this.boxes) out.push(b.id, b.p.x, b.p.y, b.p.z, b.t);
-    for (const b of this.bombs) out.push(b.id, b.owner, b.p.x, b.p.y, b.p.z, b.v.x, b.v.y, b.v.z, b.fuse);
-    return out;
+    return [...this.packBombs(), this.boxes.length, ...this.boxes.flatMap((b) => [b.id, b.p.x, b.p.y, b.p.z, b.t])];
   }
   protected unpackMore(next: () => number) {
-    const vec = () => v3(next(), next(), next());
-    this.nextId = next();
-    const boxes = next();
-    const bombs = next();
-    this.boxes = Array.from({ length: boxes }, () => ({ id: next(), p: vec(), t: next() }));
-    this.bombs = Array.from({ length: bombs }, () => {
-      const [id, owner, p] = [next(), next(), vec()];
-      return { id, owner, p, prev: { ...p }, v: vec(), fuse: next() };
-    });
+    this.unpackBombs(next);
+    this.boxes = Array.from({ length: next() }, () => ({ id: next(), p: v3(next(), next(), next()), t: next() }));
     for (const b of this.balls) this.resize(b);
   }
 
@@ -128,7 +98,7 @@ export class Battle extends Race {
   /* ---- Ground ---- */
 
   /** Everything solid near a point. */
-  private *touches(p: Vec3): Generator<Touch> {
+  protected *touches(p: Vec3): Generator<Touch> {
     const R = this.radius;
     yield touchFloor(R, this.arena.hole, p);
     for (const b of this.arena.blocks) if (fits(extent(b), R)) yield touchBlock(b, p);
@@ -277,22 +247,13 @@ export class Battle extends Race {
       const [first] = this.order();
       this.events.push({ type: 'finish', ball: first, place: 1 });
     }
-    for (const b of this.balls) {
-      if (b.megaT > 0) {
-        b.megaT = Math.max(0, b.megaT - dt);
-        this.resize(b);
-      }
-    }
+    this.stepMega(dt);
     this.stepBoxes(dt);
     this.stepBombs(dt);
   }
 
-  private resize(b: Ball) {
-    const base = this.bases[b.id];
-    const big = b.megaT > 0;
-    b.stats.radius = base.radius * (big ? MEGA_SIZE : 1);
-    b.stats.mass = base.mass * (big ? 6 : 1);
-    b.stats.topSpeed = base.topSpeed * (big ? 1.2 : 1);
+  protected roomFor(): number {
+    return Infinity;
   }
 
   /* ---- Hits ---- */
@@ -312,17 +273,6 @@ export class Battle extends Race {
     const hurt = Math.max(0, impact - 3) * 2.4;
     return [hurt * (0.15 + 0.85 * (1 - share)), hurt * (0.15 + 0.85 * share)];
   }
-  /** Sends a ball flying along `d`, which need not be a unit vector. */
-  private shove(b: Ball, d: Vec3, speed: number, up: number) {
-    const flat = Math.hypot(d.x, d.z) || 1;
-    const kick = (speed * this.flight(b)) / Math.sqrt(b.stats.mass);
-    b.v.x += (d.x / flat) * kick;
-    b.v.z += (d.z / flat) * kick;
-    b.v.y = Math.max(b.v.y, up);
-    b.grounded = false;
-    this.knocked(b, kick);
-  }
-
   /** The nearest rival, favouring whoever is in front. */
   targetFor(id: number, reach: number): number {
     const me = this.balls[id];
@@ -344,6 +294,9 @@ export class Battle extends Race {
   angleTo(b: Ball, p: Vec3): number {
     return wrapAngle(Math.atan2(p.x - b.p.x, p.z - b.p.z) - b.yaw);
   }
+  protected inEarshot(): boolean {
+    return true;
+  }
   protected worthSwapping(): boolean {
     return true;
   }
@@ -354,8 +307,7 @@ export class Battle extends Race {
     });
   }
 
-  aim(id: number, slot: number): number[] {
-    if (slot !== WEAPON_SLOT) return super.aim(id, slot);
+  protected aimWeapon(id: number): number[] {
     const me = this.balls[id];
     const w = WEAPONS[me.weapon];
     if (!w || me.state !== 'racing') return [];
@@ -396,86 +348,26 @@ export class Battle extends Race {
       if (x.t < BOX_FALL) return true;
       const taker = this.balls.find((b) => b.state === 'racing' && b.weapon < 0 && b.megaT <= 0 && Math.hypot(b.p.x - x.p.x, b.p.y - x.p.y, b.p.z - x.p.z) < b.stats.radius + BOX_REACH);
       if (!taker) return true;
-      taker.weapon = new Rng((this.seed ^ Math.imul(x.id + 7, 0x85ebca6b)) >>> 0).int(0, WEAPONS.length - 1);
-      taker.ammo = WEAPONS[taker.weapon].ammo;
-      this.events.push({ type: 'box', ball: taker.id, weapon: WEAPONS[taker.weapon].id, p: { ...x.p } });
+      this.arm(taker, new Rng((this.seed ^ Math.imul(x.id + 7, 0x85ebca6b)) >>> 0).pick(IN_BATTLE_BOX), x.p);
       return false;
     });
   }
 
-  protected useAbility(b: Ball, slot: number) {
-    if (slot === WEAPON_SLOT) this.fire(b);
-    else super.useAbility(b, slot);
-  }
-
-  private fire(b: Ball) {
-    const w = WEAPONS[b.weapon];
-    if (!w || b.ammo <= 0) return;
+  protected rocket(b: Ball, target: number) {
     const f = v3(Math.sin(b.yaw), 0, Math.cos(b.yaw));
-    const [target = -1] = this.aim(b.id, WEAPON_SLOT);
-    switch (w.id) {
-      case 'rockets': {
-        const p = { ...b.p };
-        addScaled(p, f, b.stats.radius);
-        p.y += 0.3;
-        // `dir` tells a box rocket from the Missile Launch ability.
-        this.missiles.push({ id: this.missileId++, owner: b.id, target, p, prev: { ...p }, v: v3(f.x * 62, 0, f.z * 62), idx: 0, dir: -1, ttl: 1.3, power: 1 });
-        break;
-      }
-      case 'glove':
-        for (const o of this.balls) {
-          if (o === b || o.state !== 'racing') continue;
-          const d = v3(o.p.x - b.p.x, o.p.y - b.p.y, o.p.z - b.p.z);
-          const along = dot(d, f);
-          const aside = Math.hypot(d.x - f.x * along, d.z - f.z * along);
-          if (along < 0 || along > GLOVE_REACH + o.stats.radius || aside > GLOVE_WIDTH + o.stats.radius || Math.abs(d.y) > 3.5) continue;
-          if (this.hit(o, b.id, 'glove', 18)) this.shove(o, f, 27, 7);
-        }
-        break;
-      case 'bomb': {
-        const p = { ...b.p };
-        p.y += b.stats.radius + 0.6;
-        const v = v3(f.x * 15 + b.v.x * 0.6, 9, f.z * 15 + b.v.z * 0.6);
-        this.bombs.push({ id: this.nextId++, owner: b.id, p, prev: { ...p }, v, fuse: 1.5 });
-        break;
-      }
-      case 'mega':
-        b.megaT = MEGA_TIME;
-        b.p.y += b.stats.radius * (MEGA_SIZE - 1);
-        this.resize(b);
-        break;
-    }
-    this.events.push({ type: 'weapon', ball: b.id, weapon: w.id });
-    if (--b.ammo <= 0) b.weapon = -1;
+    const p = { ...b.p };
+    addScaled(p, f, b.stats.radius);
+    p.y += 0.3;
+    this.missiles.push({ id: this.missileId++, owner: b.id, target, p, prev: { ...p }, v: v3(f.x * 62, 0, f.z * 62), idx: 0, dir: 1, ttl: 1.3, power: 1, box: 1 });
   }
-
-  private stepBombs(dt: number) {
-    for (const o of this.bombs) {
-      o.prev = { ...o.p };
-      o.fuse -= dt;
-      o.v.y -= GRAVITY * dt;
-      addScaled(o.p, o.v, dt);
-      for (const { n, d } of this.touches(o.p)) {
-        if (d >= BOMB_RADIUS) continue;
-        addScaled(o.p, n, BOMB_RADIUS - d);
-        const vn = dot(o.v, n);
-        if (vn < 0) addScaled(o.v, n, -vn * 1.45);
-        if (n.y > 0.6) addScaled(o.v, o.v, -Math.min(1, dt * 1.5));
-      }
-      if (this.balls.some((b) => b.id !== o.owner && b.state === 'racing' && b.shieldT <= 0 && len(v3(b.p.x - o.p.x, b.p.y - o.p.y, b.p.z - o.p.z)) < b.stats.radius + BOMB_RADIUS)) o.fuse = 0;
-      if (o.fuse > 0) continue;
-      this.events.push({ type: 'blast', p: { ...o.p }, owner: o.owner });
-      for (const b of this.balls) {
-        if (b.state !== 'racing' || b.shieldT > 0) continue;
-        const d = v3(b.p.x - o.p.x, b.p.y - o.p.y, b.p.z - o.p.z);
-        const near = 1 - len(d) / (BLAST + b.stats.radius);
-        if (near <= 0) continue;
-        // Your own bomb throws you about too, but does not hurt.
-        if (b.id === o.owner ? b.bubbleT > 0 : !this.hit(b, o.owner, 'bomb', 16 + 26 * near)) continue;
-        if (b.state === 'racing') this.shove(b, d, (12 + 18 * near) * (b.id === o.owner ? 0.5 : 1), 9);
-      }
-    }
-    this.bombs = this.bombs.filter((o) => o.fuse > 0 && o.p.y > -30);
+  protected punch(me: Ball): Vec3 {
+    return v3(Math.sin(me.yaw), 0, Math.cos(me.yaw));
+  }
+  protected lob(b: Ball, f: Vec3): Vec3 {
+    return v3(f.x * 15 + b.v.x * 0.6, 9, f.z * 15 + b.v.z * 0.6);
+  }
+  protected harm(): number {
+    return 1;
   }
 
   /** Both the Missile Launch ability and box rockets: they steer after someone and stop at walls. */
@@ -483,7 +375,7 @@ export class Battle extends Race {
     m.prev = { ...m.p };
     m.ttl -= dt;
     const mine = this.balls[m.owner];
-    const box = m.dir < 0;
+    const box = !!m.box;
     const speed = box ? 62 : 40;
     const target = m.target >= 0 ? this.balls[m.target] : null;
     if (!len(m.v)) m.v = v3(Math.sin(mine.yaw) * speed, 0, Math.cos(mine.yaw) * speed);
@@ -502,7 +394,7 @@ export class Battle extends Race {
       if (len(v3(b.p.x - m.p.x, b.p.y - m.p.y, b.p.z - m.p.z)) > b.stats.radius + 0.7) continue;
       m.ttl = 0;
       this.events.push({ type: 'boom', p: { ...m.p }, target: b.id, owner: m.owner });
-      if (this.hit(b, m.owner, box ? 'rockets' : 'missile', box ? 16 : 48 * m.power) && b.state === 'racing') this.shove(b, m.v, box ? 12 : 26 * m.power, 8);
+      if (this.hit(b, m.owner, box ? 'rockets' : 'missile', box ? 16 : 70 * m.power) && b.state === 'racing') this.shove(b, m.v, box ? 12 : 32 * m.power, 9);
       return;
     }
     const wall = this.arena.blocks.some((b) => fits(extent(b), this.radius) && touchBlock(b, m.p).d < 0.3);

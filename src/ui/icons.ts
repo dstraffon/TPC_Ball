@@ -254,6 +254,14 @@ const ART: Record<UpgradeId | WeaponId, [tint: string, art: string]> = {
     ${plain('M32 12L42 23H36.500V28H27.500V23H22Z', '#ffe14d')}
     ${eyes(32, 36, 5.5, 16, [0, -1])}<path d="M22 45H42C40 55 24 55 22 45Z" fill="#fff" stroke-width="2.500"/><path d="M27 45V51M32 45V52M37 45V51" fill="none" stroke-width="2"/>
     ${shine('M13 32C14 25 17 20 21 17')}`],
+  // A bottle of something fizzy that wants out.
+  turbo: ['#ff5a36', `
+    ${lines('M4 20H16M2 32H12M4 44H16', '#ffe14d')}
+    <path d="M20 50L8 58L16 44L4 46L18 34Z" fill="#ffe14d"/>
+    <path d="M18 24C18 18 24 16 30 18L52 24V44L30 50C24 52 18 50 18 44Z" fill="#1fc4ff"/>
+    <path d="M52 27H60V41H52Z" fill="#dfe6f5"/>
+    ${plain('M40 22L31 35H37L33 46L46 32H39.500Z', '#ffe14d')}
+    ${eyes(26, 32, 3.8, 8, [1, 0])}`],
 };
 
 const svg = (cls: string, body: string) =>

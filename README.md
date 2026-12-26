@@ -20,7 +20,7 @@ npm run build    # one self-contained file: dist/index.html
 | W A S D or arrows | Move |
 | Space | Jump |
 | 1 to 5 | Fire the ability on that key |
-| E | Fire the weapon from a box, in battles |
+| E | Fire the weapon from a yellow box |
 | Tab (hold) | Compare everyone's stats and upgrades |
 | Esc or P | Pause (online, the menu opens but the race goes on) |
 | M | Sound on or off |
@@ -44,6 +44,7 @@ npm run build    # one self-contained file: dist/index.html
 - Hits from rivals and abilities cost health. At zero you pop, then return with full health.
 - 1st to 4th place earn 10, 7, 4 and 2 points. The match ends after the race in which someone reaches 50, which takes 5 to 9 races, and the most points wins. Level on points, the most wins counts, then the most 2nd places, and so on.
 - After each race, five upgrades go up for draft. Last place picks first, and a taken upgrade is gone for that round.
+- Rows of yellow boxes stand on the road. Drive into one for a weapon and fire it with E: three rockets, two punches from a boxing glove that knocks rivals off the side, two cherry bombs, six seconds of being enormous, or a turbo. The further back you are, the better the odds of something that helps you catch up. In front, a bomb drops behind you. A box is back after 4 seconds.
 - Picking an upgrade again makes it stronger. A sixth ability replaces your lowest-level one.
 - The dots above each ability are the rivals it would reach now, in their colours. An arrow means they are behind you. On the road, the same rivals have a ring around them, which turns red while your missile is after them.
 - During a race there is one line of text at a time, above the abilities. It tells you who hit you and with what. Falling off or popping also gets you a big "You got Squee'd!".
@@ -118,7 +119,8 @@ VITE_PEER_HOST=localhost:9000 npm run dev
 | `src/sim/race.ts` | Physics, collisions, damage, respawns, abilities |
 | `src/sim/battle.ts` | Battle rules: lives, knock-backs, boxes and what weapons do. A battle is a race with the road taken out |
 | `src/sim/arena.ts` | The platforms, their obstacles, and when rings fall |
-| `src/sim/weapons.ts` | What comes out of the boxes |
+| `src/sim/weapons.ts` | What comes out of the boxes, in races and battles. `race.ts` says what each one does |
+| `src/sim/crates.ts` | Where the item boxes stand on a course |
 | `src/sim/battleBot.ts` | How bots fight |
 | `src/sim/bot.ts` | Bot driving, difficulty and draft taste |
 | `src/sim/match.ts` | Which rounds are battles, points for each place, the winning score and draft rules |
@@ -129,7 +131,8 @@ VITE_PEER_HOST=localhost:9000 npm run dev
 | `src/render/scenery` | What each environment is built from, one file each. `kit.ts` has the shared tools |
 | `src/render/covers.ts` | What caves, alleys and bridges over the road look like in each environment |
 | `src/render` | three.js view, camera, effects. `podium.ts` is the champions screen |
-| `src/render/arena.ts` | Battle platforms, boxes, bombs and the glove |
+| `src/render/arena.ts` | Battle platforms and the glove |
+| `src/render/loot.ts` | Item boxes and cherry bombs, on the road and in battles |
 | `src/racers.ts` | The lists of cars, hats, skins and colors, and who gets what |
 | `src/render/car.ts` | How each car is built, its wheels and springs. A new one also needs a name in `src/racers.ts` |
 | `src/render/ballMesh.ts`, `src/render/skins.ts` | Hats, and skins |

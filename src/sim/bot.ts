@@ -1,8 +1,9 @@
-import { Ball, Input, Race, noInput } from './race';
+import { Ball, Input, Race, WEAPON_SLOT, noInput } from './race';
 import { Rng } from './rng';
 import { Gate, Hazard, bodyOf, hatchOpen, nearestOn } from './toys';
 import { LEVEL, Shortcut, nextGap } from './track';
 import { clamp, wrapAngle } from './vec';
+import { WEAPONS } from './weapons';
 import { Loadout, UPGRADES, UpgradeId, draftEffect } from './upgrades';
 
 export type Difficulty = 'chill' | 'normal' | 'wild';
@@ -115,6 +116,8 @@ export class Bot {
       const o = this.opening(race, me)!;
       if (o.to < look) q = at(o.to);
       lat = o.lat;
+    } else if (this.box(race, me) !== null) {
+      lat = this.box(race, me)!;
     } else if (me.grounded) lat = this.dodged(race, me, lat, room, speed, dt);
     let aim = { x: q.p.x + q.r.x * lat, z: q.p.z + q.r.z * lat };
     const cut = this.cut;
@@ -169,7 +172,7 @@ export class Bot {
     this.thinkT -= dt;
     if (this.thinkT <= 0) {
       this.thinkT = this.skill.think * this.rng.range(0.6, 1.6);
-      out.use = this.chooseAbility(race, me, toGap);
+      out.use = this.wantsShot(race, me, toGap) ? WEAPON_SLOT : this.chooseAbility(race, me, toGap);
     }
 
     if (me.reversedT > 0) {
@@ -212,7 +215,7 @@ export class Bot {
     const row = holes.filter((o) => o.ride < 0 && me.idx > o.i0 - 20 && me.idx < o.i1);
     if (!row.length || this.careless) return null;
     const next = row.filter((o) => o.i0 === row[0].i0);
-const hw = race.track.samples[next[0].i0].hw;
+    const hw = race.track.samples[next[0].i0].hw;
     // The middle of the widest bit of road left over.
     const edges = [-hw, ...next.sort((a, b) => a.l0 - b.l0).flatMap((o) => [o.l0, o.l1]), hw];
     let free = 0;
@@ -223,6 +226,35 @@ const hw = race.track.samples[next[0].i0].hw;
         free = (edges[i] + edges[i + 1]) / 2;
       }
     return { to: Math.max(3, next[0].i0 + 1 - me.idx), lat: free, down: false };
+  }
+
+  /** Where to steer for the nearest item box coming up, or null. */
+  private box(race: Race, me: Ball): number | null {
+    if (me.weapon >= 0 || me.megaT > 0 || this.careless) return null;
+    let best: number | null = null;
+    race.track.crates.forEach((c, i) => {
+      if (c.idx <= me.idx + 1 || c.idx > me.idx + 28 || race.cratesTaken.has(i)) return;
+      if (best === null || Math.abs(c.lat - me.lat) < Math.abs(best - me.lat)) best = c.lat;
+    });
+    return best;
+  }
+
+  /** Is now a good moment for whatever came out of a box? */
+  private wantsShot(race: Race, me: Ball, toGap: number): boolean {
+    const w = WEAPONS[me.weapon];
+    if (!w) return false;
+    const [t = -1] = race.aim(this.id, WEAPON_SLOT);
+    const gap = t >= 0 ? race.balls[t].s - me.s : Infinity;
+    const S = race.track.samples;
+    let bend = 0;
+    for (let i = 0; i < 32; i += 4) bend = Math.max(bend, Math.abs(S[race.ahead(me.idx, i)].k));
+    switch (w.id) {
+      case 'rockets': return t >= 0 && Math.abs(gap) < 80;
+      case 'glove': return t >= 0;
+      case 'bomb': return gap < 0 ? gap > -30 : gap > 8 && gap < 35;
+      case 'mega': return me.grounded && bend < 0.03;
+      case 'turbo': return me.grounded && bend < 0.022 && toGap > 10;
+    }
   }
 
   private barNear(race: Race, me: Ball, h: Hazard, speed: number): boolean {
@@ -316,8 +348,8 @@ const hw = race.track.samples[next[0].i0].hw;
           case 'boost': return me.grounded && bend < 0.022 && toGap > 10;
           case 'superjump': return !this.cut && !me.grounded && me.v.y < -6 && me.p.y < S[me.idx].p.y;
           case 'missile': return target >= 0 && Math.abs(gap) < 70;
-          case 'pull': return gap > 3 && gap < 30;
-          case 'pulse': return near < 13;
+          case 'pull': return gap > 3 && gap < 40;
+          case 'pulse': return near < 18;
           case 'reverse':
           case 'freeze': return target >= 0 && Math.abs(gap) < 50;
           case 'shield': return near < 5 || race.missiles.some((m) => m.target === this.id);

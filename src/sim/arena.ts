@@ -199,7 +199,7 @@ export const ARENAS = PLANS.map((p) => p.name);
 const trackOf = (seed: number, b: Builder): Track => {
   const n = b.samples.length;
   return {
-    seed, samples: b.samples, mainLen: n, strips: [{ i0: 0, i1: n, s0: 0, s1: n }], shortcuts: [], rides: [], gates: [], hazards: b.hazards, holes: [], walls: [], covers: [], forks: [],
+    seed, samples: b.samples, mainLen: n, strips: [{ i0: 0, i1: n, s0: 0, s1: n }], shortcuts: [], rides: [], gates: [], hazards: b.hazards, holes: [], crates: [], walls: [], covers: [], forks: [],
     gaps: [], pads: [], pieces: [], checkpoints: [], startIdx: 0, finishIdx: n - 1, minY: 0, maxY: 0, grid: new Map(),
   };
 };
