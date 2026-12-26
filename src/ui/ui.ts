@@ -5,7 +5,7 @@ import { CODE_LENGTH, cleanCode } from '../net/room';
 import { Difficulty } from '../sim/bot';
 import { DROPS, WARNING } from '../sim/arena';
 import { Battle, LIVES, isBattle } from '../sim/battle';
-import { DraftBy, MINI_POINTS, Match, NUTBACK, POINTS, POINTS_TO_WIN, Rounds } from '../sim/match';
+import { DraftBy, MINI_POINTS, Match, NUTBACK, POINTS, Rounds, Target } from '../sim/match';
 import { Mini, MiniDef, isMini, miniDef, minisLeft } from '../sim/mini';
 import { Theme, themesLeft } from '../render/theme';
 import { BALLOON_OPEN, BALLOON_ROUNDS, Balloon } from '../sim/minis/balloon';
@@ -36,8 +36,8 @@ const html = (id: string, s: string) => {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const ball = (i: number, cls = '') => `<i class="ball p${i | 0} ${cls}"></i>`;
 /** Points so far, with a bar that fills up towards the target. */
-const score = (n: number, i: number) =>
-  `<span class="score" aria-label="${n} of ${POINTS_TO_WIN} points"><b>${n}</b><u><i class="p${i}" style="width:${Math.min(100, (n / POINTS_TO_WIN) * 100)}%"></i></u></span>`;
+const score = (n: number, i: number, target: number) =>
+  `<span class="score" aria-label="${n} of ${target} points"><b>${n}</b><u><i class="p${i}" style="width:${Math.min(100, (n / target) * 100)}%"></i></u></span>`;
 const time = (t: number) => (t < Infinity ? `${t.toFixed(1)} s` : 'Did not finish');
 
 /** Race speeds are in metres a second. */
@@ -92,6 +92,7 @@ export class UI {
   onDifficulty: (d: Difficulty) => void = () => {};
   onRounds: (r: Rounds) => void = () => {};
   onDraftBy: (d: DraftBy) => void = () => {};
+  onTarget: (t: Target) => void = () => {};
   /** By seat. */
   names: string[] = RACERS.map((r) => r.name);
   /** Guests watch the host move things along. */
@@ -155,6 +156,7 @@ export class UI {
     for (const id of ['bots', 'lobby-bots']) $(id).addEventListener('change', (e) => this.onDifficulty((e.target as HTMLInputElement).value as Difficulty));
     for (const id of ['rounds', 'lobby-rounds']) $(id).addEventListener('change', (e) => this.onRounds((e.target as HTMLInputElement).value as Rounds));
     for (const id of ['draft-by', 'lobby-draft-by']) $(id).addEventListener('change', (e) => this.onDraftBy((e.target as HTMLInputElement).value as DraftBy));
+    for (const id of ['target', 'lobby-target']) $(id).addEventListener('change', (e) => this.onTarget(Number((e.target as HTMLInputElement).value) as Target));
     $('copy').addEventListener('click', () => this.copyInvite());
     $('results-next').addEventListener('click', () => this.onNext());
     $('draft-next').addEventListener('click', () => this.onNext());
@@ -203,7 +205,13 @@ export class UI {
   draftBy(d: DraftBy) {
     document.querySelectorAll<HTMLInputElement>('#draft-by input, #lobby-draft-by input').forEach((i) => (i.checked = i.value === d));
   }
-  lobby(code: string, seats: Seat[], me: number, difficulty: Difficulty, rounds: Rounds, draftBy: DraftBy) {
+  /** Shows how many points win, in the settings, in the lobby and in the rules. */
+  target(t: Target) {
+    document.querySelectorAll<HTMLInputElement>('#target input, #lobby-target input').forEach((i) => (i.checked = i.value === String(t)));
+    $('help-target').textContent = String(t);
+  }
+  lobby(code: string, seats: Seat[], me: number, difficulty: Difficulty, rounds: Rounds, draftBy: DraftBy, target: Target) {
+    this.target(target);
     this.draftBy(draftBy);
     this.rounds(rounds);
     this.difficulty(difficulty);
@@ -539,7 +547,7 @@ export class UI {
     const scores = match.scores();
     const over = match.champion() >= 0;
     $('results-sub').textContent = over ? this.lead(match, me) : `That settles who drafts first. ${this.lead(match, me)}`;
-    html('results-list', order!.map((i, k) => `<li class="${i === me ? 'me' : ''}"><strong>${ORD[k]}</strong>${ball(i, 'lg')}<span>${esc(this.names[i])}</span><small>${did(i)}</small><em>+${MINI_POINTS[k]}</em>${score(scores[i], i)}</li>`).join(''));
+    html('results-list', order!.map((i, k) => `<li class="${i === me ? 'me' : ''}"><strong>${ORD[k]}</strong>${ball(i, 'lg')}<span>${esc(this.names[i])}</span><small>${did(i)}</small><em>+${MINI_POINTS[k]}</em>${score(scores[i], i, match.target)}</li>`).join(''));
     this.nextButton('results-next', over ? 'See the champion' : 'Go to the draft');
   }
 
@@ -548,7 +556,7 @@ export class UI {
     const [first] = match.standings();
     const points = `${match.scores()[first]} points`;
     return match.champion() >= 0 ? `${first === me ? 'You have' : `${this.names[first]} has`} ${points}. That decides the match!`
-      : `${first === me ? 'You lead' : `${this.names[first]} leads`} with ${points}. First to ${POINTS_TO_WIN} wins the match.`;
+      : `${first === me ? 'You lead' : `${this.names[first]} leads`} with ${points}. First to ${match.target} wins the match.`;
   }
 
   results(times: readonly number[], match: Match, me: number) {
@@ -561,7 +569,7 @@ export class UI {
     const champ = match.champion();
     const nutback = match.nutbacks().at(-1);
     $('results-sub').textContent = this.lead(match, me);
-    html('results-list', order.map((i, k) => `<li class="${i === me ? 'me' : ''}"><strong>${ORD[k]}</strong>${ball(i, 'lg')}<span>${esc(this.names[i])}</span><small>${battle ? fate(times[i]) : time(times[i])}</small>${i === nutback ? `<span class="extra" title="Nutback Bonus">${NUT}+${NUTBACK.points}</span>` : ''}<em>+${POINTS[k]}</em>${score(scores[i], i)}</li>`).join(''));
+    html('results-list', order.map((i, k) => `<li class="${i === me ? 'me' : ''}"><strong>${ORD[k]}</strong>${ball(i, 'lg')}<span>${esc(this.names[i])}</span><small>${battle ? fate(times[i]) : time(times[i])}</small>${i === nutback ? `<span class="extra" title="Nutback Bonus">${NUT}+${NUTBACK.points}</span>` : ''}<em>+${POINTS[k]}</em>${score(scores[i], i, match.target)}</li>`).join(''));
     this.nextButton('results-next', champ >= 0 ? 'See the champion' : match.miniDue ? 'Play for draft order' : 'Go to the draft');
   }
 

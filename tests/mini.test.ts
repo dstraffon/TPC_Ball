@@ -246,7 +246,7 @@ describe('draft order', () => {
     expect(plain.startDraft().order).toEqual([3, 2, 1, 0]);
   });
   it('comes with a few points, which count towards the bonus and the end of the match', () => {
-    const m = new Match(4, 1, 'mix', 'mini');
+    const m = new Match(4, 1, 'mix', 'mini', 50);
     const round = (race: number[], mini: number[]) => {
       m.finishRace(race);
       m.startMini();
@@ -269,7 +269,7 @@ describe('draft order', () => {
     expect(Match.load(structuredClone(m.save())).champion()).toBe(0);
   });
   it('is not played for once the match is decided', () => {
-    const m = new Match(4, 1, 'mix', 'mini');
+    const m = new Match(4, 1, 'mix', 'mini', 50);
     for (let i = 0; i < 5; i++) m.finishRace([0, 1, 2, 3]);
     expect(m.miniDue).toBe(false);
   });
@@ -284,7 +284,7 @@ describe('draft order', () => {
   it('from a host is checked', () => {
     const m = new Match(4, 1, 'mix', 'mini');
     m.startMini();
-    const sync = () => ({ t: 'sync', phase: 'race', you: 1, difficulty: 'normal', rounds: 'mix', draftBy: 'mini', raceId: 1, times: [], pickLeft: 0, spun: 0, seats: Array.from({ length: 4 }, () => ({ name: 'A', human: true })), match: structuredClone(m.save()) }) as Parameters<typeof checkSync>[0];
+    const sync = () => ({ t: 'sync', phase: 'race', you: 1, difficulty: 'normal', rounds: 'mix', draftBy: 'mini', target: 70, raceId: 1, times: [], pickLeft: 0, spun: 0, seats: Array.from({ length: 4 }, () => ({ name: 'A', human: true })), match: structuredClone(m.save()) }) as Parameters<typeof checkSync>[0];
     expect(checkSync(sync()).match.mini!.id).toBe(m.mini!.id);
     const bad = sync();
     bad.match.mini!.id = 'toString' as 'eggs';

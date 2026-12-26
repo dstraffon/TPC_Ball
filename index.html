@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>TPC Ball</title>
-<meta name="claude:search" content="A 3D party racing game played with a keyboard. Roll a ball along thin roads high above candyland, a jungle, a desert, a neon city, Atlantis, snowy peaks and a volcano against computer rivals or friends with a lobby code, fight platform battles with weapon boxes and three lives, and draft an upgrade between rounds. First to 50 points. Bold, whimsical look; similar to kart racers and marble rolling games.">
+<meta name="claude:search" content="A 3D party racing game played with a keyboard. Roll a ball along thin roads high above candyland, a jungle, a desert, a neon city, Atlantis, snowy peaks and a volcano against computer rivals or friends with a lobby code, fight platform battles with weapon boxes and three lives, and draft an upgrade between rounds. First to 70 points. Bold, whimsical look; similar to kart racers and marble rolling games.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 </head>
 <body data-screen="title">
@@ -43,6 +43,14 @@
         <label><input type="radio" name="draft-by" value="place" checked><span>Last first</span></label>
         <label><input type="radio" name="draft-by" value="mini"><span>Mini games</span></label>
       </fieldset>
+      <fieldset id="target">
+        <legend>Points to win</legend>
+        <label><input type="radio" name="target" value="30"><span>30</span></label>
+        <label><input type="radio" name="target" value="50"><span>50</span></label>
+        <label><input type="radio" name="target" value="70" checked><span>70</span></label>
+        <label><input type="radio" name="target" value="100"><span>100</span></label>
+        <label><input type="radio" name="target" value="150"><span>150</span></label>
+      </fieldset>
     </div>
     <button class="go" id="settings-done">Done</button>
   </form>
@@ -75,7 +83,7 @@
   <div class="panel">
     <img class="logo" alt="">
     <h2>How to play</h2>
-    <p>Race or battle in each round. Every place scores, and first to 50 points wins. Between rounds everyone drafts an upgrade, and last place picks first. Win from 10 or more points behind and you get a Nutback Bonus of 5. In Settings you can have a mini game decide who picks first instead, for a few extra points.</p>
+    <p>Race or battle in each round. Every place scores, and first to <span id="help-target">70</span> points wins. Between rounds everyone drafts an upgrade, and last place picks first. Win from 10 or more points behind and you get a Nutback Bonus of 5. In Settings you can have a mini game decide who picks first instead, for a few extra points.</p>
     <ul class="keys">
       <li><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span> Move</li>
       <li><span><kbd>Space</kbd></span> Jump</li>
@@ -133,6 +141,14 @@
           <legend>Draft order</legend>
           <label><input type="radio" name="lobby-draft-by" value="place" checked><span>Last first</span></label>
           <label><input type="radio" name="lobby-draft-by" value="mini"><span>Mini games</span></label>
+        </fieldset>
+        <fieldset id="lobby-target">
+          <legend>Points to win</legend>
+          <label><input type="radio" name="lobby-target" value="30"><span>30</span></label>
+          <label><input type="radio" name="lobby-target" value="50"><span>50</span></label>
+          <label><input type="radio" name="lobby-target" value="70" checked><span>70</span></label>
+          <label><input type="radio" name="lobby-target" value="100"><span>100</span></label>
+          <label><input type="radio" name="lobby-target" value="150"><span>150</span></label>
         </fieldset>
       </div>
       <button class="go" id="start">Start the match</button>

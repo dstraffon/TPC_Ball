@@ -10,8 +10,10 @@ export const POINTS = [10, 7, 4, 2];
 export const MINI_POINTS = [3, 2, 1, 0];
 /** The Nutback Bonus: extra points for winning a race or battle from this far or further behind the leader. */
 export const NUTBACK = { gap: 10, points: 5 };
-/** The match ends after the race, battle or mini game in which someone gets this far. */
-export const POINTS_TO_WIN = 50;
+/** The match ends after the race, battle or mini game in which someone gets this far. The host or solo player picks one. */
+export const TARGETS = [30, 50, 70, 100, 150] as const;
+export type Target = (typeof TARGETS)[number];
+export const USUAL_TARGET: Target = 70;
 export const DRAFT_SIZE = 5;
 /** What a match is made of. In a mix, every third round is a battle, starting with the second. */
 export const ROUNDS = ['mix', 'races', 'battles'] as const;
@@ -53,6 +55,7 @@ export interface MatchData {
   round: number;
   rounds: Rounds;
   draftBy: DraftBy;
+  target: Target;
   /** The finishing order of every race and battle so far. Scores follow from it, and from `minis`. */
   history: number[][];
   /** The finishing order of the mini game after each round, if they are on. */
@@ -73,18 +76,18 @@ export class Match {
   mini: MiniRound | null = null;
   private rng: Rng;
 
-  constructor(public players: number, public seed: number, public rounds: Rounds = 'mix', public draftBy: DraftBy = 'place') {
+  constructor(public players: number, public seed: number, public rounds: Rounds = 'mix', public draftBy: DraftBy = 'place', public target: Target = USUAL_TARGET) {
     this.rng = new Rng(seed);
     this.loadouts = Array.from({ length: players }, emptyLoadout);
   }
 
   save(): MatchData {
-    const { seed, round, rounds, draftBy, history, minis, loadouts, draft, mini } = this;
-    return { seed, round, rounds, draftBy, history, minis, loadouts, draft, mini };
+    const { seed, round, rounds, draftBy, target, history, minis, loadouts, draft, mini } = this;
+    return { seed, round, rounds, draftBy, target, history, minis, loadouts, draft, mini };
   }
 
   static load(d: MatchData): Match {
-    const m = new Match(d.loadouts.length, d.seed, d.rounds, d.draftBy);
+    const m = new Match(d.loadouts.length, d.seed, d.rounds, d.draftBy, d.target);
     m.round = d.round;
     m.history = d.history;
     m.minis = d.minis;
@@ -153,7 +156,7 @@ export class Match {
 
   champion(): number {
     const [first] = this.standings();
-    return this.scores()[first] >= POINTS_TO_WIN ? first : -1;
+    return this.scores()[first] >= this.target ? first : -1;
   }
 
   /** A round has just ended: is there a mini game to play before the draft? */
