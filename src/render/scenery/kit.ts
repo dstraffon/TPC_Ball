@@ -50,6 +50,8 @@ export interface Spot {
   /** Distance to the nearest road, seen from above. */
   d: number;
 }
+/** A solid box: x0, y0, z0, x1, y1, z1. */
+export type Solid = [number, number, number, number, number, number];
 export interface Stamp {
   x: number;
   y: number;
@@ -71,14 +73,26 @@ export class Stage {
   /** Every fourth metre of road. */
   road: Vec3[];
   box = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity };
+  /** Set for a level floor, such as indoors, instead of ground that follows the road up and down. */
+  level: number | null = null;
   /** Bumps added to the ground, given the distance to the road. Keep them under 8 near it. */
   relief: (x: number, z: number, d: number) => number = () => 0;
+  /** Extra room to leave between the road and big things, on top of the usual. */
+  gap = 0;
   private updates: ((time: number, eye: THREE.Vector3) => void)[] = [];
+  /** Everywhere racers go, rides and shortcuts included, with the half width to keep free. */
+  private lanes: { x: number; y: number; z: number; r: number }[];
   private taken: { x: number; z: number; r: number }[] = [];
 
   constructor(public track: Track, public theme: Theme) {
     this.rng = new Rng(track.seed ^ 0xbeef);
     this.road = track.samples.filter((_, i) => i % 4 === 0).map((s) => s.p);
+    // Caves and buildings beside the road need room of their own.
+    const { covers } = track;
+    this.lanes = [
+      ...track.samples.map((s, i) => ({ ...s.p, r: s.hw + (covers.some((c) => i >= c.i0 && i < c.i1) ? 14 : 4) })).filter((_, i) => i % 3 === 0),
+      ...track.rides.flatMap((r) => r.pts.filter((_, i) => i % 4 === 0).map((p) => ({ x: p.x, y: p.y, z: p.z, r: 8 }))),
+    ];
     for (const p of this.road) {
       this.box.x0 = Math.min(this.box.x0, p.x);
       this.box.x1 = Math.max(this.box.x1, p.x);
@@ -102,6 +116,7 @@ export class Stage {
 
   /** Ground height without the bumps. It dips under low road, so a fall always lands on it. */
   base(x: number, z: number) {
+    if (this.level !== null) return { y: this.level, d: this.dist(x, z) };
     let low = Infinity;
     let near = Infinity;
     let sum = 0;
@@ -139,7 +154,7 @@ export class Stage {
   }
 
   /** Ground that runs out into the haze. `paint` colours each corner; `lift` moves the whole sheet. */
-  terrain(paint: (y: number, x: number, z: number, d: number) => THREE.Color, material: THREE.Material, { cell = 11, lift = 0, bumpy = true } = {}) {
+  terrain(paint: (y: number, x: number, z: number, d: number) => THREE.Color, material: THREE.Material, { cell = 11, lift = 0, bumpy = true, tile = 60 } = {}) {
     const reach = 360;
     const nx = Math.ceil((this.box.x1 - this.box.x0 + reach * 2) / cell);
     const nz = Math.ceil((this.box.z1 - this.box.z0 + reach * 2) / cell);
@@ -156,7 +171,7 @@ export class Stage {
         pos.push(x, y + lift + (bumpy ? bump : 0), z);
         const c = paint(bump, x, z, d);
         col.push(c.r, c.g, c.b);
-        uv.push(x / 60, z / 60);
+        uv.push(x / tile, z / tile);
         if (i < nx && j < nz) {
           const k = j * (nx + 1) + i;
           idx.push(k, k + nx + 1, k + 1, k + 1, k + nx + 1, k + nx + 2);
@@ -191,6 +206,56 @@ export class Stage {
     return out;
   }
 
+  /**
+   * Whether solid boxes, given around their own middle and turned by `yaw`, stay out of
+   * everyone's way. `under` counts the places where a road runs beneath one of them.
+   */
+  fits(boxes: Solid[], x: number, y: number, z: number, yaw = 0, s = 1): { ok: boolean; under: number } {
+    const c = Math.cos(yaw);
+    const n = Math.sin(yaw);
+    let under = 0;
+    let reach = 0;
+    for (const b of boxes) reach = Math.max(reach, Math.hypot(Math.max(-b[0], b[3]), Math.max(-b[2], b[5])) * s);
+    for (const p of this.lanes) {
+      const dx = p.x - x;
+      const dz = p.z - z;
+      const r = p.r + this.gap;
+      if (dx * dx + dz * dz > (reach + r) ** 2) continue;
+      const u = dx * c - dz * n;
+      const v = dx * n + dz * c;
+      const h = p.y - y;
+      for (const b of boxes) {
+        if (u < b[0] * s - r || u > b[3] * s + r || v < b[2] * s - r || v > b[5] * s + r) continue;
+        // Head room above the road for a jump and the camera, and a little depth below it.
+        if (b[1] * s < h + 11 && b[4] * s > h - 2.5) return { ok: false, under };
+        if (b[1] * s > h) under++;
+      }
+    }
+    return { ok: true, under };
+  }
+
+  /** Puts up to `n` big things near the road without blocking it. With `over`, as many as possible straddle a road. */
+  furnish(boxes: Solid[], n: number, [min, max]: [number, number], { room = 0, over = false, turns = 0, s = [1, 1] as [number, number] } = {}): Stamp[] {
+    const out: Stamp[] = [];
+    for (const wanted of over ? [true, false] : [false])
+      for (let tries = 0; tries < n * (wanted ? 60 : 14) && out.length < n; tries++) {
+        const p = this.rng.pick(this.road);
+        const a = this.rng.range(0, Math.PI * 2);
+        const r = wanted ? this.rng.range(0, 40) : this.rng.range(min, max);
+        const x = p.x + Math.cos(a) * r;
+        const z = p.z + Math.sin(a) * r;
+        const yaw = turns ? (this.rng.int(0, turns - 1) * Math.PI * 2) / turns : this.rng.range(0, Math.PI * 2);
+        const size = this.rng.range(...s);
+        if (this.taken.some((t) => Math.hypot(t.x - x, t.z - z) < t.r + room * size)) continue;
+        const y = this.ground(x, z);
+        const fit = this.fits(boxes, x, y, z, yaw, size);
+        if (!fit.ok || (wanted && !fit.under)) continue;
+        this.taken.push({ x, z, r: room * size });
+        out.push({ x, y, z, yaw, s: size });
+      }
+    return out;
+  }
+
   /** Draws one shape at many places in a single call. */
   scatter(geo: THREE.BufferGeometry, stamps: Stamp[], material: THREE.Material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })) {
     const mesh = new THREE.InstancedMesh(geo, material, stamps.length);
@@ -221,18 +286,20 @@ export class Stage {
     );
   }
 
-  /** Columns from the road down to the ground, skipping spots that would stand on lower road. */
-  pillars(geo: THREE.BufferGeometry, material?: THREE.Material, every = 26) {
+  /** Where the road needs holding up: spots that do not stand on lower road, with the height of the ground there. */
+  posts(every = 26) {
     const S = this.track.samples;
-    const stamps: Stamp[] = [];
+    const out: { x: number; z: number; top: number; foot: number; yaw: number }[] = [];
     for (let i = 10; i < S.length; i += every) {
       const s = S[i];
       if (s.gap || S.some((o, j) => Math.abs(j - i) > 20 && o.p.y < s.p.y - 3 && Math.hypot(o.p.x - s.p.x, o.p.z - s.p.z) < 9)) continue;
-      const top = s.p.y - 1;
-      const h = top - this.ground(s.p.x, s.p.z) + 3;
-      stamps.push({ x: s.p.x, y: top - h, z: s.p.z, yaw: s.heading, tall: h });
+      out.push({ x: s.p.x, z: s.p.z, top: s.p.y - 1, foot: this.ground(s.p.x, s.p.z), yaw: s.heading });
     }
-    return this.scatter(geo, stamps, material);
+    return out;
+  }
+  /** Columns from the road down to the ground. */
+  pillars(geo: THREE.BufferGeometry, material?: THREE.Material, every = 26) {
+    return this.scatter(geo, this.posts(every).map(({ x, z, top, foot, yaw }) => ({ x, y: foot - 3, z, yaw, tall: top - foot + 3 })), material);
   }
 
   /** Things that circle slowly beside the course: fish, birds, blimps. The shape should face +z. */

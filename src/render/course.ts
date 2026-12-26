@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { Track, WALL_HEIGHT, holeAt } from '../sim/track';
-import { Vec3 } from '../sim/vec';
+import { LEVEL, Track, WALL_HEIGHT, holeAt } from '../sim/track';
+import { Vec3, clamp } from '../sim/vec';
+import { covers } from './covers';
 import { discard } from './discard';
 import { canvasTexture } from './scenery/kit';
 import { scenery } from './scenery';
@@ -36,6 +37,41 @@ export class Quads {
 const paved = (theme: Theme, i: number, k: number) =>
   theme.paving === 'planks' ? Math.floor(i / 2) % 2 : theme.paving === 'lanes' ? Math.floor(i / 12) % 2 : (Math.floor(i / 3) + k) % 2;
 
+/** Where the ways of a fork overlap, how far each one is drawn to either side of its middle, by sample. */
+function seams(track: Track): Map<number, [number, number]> {
+  const S = track.samples;
+  const out = new Map<number, [number, number]>();
+  for (const f of track.forks) {
+    const ways = [[f.i0, f.i1], ...f.ways.map((w) => [track.strips[w].i0, track.strips[w].i1 - 1])];
+    for (const own of ways)
+      for (const back of [false, true]) {
+        const on = ([a, b]: number[], off: number) => S[back ? b - off : a + off];
+        for (let off = 0; off < LEVEL; off++) {
+          const s = on(own, off);
+          const far = on(own, LEVEL);
+          const lim: [number, number] = [-Infinity, Infinity];
+          for (const other of ways) {
+            if (other === own) continue;
+            const o = on(other, LEVEL);
+            const side = Math.sign((o.p.x - far.p.x) * far.r.x + (o.p.z - far.p.z) * far.r.z);
+            let lat = 0;
+            const mine = () => {
+              const [x, , z] = at(s, side * lat, 0);
+              for (let k = Math.max(0, off - 7); k < off + 8; k++) if (Math.hypot(on(other, k).p.x - x, on(other, k).p.z - z) < lat) return false;
+              return off > 0;
+            };
+            while (lat < s.hw && mine()) lat += 0.1;
+            if (lat >= s.hw) continue;
+            if (side > 0) lim[1] = Math.min(lim[1], lat);
+            else lim[0] = Math.max(lim[0], -lat);
+          }
+          out.set(back ? own[1] - off : own[0] + off, lim);
+        }
+      }
+  }
+  return out;
+}
+
 /** One link of the guard rail. They stand a metre apart. */
 function railShape(theme: Theme): THREE.BufferGeometry {
   switch (theme.rail) {
@@ -61,6 +97,8 @@ export class Course {
     this.walls(track, theme);
     this.bends(track);
     this.arches(track, theme);
+    this.signposts(track);
+    this.group.add(covers(track, theme));
     this.toys = new Toys(track, theme);
     this.group.add(this.toys.group);
     this.stage = scenery(track, theme);
@@ -87,13 +125,31 @@ export class Course {
     const warn = new THREE.Color(theme.warn);
     const EDGE = 0.45;
     const COLS = 4;
+    const seam = seams(track);
     for (let i = 0; i < S.length - 1; i++) {
       const a = S[i];
       const b = S[i + 1];
       if (a.gap || b.gap) continue;
       // Stripes on the last few metres before a jump.
       const gap = track.gaps.find((g) => i >= g.i0 - 9 && i < g.i0 && (g.kind === 'hop' || g.kind === 'ramp'));
-      const holes = i < track.mainLen ? track.holes.filter((h) => i >= h.i0 && i < h.i1) : [];
+      const holes = track.holes.filter((h) => i >= h.i0 && i < h.i1);
+      if (seam.has(i) || seam.has(i + 1)) {
+        // Shared road: each way draws its own side of the seam.
+        const open: [number, number] = [-Infinity, Infinity];
+        const [la, lb] = [seam.get(i) ?? open, seam.get(i + 1) ?? open];
+        const strip = (x0: number, x1: number, y0: number, y1: number, up: number, color: THREE.Color) => {
+          const [a0, a1, b0, b1] = [clamp(x0, ...la), clamp(x1, ...la), clamp(y0, ...lb), clamp(y1, ...lb)];
+          if (a1 - a0 > 0.01 || b1 - b0 > 0.01) q.quad(at(a, a0, up), at(b, b0, up), at(b, b1, up), at(a, a1, up), color);
+        };
+        strip(-a.hw, -a.hw + EDGE, -b.hw, -b.hw + EDGE, 0, edge);
+        strip(a.hw - EDGE, a.hw, b.hw - EDGE, b.hw, 0, edge);
+        const span = (w: number, k: number) => -w + EDGE + ((w - EDGE) * 2 * k) / COLS;
+        for (let k = 0; k < COLS; k++) strip(span(a.hw, k), span(a.hw, k + 1), span(b.hw, k), span(b.hw, k + 1), 0, paved(theme, i, k) ? c0 : c1);
+        strip(-a.hw + 0.5, a.hw - 0.5, -b.hw + 0.5, b.hw - 0.5, -THICK, side);
+        if (la[0] < -a.hw) q.quad(at(a, -a.hw + 0.5, -THICK), at(b, -b.hw + 0.5, -THICK), at(b, -b.hw, 0), at(a, -a.hw, 0), side);
+        if (la[1] > a.hw) q.quad(at(a, a.hw, 0), at(b, b.hw, 0), at(b, b.hw - 0.5, -THICK), at(a, a.hw - 0.5, -THICK), side);
+        continue;
+      }
       /** What is left of the road between x0 and x1 once the holes are cut out. */
       const around = (x0: number, x1: number) =>
         holes.reduce<[number, number][]>((left, h) => left.flatMap(([p, r]): [number, number][] => (h.l1 <= p || h.l0 >= r ? [[p, r]] : ([[p, h.l0], [h.l1, r]] as [number, number][]).filter(([u, v]) => v - u > 0.01))), [[x0, x1]]);
@@ -117,7 +173,7 @@ export class Course {
     }
     this.group.add(new THREE.Mesh(q.geometry(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
 
-    if (theme.paving === 'lanes') this.lanes(track);
+    if (theme.paving === 'lanes') this.lanes(track, seam);
 
     const beads: [number, number, number][] = [];
     for (let i = 0; i < S.length; i++) {
@@ -134,11 +190,11 @@ export class Course {
   }
 
   /** A dashed white line down the middle. */
-  private lanes(track: Track) {
+  private lanes(track: Track, seam: Map<number, [number, number]>) {
     const S = track.samples;
     const q = new Quads();
     for (let i = 0; i < S.length - 1; i++) {
-      if (i % 8 > 3 || S[i].gap || S[i + 1].gap || holeAt(track, i, 0)) continue;
+      if (i % 8 > 3 || S[i].gap || S[i + 1].gap || holeAt(track, i, 0) || Math.min(...(seam.get(i) ?? [9]).map(Math.abs)) < 1) continue;
       q.quad(at(S[i], -0.16, 0.03), at(S[i + 1], -0.16, 0.03), at(S[i + 1], 0.16, 0.03), at(S[i], 0.16, 0.03));
     }
     this.group.add(new THREE.Mesh(q.geometry(), new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide })));
@@ -282,7 +338,9 @@ export class Course {
     const o = new THREE.Object3D();
     spots.forEach(({ i, dir }, k) => {
       const s = S[i];
-      const [x, y, z] = at(s, -dir * (s.hw + 1), 0);
+      // Between walls they hang just inside.
+      const shut = track.covers.some((c) => i >= c.i0 && i < c.i1);
+      const [x, y, z] = at(s, -dir * (s.hw + (shut ? -0.5 : 1)), shut ? 1 : 0);
       // Face the middle of the bend and whoever is coming into it.
       o.position.set(x, y + 1.9, z);
       o.rotation.set(0, s.heading + Math.PI - dir * 0.75, 0);
@@ -296,6 +354,35 @@ export class Course {
     });
     boards.frustumCulled = posts.frustumCulled = false;
     this.group.add(boards, posts);
+  }
+
+  /** A board with an arrow for either side, on the post where a road splits. */
+  private signposts(track: Track) {
+    const S = track.samples;
+    const map = canvasTexture(192, 96, (c) => {
+      c.fillStyle = '#ffe14d';
+      c.fillRect(0, 0, 192, 96);
+      c.fillStyle = '#1a1030';
+      for (const m of [1, -1]) {
+        c.beginPath();
+        for (const [x, y] of [[14, 48], [48, 14], [48, 34], [88, 34], [88, 62], [48, 62], [48, 82]]) c.lineTo(m > 0 ? x : 192 - x, y);
+        c.fill();
+      }
+    });
+    const face = new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide });
+    for (const h of track.hazards) {
+      const s = S[h.idx];
+      if (h.kind !== 'pillar' || Math.abs(h.lat) < s.hw) continue;
+      const strip = track.strips[s.strip];
+      const from = s.strip ? strip.i0 : track.forks.find((f) => h.idx >= f.i0 && h.idx <= f.i1)?.i0;
+      if (from === undefined || h.idx - from > 40) continue;
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(6, 3), face);
+      const [x, y, z] = at(s, h.lat, 5.2);
+      const h0 = S[from].heading;
+      board.position.set(x - Math.sin(h0) * 1.25, y, z - Math.cos(h0) * 1.25);
+      board.rotation.y = h0 + Math.PI;
+      this.group.add(board);
+    }
   }
 
   /** A glowing hoop over the road at every checkpoint. */

@@ -1,7 +1,7 @@
 import { Ball, Input, Race, noInput } from './race';
 import { Rng } from './rng';
 import { Gate, Hazard, bodyOf, hatchOpen, nearestOn } from './toys';
-import { Shortcut, nextGap } from './track';
+import { LEVEL, Shortcut, nextGap } from './track';
 import { clamp, wrapAngle } from './vec';
 import { Loadout, UPGRADES, UpgradeId, draftEffect } from './upgrades';
 
@@ -34,6 +34,9 @@ export class Bot {
   /** A side entrance this bot has its eye on. */
   private gate: Gate | null = null;
   private judgedGate: Gate | null = null;
+  /** The strip it means to take at the fork ahead, or 0 for the main road, and the last fork it chose at. */
+  private way = 0;
+  private judgedFork = -1;
   /** How far to one side it means to pass the next thing in the way. */
   private dodge = 0;
   private dodgeT = 0;
@@ -67,7 +70,13 @@ export class Bot {
     const S = race.track.samples;
     const speed = Math.hypot(me.v.x, me.v.z);
 
-    const at = (i: number) => S[race.ahead(me.idx, i)];
+    const fork = race.track.forks.findIndex((f) => S[me.idx].strip === 0 && me.idx > f.i0 - 60 && me.idx < f.i0);
+    if (fork >= 0 && fork !== this.judgedFork) {
+      this.judgedFork = fork;
+      this.way = this.rng.pick([0, ...race.track.forks[fork].ways]);
+    }
+    const way = race.track.forks.some((f) => me.s > f.i0 - 60 && me.s < f.i0 + LEVEL + 10) ? this.way : -1;
+    const at = (i: number) => S[race.ahead(me.idx, i, way)];
     // Swapped to another part of the course: the old plan is no use here.
     if (Math.hypot(me.p.x - this.lastP.x, me.p.z - this.lastP.z) > 5) this.cut = null;
     this.lastP = { x: me.p.x, z: me.p.z };
@@ -136,7 +145,7 @@ export class Bot {
     if (Math.abs(err) > 1.2 && speed > 8) out.throttle = -1;
 
     const gap = nextGap(race.track, me.idx);
-    const toGap = gap ? gap.i0 - me.s : Infinity;
+    const toGap = gap ? gap.i0 - me.idx : Infinity;
     if (cut) {
       out.jump = me.grounded && cut.jumps.some((d) => along > d && along < d + 6);
     } else if (this.gate) {
@@ -199,11 +208,20 @@ export class Bot {
     if (h) return { to: Math.round((h.i0 + h.i1) / 2) - me.idx, lat: (h.l0 + h.l1) / 2, down: true };
     const w = walls.find((o) => o.l0 < o.l1 && me.idx > o.i - 24 && me.idx <= o.i + 1);
     if (w) return { to: w.i + 1 - me.idx, lat: (w.l0 + w.l1) / 2 + this.lane * 0.5, down: false };
-    // Holes to steer clear of: the way past is whichever third of the road has none.
+    // Holes to steer clear of: the way past is wherever there is most road left.
     const row = holes.filter((o) => o.ride < 0 && me.idx > o.i0 - 20 && me.idx < o.i1);
     if (!row.length || this.careless) return null;
     const next = row.filter((o) => o.i0 === row[0].i0);
-    const free = [-4.6, 0, 4.6].find((c) => !next.some((o) => c > o.l0 && c < o.l1)) ?? 0;
+const hw = race.track.samples[next[0].i0].hw;
+    // The middle of the widest bit of road left over.
+    const edges = [-hw, ...next.sort((a, b) => a.l0 - b.l0).flatMap((o) => [o.l0, o.l1]), hw];
+    let free = 0;
+    let most = 0;
+    for (let i = 0; i < edges.length; i += 2)
+      if (edges[i + 1] - edges[i] > most) {
+        most = edges[i + 1] - edges[i];
+        free = (edges[i] + edges[i + 1]) / 2;
+      }
     return { to: Math.max(3, next[0].i0 + 1 - me.idx), lat: free, down: false };
   }
 
