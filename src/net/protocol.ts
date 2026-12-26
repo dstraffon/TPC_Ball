@@ -6,10 +6,10 @@ import { RaceEvent } from '../sim/race';
 import { UPGRADES } from '../sim/upgrades';
 
 /** Raise this whenever the messages or the race rules change, so mismatched copies refuse to mix. */
-export const VERSION = 17;
+export const VERSION = 18;
 export const NAME_LENGTH = 12;
 
-export type Phase = 'lobby' | 'race' | 'results' | 'draft' | 'champion';
+export type Phase = 'lobby' | 'spin' | 'race' | 'results' | 'draft' | 'champion';
 export interface Seat {
   name: string;
   human: boolean;
@@ -33,6 +33,8 @@ export interface Sync {
   times: (number | null)[];
   /** Seconds left for the current pick. */
   pickLeft: number;
+  /** Seconds since the wheel or the slot machine started, while it is on. */
+  spun: number;
 }
 export type FromHost = Sync | { t: 'events'; raceId: number; events: RaceEvent[] } | { t: 'note'; text: string } | { t: 'refused'; why: string };
 export type FromGuest = { t: 'hello'; version: number; name: string; style: Style | null } | { t: 'style'; style: Style } | { t: 'pick'; id: string };
@@ -48,7 +50,7 @@ export function checkSync(s: Sync): Sync {
   const everyone = (o: number[]) => o.length === 4 && o.every(seat) && new Set(o).size === 4;
   const m = s.match;
   const ok =
-    s.seats.length === 4 && seat(s.you) && num(s.raceId) && num(s.pickLeft) && ROUNDS.includes(s.rounds) && DRAFT_BY.includes(s.draftBy) &&
+    s.seats.length === 4 && seat(s.you) && num(s.raceId) && num(s.pickLeft) && num(s.spun) && ROUNDS.includes(s.rounds) && DRAFT_BY.includes(s.draftBy) &&
     num(m.seed) && num(m.round) && ROUNDS.includes(m.rounds) && DRAFT_BY.includes(m.draftBy) && m.history.length <= 50 && m.history.every(everyone) &&
     m.minis.length <= m.history.length && m.minis.every(everyone) &&
     (!m.mini || (Object.hasOwn(MINIS, m.mini.id) && (!m.mini.order || everyone(m.mini.order)) && m.mini.tally.length <= 4 && m.mini.tally.every(num))) &&

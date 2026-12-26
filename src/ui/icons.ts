@@ -6,22 +6,22 @@ import { WeaponId } from '../sim/weapons';
  * with an ink outline. The same drawing is used from 16 px up to the draft page,
  * so shapes are few and large.
  */
-const INK = '#1a1030';
+export const INK = '#1a1030';
 const f = (n: number) => +n.toFixed(1);
 
 /** Two googly eyes centred on x, y. `look` shifts the pupils. */
-const eyes = (x: number, y: number, r = 4, gap = 11, look: [number, number] = [0.8, 0.5]) =>
+export const eyes = (x: number, y: number, r = 4, gap = 11, look: [number, number] = [0.8, 0.5]) =>
   [x - gap / 2, x + gap / 2]
     .map((cx) => `<circle cx="${cx}" cy="${y}" r="${r}" fill="#fff" stroke-width="2"/><circle cx="${f(cx + look[0])}" cy="${f(y + look[1])}" r="${f(r * 0.5)}" fill="${INK}" stroke="none"/>`)
     .join('');
-const smile = (x: number, y: number, w = 8, h = 4) => `<path d="M${x - w / 2} ${y}Q${x} ${y + h * 2} ${x + w / 2} ${y}" fill="none" stroke-width="2.5"/>`;
+export const smile = (x: number, y: number, w = 8, h = 4) => `<path d="M${x - w / 2} ${y}Q${x} ${y + h * 2} ${x + w / 2} ${y}" fill="none" stroke-width="2.5"/>`;
 /** A white glint. */
-const shine = (d: string, w = 3.5) => `<path d="${d}" fill="none" stroke="#fff" stroke-width="${w}" opacity=".75"/>`;
+export const shine = (d: string, w = 3.5) => `<path d="${d}" fill="none" stroke="#fff" stroke-width="${w}" opacity=".75"/>`;
 /** Lines with no outline, for wind, sparks and shock waves. */
-const lines = (d: string, color: string, w = 4) => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}"/>`;
-const plain = (d: string, color: string) => `<path d="${d}" fill="${color}" stroke="none"/>`;
+export const lines = (d: string, color: string, w = 4) => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}"/>`;
+export const plain = (d: string, color: string) => `<path d="${d}" fill="${color}" stroke="none"/>`;
 /** `n` points around x, y, alternating between two radii. */
-const spiky = (x: number, y: number, n: number, out: number, inn: number) =>
+export const spiky = (x: number, y: number, n: number, out: number, inn: number) =>
   `M${Array.from({ length: n * 2 }, (_, k) => {
     const a = (k * Math.PI) / n - Math.PI / 2;
     const r = k % 2 ? inn : out;
@@ -264,7 +264,7 @@ const ART: Record<UpgradeId | WeaponId, [tint: string, art: string]> = {
     ${eyes(26, 32, 3.8, 8, [1, 0])}`],
 };
 
-const svg = (cls: string, body: string) =>
+export const svg = (cls: string, body: string) =>
   `<svg class="${cls}" viewBox="0 0 64 64" aria-hidden="true" stroke="${INK}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">${body}</svg>`;
 
 /** The background colour that goes with an upgrade's drawing. */

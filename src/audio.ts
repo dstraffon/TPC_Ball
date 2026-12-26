@@ -83,6 +83,13 @@ export class Sound {
   mega() { [130, 196, 262, 392].forEach((f, i) => this.tone('sawtooth', f, f * 1.5, 0.22, 0.25, i * 0.09)); }
   rumble() { this.hiss(500, 1.4, 1); this.tone('sine', 70, 25, 1.3, 0.9); }
   fall() { this.tone('sine', 700, 90, 0.8, 0.45); }
+  tick() { this.tone('square', 1500, 900, 0.03, 0.16); }
+  lever() { this.tone('triangle', 420, 110, 0.22, 0.6); this.hiss(1800, 0.12, 0.4, 0.2); }
+  reel() { this.tone('triangle', 260, 120, 0.12, 0.8); this.hiss(1200, 0.08, 0.5); }
+  /** The wheel stops. */
+  landed() { [523, 784, 1047].forEach((f, i) => this.tone('square', f, f, i === 2 ? 0.4 : 0.1, 0.24, i * 0.08)); }
+  /** Three in a row: bells, then coins. */
+  jackpot() { this.reel(); for (let i = 0; i < 9; i++) this.tone('square', i % 2 ? 1319 : 1047, i % 2 ? 1319 : 1047, 0.09, 0.2, 0.05 + i * 0.075); }
   pick() { this.tone('triangle', 520, 780, 0.12, 0.5); }
   /** A blast, a run up to a big chord, and fireworks crackling out. */
   win() {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { checkSync } from '../src/net/protocol';
 import { Predictor, RemoteInput, SNAPSHOT_EVERY, snapshot } from '../src/net/sync';
 import { Match } from '../src/sim/match';
-import { INTRO, MINIS, MINI_IDS, Mini, MiniBot, miniFor } from '../src/sim/mini';
+import { INTRO, MINIS, MINI_IDS, Mini, MiniBot, miniFor, minisLeft } from '../src/sim/mini';
 import { BALLOON_ROUND, Balloon } from '../src/sim/minis/balloon';
 import { Beach } from '../src/sim/minis/beach';
 import { Cannons, HEADINGS, laneOffset } from '../src/sim/minis/cannons';
@@ -284,7 +284,7 @@ describe('draft order', () => {
   it('from a host is checked', () => {
     const m = new Match(4, 1, 'mix', 'mini');
     m.startMini();
-    const sync = () => ({ t: 'sync', phase: 'race', you: 1, difficulty: 'normal', rounds: 'mix', draftBy: 'mini', raceId: 1, times: [], pickLeft: 0, seats: Array.from({ length: 4 }, () => ({ name: 'A', human: true })), match: structuredClone(m.save()) }) as Parameters<typeof checkSync>[0];
+    const sync = () => ({ t: 'sync', phase: 'race', you: 1, difficulty: 'normal', rounds: 'mix', draftBy: 'mini', raceId: 1, times: [], pickLeft: 0, spun: 0, seats: Array.from({ length: 4 }, () => ({ name: 'A', human: true })), match: structuredClone(m.save()) }) as Parameters<typeof checkSync>[0];
     expect(checkSync(sync()).match.mini!.id).toBe(m.mini!.id);
     const bad = sync();
     bad.match.mini!.id = 'toString' as 'eggs';
@@ -292,5 +292,15 @@ describe('draft order', () => {
     const worse = sync();
     worse.match.mini!.order = [0, 0, 1, 2];
     expect(() => checkSync(worse)).toThrow();
+  });
+});
+
+describe('the slot machine', () => {
+  it('shows the game that comes up, among those that still could', () => {
+    for (let seed = 1; seed < 200; seed += 9) for (let round = 1; round <= MINI_IDS.length * 2; round++) {
+      const left = minisLeft(seed, round);
+      expect(left).toContain(miniFor(seed, round));
+      expect(left).toHaveLength(MINI_IDS.length - ((round - 1) % MINI_IDS.length));
+    }
   });
 });
