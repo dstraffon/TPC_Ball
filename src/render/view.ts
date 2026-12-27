@@ -276,7 +276,7 @@ export class View {
         break;
       case 'bonk':
         this.burst(e.p, 26, 13, ['#ffe14d', '#ff3b7f', '#ffffff'], 0.36);
-        if (e.ball === focus) this.shake = 0.6;
+        if (e.ball === focus && e.kind !== 'peg' && e.kind !== 'fence') this.shake = 0.6;
         break;
       case 'pad':
         if (e.kind === 'boost') this.burst(race.balls[e.ball].p, 26, 10, FIRE, 0.36);
@@ -666,7 +666,7 @@ export class View {
   private squeeze(race: Race, b: Race['balls'][number]) {
     const { track } = race;
     const pr = project(track, race.ahead(b.idx, -9), this.camPos);
-    const c = track.covers.find((o) => o.kind !== 'bridge' && [b.idx, pr.idx].some((i) => i >= o.i0 && i < o.i1));
+    const c = track.covers.find((o) => o.kind !== 'bridge' && o.kind !== 'glass' && [b.idx, pr.idx].some((i) => i >= o.i0 && i < o.i1));
     if (!c || Math.abs(b.lat) > c.half) return;
     const lim = c.half - 0.7;
     const lat = clamp(pr.lat, -lim, lim) - pr.lat;
@@ -722,6 +722,17 @@ export class View {
         want.y -= clamp(b.v.y, -60, 40) * 0.13;
         look.y += clamp(b.v.y, -60, 40) * 0.1;
       }
+    }
+    // Out in front of a plinko wall, looking down it. From behind the ball, the wall itself would be in the way.
+    if (b.ride < 0 && !orbit && race.track.covers.some((c) => c.kind === 'glass' && b.idx >= c.i0 - 2 && b.idx < c.i1 + 22)) {
+      const s = race.track.samples[b.idx];
+      const t = new THREE.Vector3(s.t.x, s.t.y, s.t.z);
+      const n = new THREE.Vector3(s.n.x, s.n.y, s.n.z);
+      const steep = clamp(-s.slope, 0, 1);
+      want.copy(p).addScaledVector(t, -9 - 2 * steep).addScaledVector(n, 5 + 7 * steep);
+      look.copy(p).addScaledVector(t, 7).addScaledVector(n, 1);
+      keen = 2.5;
+      if (!this.calm) tilt = n;
     }
     if (this.snap) {
       this.camPos.copy(want);

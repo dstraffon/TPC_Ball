@@ -92,7 +92,7 @@ describe('online races', () => {
     for (const seed of [5, 21, 99]) {
       const r = play(seed, { ...net, seconds: 45 });
       expect(r.median).toBeLessThan(limit);
-      expect(r.host.balls[1].s).toBeGreaterThan(300);
+      expect(r.host.balls[1].s).toBeGreaterThan(200);
       expect(r.used.host).toBeGreaterThan(0);
       expect(Math.abs(r.used.host - r.used.guest)).toBeLessThanOrEqual(2);
     }

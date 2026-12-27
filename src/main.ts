@@ -754,6 +754,7 @@ function onEvent(e: RaceEvent) {
       sound.checkpoint();
       ui.checkpoint(e.n, race.track.checkpoints.length);
       break;
+    case 'missed': if (e.ball === me) ui.missed(e.finish); break;
     case 'bonk': if (e.ball === me) sound.bonk(); break;
     case 'bump': if (e.a === me || e.b === me) sound.bump(e.power); break;
     case 'boom': if (e.target === me || e.owner === me) sound.boom(); break;

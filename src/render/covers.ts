@@ -341,7 +341,8 @@ export function covers(track: Track, theme: Theme): THREE.Object3D {
   const solid: Parts = [];
   const lit: Parts = [];
   for (const c of track.covers) {
-    if (clamp(c.i1, 0, track.samples.length) - c.i0 < 2) continue;
+    // The glass of a plinko wall comes with its pegs.
+    if (c.kind === 'glass' || clamp(c.i1, 0, track.samples.length) - c.i0 < 2) continue;
     if (c.kind === 'cave') cave(c, track.samples, look, theme, rng, shell, solid, lit);
     else if (c.kind === 'alley') alley(c, track.samples, look, block, rng, solid);
     else bridge(c, track.samples, look, rng, solid);
