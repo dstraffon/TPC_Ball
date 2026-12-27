@@ -387,6 +387,11 @@ export class UI {
   checkpoint(n: number, of: number) {
     if (this.saidT <= 0) this.say(`<b class="reached">Checkpoint</b> ${n}/${of}`, 1.3);
   }
+  /** Went round a hoop instead of through it. */
+  missed(finish: boolean) {
+    if (finish) this.say('Missed the finish! Go back through it', 3);
+    else if (this.saidT <= 0) this.say('Missed the checkpoint', 1.6);
+  }
   /** Tells the player who just hit them, and with what. What they did to others shows on the road. */
   hit(e: Extract<RaceEvent, { type: 'hit' }>, me: number) {
     // Balls rub shoulders all the time, and you can see and hear it.

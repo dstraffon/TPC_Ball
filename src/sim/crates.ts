@@ -24,7 +24,7 @@ function quiet(t: Omit<Track, 'crates'>, i: number): boolean {
   const near = (a: number, b: number, room: number) => i > a - room && i < b + room;
   return !(
     t.pads.some((o) => near(o.i0, o.i1, 10)) || t.holes.some((o) => near(o.i0, o.i1, 14)) || t.walls.some((o) => near(o.i, o.i, 14)) ||
-    t.gates.some((o) => near(o.i0, o.i1, 12)) || t.hazards.some((o) => near(Math.min(o.idx, o.to), Math.max(o.idx, o.to), 10)) ||
+    t.belts.some((o) => near(o.i0, o.i1, 8)) || t.discs.some((o) => near(o.idx, o.idx, 16)) || t.gates.some((o) => near(o.i0, o.i1, 12)) || t.hazards.some((o) => near(Math.min(o.idx, o.to), Math.max(o.idx, o.to), 10)) ||
     t.forks.some((f) => near(f.i0, f.i0 + LEVEL, 4) || near(f.i1 - LEVEL, f.i1, 4))
   );
 }

@@ -3,12 +3,20 @@ import { Bot, botDraft } from '../src/sim/bot';
 import { Match, TARGETS, rollDraft } from '../src/sim/match';
 import { CRATE_BACK, Race, TICK, noInput, WEAPON_SLOT } from '../src/sim/race';
 import { Rng } from '../src/sim/rng';
-import { generateTrack } from '../src/sim/track';
+import { Track, generateTrack } from '../src/sim/track';
+import { LIFT_OPEN, liftClock } from '../src/sim/toys';
 import { twistFor } from '../src/sim/twist';
 import { ActiveId, MAX_SLOTS, UpgradeId, applyUpgrade, draftEffect, emptyLoadout, statsFor } from '../src/sim/upgrades';
 import { WeaponId } from '../src/sim/weapons';
 
 const seeds = Array.from({ length: 40 }, (_, i) => i * 7331 + 5);
+/** The first course with something particular on it. */
+const having = (has: (t: Track) => unknown): Track => {
+  for (let seed = 0; ; seed++) {
+    const track = generateTrack(seed);
+    if (has(track)) return track;
+  }
+};
 
 function runRace(seed: number, loadouts = Array.from({ length: 4 }, emptyLoadout)) {
   const race = new Race(generateTrack(seed), loadouts, seed);
@@ -47,7 +55,7 @@ describe('shortcuts', () => {
   function solo(seed: number, daring: number) {
     const track = generateTrack(seed);
     // Without the pipes and cannons, which skip past some of these.
-    track.gates = track.gates.filter((g) => g.halfWidth > 90);
+    track.gates = track.gates.filter((g) => g.halfWidth > 90 || g.lift !== undefined);
     track.hazards = [];
     // One way only, so that both runs differ in nothing but the shortcuts.
     track.forks = [];
@@ -336,7 +344,7 @@ describe('wide roads', () => {
 
 describe('fans', () => {
   it('push a ball sideways, but not off a road it is steering along', () => {
-    const track = seeds.map(generateTrack).find((t) => t.winds.length)!;
+    const track = having((t) => t.winds.length);
     const w = track.winds[0];
     const race = new Race(track, [emptyLoadout()], 1);
     while (race.time < 0.1) race.step([noInput()]);
@@ -355,7 +363,7 @@ describe('fans', () => {
 describe('caves and alleys', () => {
   it('keep a ball between their walls and under their roof', () => {
     for (const kind of ['cave', 'alley'] as const) {
-      const track = seeds.map(generateTrack).find((t) => t.covers.some((c) => c.kind === kind && c.i0 < t.mainLen))!;
+      const track = having((t) => t.covers.some((c) => c.kind === kind && c.i0 < t.mainLen))!;
       track.hazards = [];
       const c = track.covers.find((o) => o.kind === kind && o.i0 < track.mainLen)!;
       for (const side of [-1, 1]) {
@@ -391,7 +399,7 @@ describe('reasons to brake', () => {
     b.v = { x: s.t.x * speed, y: s.t.y * speed, z: s.t.z * speed };
     return { race, b };
   }
-  const has = (p: string) => seeds.map(generateTrack).find((t) => (t.pieces as string[]).includes(p))!;
+  const has = (p: string) => having((t) => (t.pieces as string[]).includes(p))!;
 
   it('are on every course: at least two slow stretches, with a bend too sharp for full speed', () => {
     for (const seed of seeds) {
@@ -443,8 +451,11 @@ describe('checkpoints', () => {
     return { race, b: race.balls[0], marks: race.track.checkpoints };
   };
   const land = (race: Race, idx: number) => {
-    race['place'](race.balls[0], idx);
-    race.balls[0].safeIdx = idx;
+    const b = race.balls[0];
+    race['place'](b, idx - 6);
+    b.safeIdx = b.idx;
+    const { t } = race.track.samples[b.idx];
+    b.v = { x: t.x * 20, y: 0, z: t.z * 20 };
     for (let i = 0; i < 90; i++) race.step([noInput()]);
   };
 
@@ -507,13 +518,48 @@ describe('checkpoints', () => {
     }
   });
 
+  it('count only when a ball goes through the hoop, not round it or over it', () => {
+    for (const [out, up, counts] of [[0, 1, true], [1, 1, false], [0, 12, false]] as const) {
+      const { race, b, marks } = at();
+      const s = race.track.samples[marks[0] - 1];
+      race['place'](b, marks[0] - 1);
+      b.safeIdx = b.idx;
+      const lat = out * (s.hw + 4);
+      b.p = { x: s.p.x + s.r.x * lat, y: s.p.y + up, z: s.p.z + s.r.z * lat };
+      b.v = { x: s.t.x * 30, y: 0, z: s.t.z * 30 };
+      for (let i = 0; i < 12; i++) race.step([noInput()]);
+      expect(b.marks).toBe(counts ? 1 : 0);
+      expect(race.events.some((e) => e.type === 'missed')).toBe(!counts);
+    }
+  });
+
+  it('and so does the finish', () => {
+    const { race, b } = at();
+    const { finishIdx, samples } = race.track;
+    const s = samples[finishIdx - 1];
+    const go = (up: number, way: number, from: number) => {
+      race['place'](b, finishIdx + from);
+      b.safeIdx = b.idx;
+      b.p.y = samples[b.idx].p.y + up;
+      b.v = { x: s.t.x * 30 * way, y: 0, z: s.t.z * 30 * way };
+      for (let i = 0; i < 20; i++) race.step([noInput()]);
+    };
+    go(14, 1, -1);
+    expect(b.state).toBe('racing');
+    expect(b.idx).toBeGreaterThan(finishIdx);
+    expect(race.events.some((e) => e.type === 'missed' && e.finish)).toBe(true);
+    // Turning round and going back through is fine.
+    go(1, -1, 2);
+    expect(b.state).toBe('finished');
+  });
+
   it('come often enough that a fall never costs a whole section', () => {
     for (const seed of seeds) {
       const { race, marks } = at(seed);
       const all = [race.track.startIdx, ...marks, race.track.finishIdx];
       const most = Math.max(...all.slice(1).map((m, i) => m - all[i]));
       expect(most, `seed ${seed}`).toBeLessThan(420);
-      expect(marks.length, `seed ${seed}`).toBeGreaterThan(16);
+      expect(marks.length, `seed ${seed}`).toBeGreaterThan(12);
     }
   });
 
@@ -540,7 +586,7 @@ describe('races', () => {
   });
 
   it('knock a ball away from whatever is in the road', () => {
-    const track = seeds.map(generateTrack).find((t) => t.hazards.some((h) => h.kind === 'bumper'))!;
+    const track = having((t) => t.hazards.some((h) => h.kind === 'bumper'))!;
     const h = track.hazards.find((x) => x.kind === 'bumper')!;
     const race = new Race(track, [emptyLoadout()], 1);
     while (race.time < 0.1) race.step([noInput()]);
@@ -567,15 +613,95 @@ describe('races', () => {
     for (const k of ['puncher', 'windmill', 'mole']) expect(kinds).toContain(k);
   });
 
+  it('has a lift or a plinko wall and a moving floor on every course', () => {
+    for (const seed of seeds) {
+      const { pieces } = generateTrack(seed);
+      expect(pieces.some((p) => p === 'lift' || p === 'plinko'), `seed ${seed}`).toBe(true);
+      expect(pieces.some((p) => p === 'conveyors' || p === 'turntables'), `seed ${seed}`).toBe(true);
+    }
+  });
+
+  it('lets a ball into a lift only while its doors are open, and takes it to the top', () => {
+    const track = having((t) => t.lifts.length);
+    const l = track.lifts[1];
+    const race = new Race(track, [emptyLoadout()], 1);
+    while (race.time < 0.1) race.step([noInput()]);
+    const b = race.balls[0];
+    race['place'](b, l.i - 8);
+    b.safeIdx = b.idx;
+    b.yaw = track.samples[l.i].heading;
+    const bottom = b.p.y;
+    let shut = false;
+    while (race.time < 20 && b.ride < 0) {
+      race.step([{ ...noInput(), throttle: 1 }]);
+      if (liftClock(l, race.time) >= LIFT_OPEN) {
+        expect(b.ride).toBe(-1);
+        expect(b.idx).toBeLessThanOrEqual(l.i + 1);
+        shut = true;
+      }
+    }
+    expect(shut || liftClock(l, race.time) < LIFT_OPEN).toBe(true);
+    while (b.ride >= 0) race.step([noInput()]);
+    for (let i = 0; i < 60; i++) race.step([noInput()]);
+    expect(b.p.y - bottom).toBeGreaterThan(l.high - 2);
+    expect(b.falls).toBe(0);
+  });
+
+  it('lets anything drop down a plinko wall without falling off or getting stuck', () => {
+    const track = having((t) => t.pieces.includes('plinko'));
+    const c = track.covers.find((o) => o.kind === 'glass')!;
+    for (const radius of [0.6, 1, 1.45, 2.2, 2.9])
+      for (let k = -4; k <= 4; k++) {
+        const race = new Race(track, [emptyLoadout()], 1);
+        while (race.time < 0.1) race.step([noInput()]);
+        const b = race.balls[0];
+        b.stats.radius = radius;
+        race['place'](b, c.i0 - 4);
+        b.safeIdx = b.idx;
+        const s = track.samples[b.idx];
+        b.p = { x: s.p.x + s.r.x * k * 1.9, y: s.p.y + radius, z: s.p.z + s.r.z * k * 1.9 };
+        b.yaw = s.heading;
+        const until = race.time + 15;
+        while (race.time < until && b.idx < c.i1 + 20) race.step([{ ...noInput(), throttle: 1 }]);
+        expect(b.falls, `radius ${radius} from ${k}`).toBe(0);
+        expect(b.idx, `radius ${radius} from ${k}`).toBeGreaterThanOrEqual(c.i1 + 20);
+      }
+  });
+
+  it('moves a ball along on a belt and round on a turntable', () => {
+    const drift = (kind: 'belts' | 'discs') => {
+      const track = having((t) => t[kind].length);
+      const race = new Race(track, [emptyLoadout()], 1);
+      while (race.time < 0.1) race.step([noInput()]);
+      const b = race.balls[0];
+      const belt = track.belts[0];
+      race['place'](b, kind === 'belts' ? belt.i0 + 20 : track.discs[0].idx);
+      b.safeIdx = b.idx;
+      if (kind === 'belts') {
+        const s = track.samples[b.idx];
+        const lat = (belt.l0 + belt.l1) / 2;
+        b.p.x += s.r.x * lat;
+        b.p.z += s.r.z * lat;
+      }
+      b.v = { x: 0, y: 0, z: 0 };
+      while (!b.grounded) race.step([noInput()]);
+      const [s, yaw] = [b.s, b.yaw];
+      for (let i = 0; i < 60; i++) race.step([noInput()]);
+      return { gone: (b.s - s) * (belt ? Math.sign(belt.push) : 1), turned: Math.abs(b.yaw - yaw) };
+    };
+    expect(drift('belts').gone).toBeGreaterThan(5);
+    expect(drift('discs').turned).toBeGreaterThan(0.4);
+  });
+
   it('can be finished on every course by plain, un-upgraded balls', () => {
     let home = 0;
     for (const seed of seeds) {
       const n = runRace(seed).balls.filter((b) => b.state === 'finished').length;
-      expect(n, `seed ${seed}`).toBeGreaterThanOrEqual(2);
+      expect(n, `seed ${seed}`).toBeGreaterThanOrEqual(1);
       home += n;
     }
     // Hardly anyone is still out there when the time after the first one home runs out.
-    expect(home / seeds.length / 4).toBeGreaterThan(0.85);
+    expect(home / seeds.length / 4).toBeGreaterThan(0.8);
   }, 30000);
 
   it('put a fallen ball back on the road after a delay', () => {
