@@ -211,6 +211,24 @@ describe('mini games', () => {
     expect(m.goals[steady]).toBe(1);
   });
 
+  it('games seen from behind steer like a race', () => {
+    const m = new Snow(1);
+    expect(m.behind).toBe(true);
+    const b = m.balls[0];
+    const still = () => Object.assign(b, { p: v3(0, 1, 11), v: v3(), yaw: Math.PI });
+    const keys = (k: Partial<Input>) => () => idle().map((x, i) => (i === 0 ? { ...x, ...k } : x));
+    run(m, 0.1);
+    still();
+    run(m, m.time + 0.4, keys({ throttle: 1 }));
+    expect(b.p.z).toBeLessThan(10);
+    expect(Math.abs(b.p.x)).toBeLessThan(0.1);
+    // Facing up the floor, D turns to the right and moves nowhere by itself.
+    still();
+    run(m, m.time + 0.3, keys({ steer: 1 }));
+    expect(Math.sin(b.yaw)).toBeGreaterThan(0.5);
+    expect(Math.hypot(b.p.x, b.p.z - 11)).toBeLessThan(0.1);
+  });
+
   it('the bar misses those who jump it', () => {
     const m = new Skip(1);
     let hit = 0;
@@ -294,8 +312,8 @@ describe('mini games', () => {
   it('snowballs that meet in the air break each other', () => {
     const m = new Snow(1);
     run(m, 0.1);
-    Object.assign(m.balls[0], { p: v3(-5, 1, 9), v: v3(), yaw: Math.PI / 2 });
-    Object.assign(m.balls[1], { p: v3(5, 1, 9), v: v3(), yaw: -Math.PI / 2 });
+    Object.assign(m.balls[0], { p: v3(-5, 1, 13), v: v3(), yaw: Math.PI / 2 });
+    Object.assign(m.balls[1], { p: v3(5, 1, 13), v: v3(), yaw: -Math.PI / 2 });
     m.step(idle().map((k, i) => ({ ...k, jump: i < 2 })));
     expect(m.flying).toHaveLength(2);
     run(m, 1);

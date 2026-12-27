@@ -1,25 +1,27 @@
 import { Ball } from '../race';
 import { v3 } from '../vec';
-import { Brain, Wish, flat, passPosts } from './base';
+import { Brain, Spot, Wish, flat, passPosts } from './base';
+import { TEAMS } from '../../teams';
 import { TeamMini } from './team';
 
 /** Flag Heist: carry the other side's flag home. Touch a thief to send the flag back. */
-export const BASE_X = 9;
+export const BASE_X = 11.5;
 export const BASE_R = 2.5;
-export const FLAG_POSTS = [[0, -7, 1.3], [0, 7, 1.3], [-4, -2.5, 1], [4, 2.5, 1], [-4, 4.5, 1], [4, -4.5, 1]].map(([x, z, r]) => ({ x, z, r }));
+export const FLAG_POSTS = [[0, -8.5, 1.5], [0, 8.5, 1.5], [-5, -3, 1.2], [5, 3, 1.2], [-5, 6, 1.2], [5, -6, 1.2]].map(([x, z, r]) => ({ x, z, r }));
 export const FLAGS_ENOUGH = 5;
 /** A flag that just came home cannot be taken for a moment. */
 const RESTS = 1.6;
 
 export class Flags extends TeamMini {
   readonly limit = 55;
+  readonly behind = true;
   readonly word: [string, string] = ['flag', 'flags'];
   /** Who carries each side's flag, or -1 while it is at home. */
   carrier = [-1, -1];
   rest = [0, 0];
 
   constructor(seed: number) {
-    super(seed, { half: 12, walls: true, posts: FLAG_POSTS });
+    super(seed, { half: 15, walls: true, posts: FLAG_POSTS });
     for (const b of this.balls) this.line(b);
   }
 
@@ -39,8 +41,15 @@ export class Flags extends TeamMini {
   }
   private line(b: Ball) {
     const s = this.sides[b.id];
-    this.put(b, v3(this.base(s).x, b.stats.radius, this.slot(b.id) ? 7 : -7));
+    this.put(b, v3(this.base(s).x, b.stats.radius, this.slot(b.id) ? 8 : -8));
     b.yaw = b.prevYaw = ((s ? -1 : 1) * Math.PI) / 2;
+  }
+
+  radar(): Spot[] {
+    return [0, 1].map((of) => {
+      const { x, z } = this.balls[this.carrier[of]]?.p ?? this.base(of);
+      return { what: 'flag', x, z, of };
+    });
   }
 
   protected play(dt: number) {
@@ -87,7 +96,7 @@ export class Flags extends TeamMini {
     const mine = this.sides[me];
     return this.time <= 0 ? '' : this.carrier[1 - mine] === me ? 'You have their flag! Bring it home!'
       : this.carrier[mine] >= 0 ? 'Your flag is being stolen! Touch the thief!'
-      : this.time < 5 ? `Your base is on the ${mine ? 'right' : 'left'}` : '';
+      : this.time < 5 ? `Steal the ${TEAMS[1 - mine].name.toLowerCase()} flag!` : '';
   }
 
   think(b: Ball, brain: Brain): Wish {

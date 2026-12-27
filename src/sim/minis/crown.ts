@@ -1,14 +1,15 @@
 import { Ball } from '../race';
 import { Vec3, addScaled, v3 } from '../vec';
-import { Brain, Mini, Wish, flat, passPosts } from './base';
+import { Brain, Mini, Spot, Wish, flat, passPosts } from './base';
 
 /** Crown Thief: a point for every second with the crown on. Touch whoever has it to take it. */
 const STICKY = 1.5;
-export const CROWN_POSTS = [[0, -6], [6, 0], [0, 6], [-6, 0]].map(([x, z]) => ({ x, z, r: 1.5 }));
+export const CROWN_POSTS = [[0, -7.5], [7.5, 0], [0, 7.5], [-7.5, 0]].map(([x, z]) => ({ x, z, r: 1.6 }));
 
 export class Crown extends Mini {
   readonly kind = 'score';
   readonly limit = 45;
+  readonly behind = true;
   /** Who wears it, or -1 while it waits in the middle. */
   holder = -1;
   private stickT = 0;
@@ -16,7 +17,7 @@ export class Crown extends Mini {
   private worn = 0;
 
   constructor(seed: number) {
-    super(seed, { half: 12, walls: true, posts: CROWN_POSTS }, 1, 13);
+    super(seed, { half: 15, walls: true, posts: CROWN_POSTS }, 1, 17);
   }
 
   protected packGame() {
@@ -29,6 +30,11 @@ export class Crown extends Mini {
   }
   protected paceOf(b: Ball) {
     return b.id === this.holder ? 0.98 : 1;
+  }
+
+  radar(): Spot[] {
+    const p = this.balls[this.holder]?.p ?? v3();
+    return [{ what: 'crown', x: p.x, z: p.z }];
   }
 
   protected play(dt: number) {

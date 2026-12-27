@@ -347,6 +347,9 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 #line > span { opacity: .8; margin-left: 6px; }
 
 /* Mini games: no road, no abilities, and one thing to watch at the top. */
+body:not(.mini) #radar { display: none; }
+#radar { top: 128px; right: 16px; width: 168px; }
+#radar canvas { display: block; width: 100%; }
 .mini :is(#map, #speedo, #health, #slots) { display: none; }
 .mini #board b { min-width: 1em; }
 .mini #board li { grid-template-columns: 12px 96px auto; }

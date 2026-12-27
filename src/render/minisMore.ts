@@ -218,7 +218,7 @@ export class CrownAct implements Act {
   private crown: THREE.Mesh;
   private ring: THREE.Mesh;
 
-  constructor(private game: Crown, theme: Theme, private calm: boolean) {
+  constructor(private game: Crown, theme: Theme, private me: number, private calm: boolean) {
     for (const o of CROWN_POSTS) this.group.add(pillar(o, theme));
     const gems = ['#ff3b5c', '#1fb6ff', '#7bd62f', '#b05bff', '#ff8a1f'];
     this.crown = new THREE.Mesh(prop(
@@ -242,7 +242,7 @@ export class CrownAct implements Act {
     // It hops over to whoever stole it.
     this.crown.position.lerp(new THREE.Vector3(p.x, p.y + 2.4 + (this.calm ? 0 : 0.15 * Math.sin(time * 5)), p.z), Math.min(1, dt * 15));
     this.crown.rotation.y = time * 1.6;
-    this.crown.scale.setScalar(1.25);
+    this.crown.scale.setScalar(holder === this.me ? 0.8 : 1.25);
     this.ring.position.set(p.x, 0.08, p.z);
   }
 }

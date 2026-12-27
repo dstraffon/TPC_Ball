@@ -38,8 +38,8 @@ import { Theme } from './theme';
 
 /** Where the camera hangs: high, tilted, and far enough back for the whole floor to fit. */
 export const MINI_FOV = 38;
-export function miniEye(aspect: number): { eye: THREE.Vector3; look: THREE.Vector3 } {
-  const far = 45 * Math.max(1, 1.22 / aspect);
+export function miniEye(aspect: number, half = 12): { eye: THREE.Vector3; look: THREE.Vector3 } {
+  const far = 45 * Math.max(1, half / 12.5) * Math.max(1, 1.22 / aspect);
   const tilt = 0.98;
   return { eye: new THREE.Vector3(0, Math.sin(tilt) * far, Math.cos(tilt) * far), look: new THREE.Vector3(0, 0, 0.6) };
 }
@@ -73,13 +73,13 @@ export class MiniStage {
     if (game.area.walls && !(game instanceof Beach || game instanceof Soccer)) this.group.add(fence(game.area.half, theme));
     const act: Act = game instanceof Panic ? new PanicAct(game, theme, calm)
       : game instanceof Paint ? new PaintAct(game, theme)
-      : game instanceof Potato ? new PotatoAct(game, theme, calm)
+      : game instanceof Potato ? new PotatoAct(game, theme, me, calm)
       : game instanceof Skip ? new SkipAct(game, theme, calm)
       : game instanceof Candy ? new CandyAct(game)
       : game instanceof Ice ? new IceAct(game, calm)
       : game instanceof Cannons ? new CannonsAct(game, theme, calm)
       : game instanceof Snow ? new SnowAct(game, me)
-      : game instanceof Crown ? new CrownAct(game, theme, calm)
+      : game instanceof Crown ? new CrownAct(game, theme, me, calm)
       : game instanceof Beach ? new BeachAct(game, theme)
       : game instanceof Balloon ? new BalloonAct(game, me, calm)
       : game instanceof Soccer ? new SoccerAct(game, theme)
@@ -249,7 +249,7 @@ class PotatoAct implements Act {
   private bubble: THREE.Mesh;
   private beat = 0;
 
-  constructor(private game: Potato, theme: Theme, private calm: boolean) {
+  constructor(private game: Potato, theme: Theme, private me: number, private calm: boolean) {
     for (const o of game.area.posts!) this.group.add(pillar(o, theme));
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.35, 16), shiny('#8d86a8'));
     neck.position.y = 1.05;
@@ -272,14 +272,15 @@ class PotatoAct implements Act {
     if (holder < 0) return;
     const p = at(holder);
     // It flies over to whoever has it now.
-    this.bomb.position.lerp(new THREE.Vector3(p.x, p.y + 2.7, p.z), Math.min(1, dt * 16));
+    this.bomb.position.lerp(new THREE.Vector3(p.x, p.y + (holder === this.me ? 2.3 : 2.7), p.z), Math.min(1, dt * 16));
     this.ring.position.set(p.x, 0.08, p.z);
     // Beats faster as it burns down, which is the only clue there is.
     const used = 1 - fuse / whole;
     this.beat += dt * (3 + 22 * used ** 3);
     const pulse = this.calm ? used : (Math.sin(this.beat) + 1) / 2;
     this.shell.emissiveIntensity = pulse * (0.25 + 0.75 * used);
-    this.bomb.scale.setScalar(0.95 + 0.3 * used + 0.1 * pulse);
+    // Our own is smaller, or it would hide what is ahead.
+    this.bomb.scale.setScalar((holder === this.me ? 0.6 : 1) * (0.95 + 0.3 * used + 0.1 * pulse));
     this.spark.rotation.y += dt * 14;
     this.spark.scale.setScalar(0.8 + 0.4 * pulse);
   }

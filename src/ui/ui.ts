@@ -22,6 +22,7 @@ import { RecordNews } from '../records';
 import { figure, icon, tint } from './icons';
 import { worded } from '../style';
 import { CourseMap } from './map';
+import { Radar } from './radar';
 import { racer } from './racer';
 import { recordMarkup } from './record';
 import { Spinner } from './spin';
@@ -108,6 +109,7 @@ export class UI {
   private bigT = 0;
   private winner = new WinnerBanner($('win'));
   private map = new CourseMap($('map'));
+  private radar = new Radar($('radar'));
   private slotCount = -1;
   /** The one line of text during a race, and how long it has left. */
   private said = '';
@@ -549,6 +551,8 @@ export class UI {
     const tries = race.tries;
     $('intro').hidden = race.time >= -1.6;
     const tally = (i: number) => (scoring ? `<b>${race.tally[i]}</b>` : tries > 1 ? hearts(race.balls[i].lives, tries) : '<b></b>');
+    $('radar').hidden = !race.behind || race.time < -2;
+    if (race.behind) this.radar.draw(race, me);
     const team = race instanceof TeamMini ? race : null;
     if (team) html('board', team.sides.map((_, i) => i).sort((i, k) => team.sides[i] - team.sides[k]).map((i) => `<li class="side ${i === me ? 'me' : ''}" style="--side:${TEAMS[team.sides[i]].color}">${ball(i)}<span>${esc(this.names[i])}</span><b></b></li>`).join(''));
     else html('board', (scoring ? race.order() : race.balls.map((o) => o.id)).map((i) => `<li class="${i === me ? 'me' : ''}${race.balls[i].lives <= 0 ? ' gone' : ''}">${ball(i)}<span>${esc(this.names[i])}</span>${tally(i)}</li>`).join(''));

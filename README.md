@@ -107,6 +107,8 @@ Everyone plays a short game after each race, and the better you do, the sooner y
 
 Each takes between half a minute and a minute, and no game comes up twice until all of them have been played. Level scores go to whoever got there first. In the team games, the winning pair drafts first, and whoever did more for their side goes ahead of their partner. Pairs change from game to game.
 
+Snowball Fight, Hot Potato, Crown Thief, Egg Heist, Soccer and Flag Heist are seen from behind your own ball or car and steer like a race. A small map in the corner turns with you and shows where everyone is. The other games are seen from above, where the keys are directions on screen.
+
 ## Garage
 
 **Garage** on the title screen, or **Change my car** in a lobby, is where you pick one of ten cars (or a plain ball), a hat, a skin and a color. It only changes the picture: everything races by the same rules. Your pick is remembered, and friends in a lobby see it.

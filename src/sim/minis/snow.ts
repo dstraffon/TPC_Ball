@@ -8,8 +8,8 @@ const SPEED = 27;
 const RELOAD = 0.5;
 const FLIES = 0.85;
 /** Throws bend this far towards whoever is nearly in front, in radians. */
-const HELP = 0.5;
-export const SNOW_POSTS = [[0, 0, 1.7], [-6.5, -4.5, 1.2], [6.5, 4.5, 1.2], [6.5, -4.5, 1.2], [-6.5, 4.5, 1.2]].map(([x, z, r]) => ({ x, z, r }));
+const HELP = 0.4;
+export const SNOW_POSTS = [[0, 0, 1.7], [-8.5, -4, 1.2], [8.5, 4, 1.2], [4, -8.5, 1.2], [-4, 8.5, 1.2]].map(([x, z, r]) => ({ x, z, r }));
 
 export interface Snowball {
   id: number;
@@ -22,13 +22,14 @@ export interface Snowball {
 export class Snow extends Mini {
   readonly kind = 'score';
   readonly limit = 45;
+  readonly behind = true;
   flying: Snowball[] = [];
   /** Seconds until each ball can throw again. */
   reload = [0, 0, 0, 0];
   private thrown = 0;
 
   constructor(seed: number) {
-    super(seed, { half: 12, walls: true, posts: SNOW_POSTS }, 1, 13);
+    super(seed, { half: 15.5, walls: true, posts: SNOW_POSTS }, 1, 17.5);
   }
 
   protected packGame() {
@@ -61,7 +62,6 @@ export class Snow extends Mini {
     addScaled(p, f, b.stats.radius + 0.3);
     this.flying.push({ id: this.thrown++, owner: b.id, p, v: v3(f.x * SPEED, 0, f.z * SPEED), ttl: FLIES });
     this.reload[b.id] = RELOAD;
-    b.yaw = yaw;
     this.events.push({ type: 'mini', what: 'throw', ball: b.id, p: { ...p } });
     return true;
   }
