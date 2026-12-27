@@ -1,7 +1,7 @@
 import { Crate, placeCrates } from './crates';
 import { LEVEL } from './level';
 import { Rng } from './rng';
-import { Gate, Hazard, HazardKind, Hoop, RIDE_STEP, Ride, WALL_DEPTH, divePath, holePath, hoopsAt, loopPath, rightOf, shotPath, tubePath, wallPath } from './toys';
+import { Gate, Hazard, HazardKind, Hoop, LIFT_DEEP, LIFT_ROUND, Lift, PEG_HEIGHT, RIDE_STEP, Ride, WALL_DEPTH, divePath, holePath, hoopsAt, liftPath, loopPath, rightOf, shotPath, tubePath, wallPath } from './toys';
 import { Vec3, clamp, lerp, smooth, wrapAngle } from './vec';
 
 /**
@@ -83,6 +83,23 @@ export interface Pad {
   forward: number;
   /** Launch pads only: the heading they nudge the ball towards. */
   yaw?: number;
+  /** Boost pads only: the jackpot of a plinko wall. */
+  jackpot?: boolean;
+}
+/** Moving floor over samples [i0, i1), from l0 to l1 across. `push` is its speed, backwards if negative. */
+export interface Belt {
+  i0: number;
+  i1: number;
+  l0: number;
+  l1: number;
+  push: number;
+}
+/** A spinning floor on a flat bit of road. */
+export interface Disc {
+  idx: number;
+  r: number;
+  /** Radians a second. */
+  spin: number;
 }
 
 /** A square hole in the main road, over samples [i0, i1). */
@@ -110,10 +127,11 @@ export interface Wind {
 
 /**
  * A closed-in stretch of samples [i0, i1), all on one strip. Caves have walls and
- * a roof, alleys have walls and open sky, and bridges are low spans overhead.
+ * a roof, alleys have walls and open sky, bridges are low spans overhead, and
+ * glass is a see-through roof between two edges that keeps balls against a plinko wall.
  */
 export interface Cover {
-  kind: 'cave' | 'alley' | 'bridge';
+  kind: 'cave' | 'alley' | 'bridge' | 'glass';
   i0: number;
   i1: number;
   /** Clear distance from the centreline to either wall, and clear height above the road. */
@@ -128,7 +146,7 @@ export interface Fork {
 }
 
 /** The least road between two checkpoints. */
-const MARK_EVERY = 70;
+const MARK_EVERY = 110;
 /** Road after the last piece, with a checkpoint at its start and the line 44 m before its end. */
 const HOME_STRAIGHT = 84;
 /** The most traps strewn over the plain road between the pieces of a course. */
@@ -142,7 +160,8 @@ export type PieceKind =
   | 'hairpins' | 'corners' | 'chicane' | 'corkscrew' | 'trapdoors' | 'cheese' | 'slalom'
   | 'fork' | 'threeways' | 'crossover' | 'cave' | 'alley' | 'overpass'
   | 'speedway' | 'plaza' | 'lanes' | 'dunes' | 'hourglass' | 'crossing' | 'gusts' | 'islands'
-  | 'punchers' | 'windmills' | 'moles' | 'logs' | 'gauntlet';
+  | 'punchers' | 'windmills' | 'moles' | 'logs' | 'gauntlet'
+  | 'lift' | 'plinko' | 'conveyors' | 'turntables';
 
 export interface Track {
   seed: number;
@@ -158,6 +177,9 @@ export interface Track {
   walls: Wall[];
   covers: Cover[];
   winds: Wind[];
+  lifts: Lift[];
+  belts: Belt[];
+  discs: Disc[];
   forks: Fork[];
   gaps: Gap[];
   pads: Pad[];
@@ -253,6 +275,9 @@ class Builder {
   walls: Wall[] = [];
   covers: Cover[] = [];
   winds: Wind[] = [];
+  lifts: Lift[] = [];
+  belts: Belt[] = [];
+  discs: Disc[] = [];
   forks: { i0: number; i1: number; ways: Way[] }[] = [];
   /** Where rows of mystery pipes stand. They are plumbed in once the whole road is known. */
   mysteries: number[] = [];
@@ -320,6 +345,26 @@ class Builder {
     this.rides.push({ ...ride, hoops, side: rightOf(heading), s0: i0, s1: i0 + n, yaw: heading });
   }
 
+  /** A row of lifts at the end of the road, up to new road `high` above. */
+  lifts3(lats: number[], half: number, high: number, start: number) {
+    const heading = this.cur.heading;
+    const c = { ...this.cur };
+    const front = this.samples.length - 1;
+    const f = { x: Math.sin(heading), z: Math.cos(heading) };
+    const n = LIFT_DEEP + 6;
+    const ride = this.rides.length;
+    this.ride({ kind: 'lift', pts: [], spread: 1 }, { x: c.x + f.x * n, y: c.y + high, z: c.z + f.z * n });
+    const { s0, s1, side, yaw } = this.rides.pop()!;
+    this.gates.pop();
+    lats.forEach((lat, k) => {
+      // They take turns, so there is never long to wait.
+      const l: Lift = { i: front, lat, half, high, phase: start + (k * LIFT_ROUND) / lats.length };
+      this.gates.push({ i0: front - 1, i1: front + 4, lat, halfWidth: half - 0.3, rides: [ride + k], slot: 0, lift: this.lifts.length });
+      this.lifts.push(l);
+      this.rides.push({ kind: 'lift', pts: liftPath(pointAt({ p: c, heading }, lat), heading, l), spread: 1, hoops: [], s0, s1, side, yaw });
+    });
+  }
+
   /** A hole in the last few metres of road, in front of a wall, with new road `drop` below that sets off at an angle. */
   trapdoor(lat: number, drop: number, turn: number) {
     const S = this.samples;
@@ -372,12 +417,12 @@ class Builder {
   mark() {
     return {
       cur: { ...this.cur },
-      lengths: [this.samples, this.gaps, this.pads, this.pieces, this.shortcuts, this.strips, this.reserved, this.rides, this.gates, this.hazards, this.mysteries, this.holes, this.walls, this.covers, this.winds, this.forks].map((l) => l.length),
+      lengths: [this.samples, this.gaps, this.pads, this.pieces, this.shortcuts, this.strips, this.reserved, this.rides, this.gates, this.hazards, this.mysteries, this.holes, this.walls, this.covers, this.winds, this.lifts, this.belts, this.discs, this.forks].map((l) => l.length),
     };
   }
   undo(m: ReturnType<Builder['mark']>) {
     this.cur = m.cur;
-    [this.samples, this.gaps, this.pads, this.pieces, this.shortcuts, this.strips, this.reserved, this.rides, this.gates, this.hazards, this.mysteries, this.holes, this.walls, this.covers, this.winds, this.forks].forEach((l, i) => (l.length = m.lengths[i]));
+    [this.samples, this.gaps, this.pads, this.pieces, this.shortcuts, this.strips, this.reserved, this.rides, this.gates, this.hazards, this.mysteries, this.holes, this.walls, this.covers, this.winds, this.lifts, this.belts, this.discs, this.forks].forEach((l, i) => (l.length = m.lengths[i]));
   }
 }
 
@@ -555,7 +600,7 @@ function scatterTraps(b: Builder, seed: number, marks: number[]) {
       marks.some((m) => near(i, m, m, 10, 26)) || b.rides.some((r) => near(i, r.s1, r.s1, 12, 30) || near(i, r.s0, r.s0, 18, 0)) ||
       b.gates.some((g) => near(i, g.i0, g.i1, g.up === undefined ? 14 : 34, 6)) || b.gaps.some((g) => near(i, g.i0, g.i1, 30, 26)) ||
       b.pads.some((p) => near(i, p.i0, p.i1, p.kind === 'boost' ? 6 : 30, 10)) || b.shortcuts.some((c) => near(i, c.from, c.off, 24, 12)) ||
-      b.forks.some((f) => near(i, f.i0, f.i1, 24, 20)) || b.covers.some((c) => near(i, c.i0, c.i1, 12, 10)) || b.winds.some((w) => near(i, w.i0, w.i1, 8, 8)) ||
+      b.forks.some((f) => near(i, f.i0, f.i1, 24, 20)) || b.covers.some((c) => near(i, c.i0, c.i1, 12, 10)) || [...b.winds, ...b.belts].some((w) => near(i, w.i0, w.i1, 8, 8)) || b.discs.some((d) => near(i, d.idx, d.idx, 24, 24)) ||
       b.holes.some((h) => near(i, h.i0, h.i1, 20, 16)) || b.walls.some((w) => near(i, w.i, w.i, 24, 14)) || b.hazards.some((h) => near(i, h.to, h.idx, 22, 22))
     );
   });
@@ -1238,6 +1283,53 @@ function addPiece(b: Builder, kind: PieceKind, rng: Rng) {
       b.emit(98, { hw: 5.4 });
       for (const [k, at] of [22, 48, 74].entries()) hazard('windmill', start + at, 0, rng.range(1.2, 1.8) * (k % 2 ? 1 : -1));
       break;
+    case 'lift':
+      // Three lifts side by side. Pick the one that is open, or wait for the next.
+      b.emit(34, { hw: 8.6, rail: 'both' });
+      b.lifts3([-5.4, 0, 5.4], 2.3, rng.range(42, 60), rng.range(0, LIFT_ROUND));
+      b.emit(44, { hw: 8.6, rail: 'both' });
+      spread();
+      break;
+    case 'plinko': {
+      // Down a wall full of pegs behind glass. Where you come out decides what you win.
+      const hw = 10.4;
+      const steep = -1.7;
+      b.emit(24, { hw, rail: 'both' });
+      const i0 = b.samples.length - 6;
+      b.emit(12, { hw, rail: 'both', slope: (u) => steep * smooth(u) });
+      const wall = b.samples.length;
+      const rows = rng.int(7, 9);
+      b.emit(rows * 5 + 2, { hw, rail: 'both', slope: () => steep });
+      for (let r = 0; r < rows; r++) for (const lat of r % 2 ? [-5, 0, 5] : [-7.5, -2.5, 2.5, 7.5]) hazard('peg', wall + 2 + r * 5, lat);
+      b.emit(18, { hw, rail: 'both', slope: (u) => steep * smooth(1 - u) });
+      b.cover('glass', i0, PEG_HEIGHT, wall + rows * 5 + 2);
+      const slots = b.samples.length;
+      b.emit(20, { hw, rail: 'both' });
+      for (const lat of [-6, -2, 2, 6]) hazard('fence', slots + 12, lat).to = slots;
+      rng.shuffle(['jackpot', 'boost', 'boost', 'jelly', 'jelly'] as const).forEach((prize, k) =>
+        b.pads.push({ kind: prize === 'jelly' ? 'jelly' : 'boost', i0: slots + 3, i1: slots + 10, lat: (k - 2) * 4, halfWidth: 1.4, up: prize === 'jelly' ? 12 : 0, forward: 0, jackpot: prize === 'jackpot' }));
+      b.emit(30, { hw: 6 });
+      spread();
+      break;
+    }
+    case 'conveyors': {
+      // Three moving floors, swapped halfway. At least one goes your way.
+      b.emit(12, { hw: 7.6 });
+      for (let half = 0; half < 2; half++) {
+        const i0 = b.samples.length;
+        b.emit(44, { hw: 7.6 });
+        rng.shuffle([20, rng.pick([20, -16]), -16]).forEach((push, k) => b.belts.push({ i0: i0 + 2, i1: i0 + 40, l0: k * 5 - 7.4, l1: k * 5 - 2.6, push }));
+      }
+      spread();
+      break;
+    }
+    case 'turntables': {
+      const way = rng.sign();
+      b.emit(96, { hw: 9.6 });
+      for (let k = 0; k < 3; k++) b.discs.push({ idx: start + 22 + k * 25, r: 9, spin: way * (k % 2 ? -1 : 1) * rng.range(1.2, 1.6) });
+      spread();
+      break;
+    }
     case 'moles':
       b.emit(100, { hw: 6 });
       for (let k = 0; k < 11; k++) hazard('mole', start + 14 + k * 7, [-3.8, 1.2, 3.8, -1.2][k % 4] + rng.range(-0.6, 0.6), rng.range(2, 3));
@@ -1375,8 +1467,10 @@ function forNear(grid: Map<string, number[]>, x: number, z: number, reach: numbe
 /** Up a mountain and down it, twice over, with madness and shortcuts in between. */
 function planPieces(rng: Rng): PieceKind[] {
   const cuts = rng.shuffle<PieceKind>(['bridge', 'leap', rng.chance(0.55) ? 'plunge' : 'skylift']);
-  const ups = rng.shuffle<PieceKind>(['wallup', 'coil', 'giants', 'cannon']);
-  const downs = rng.shuffle<PieceKind>(['cliff', 'skydive', 'helter', 'skijump']);
+  const ups = rng.shuffle<PieceKind>(['wallup', 'coil', 'giants', 'cannon', 'lift']);
+  const downs = rng.shuffle<PieceKind>(['cliff', 'skydive', 'helter', 'skijump', 'plinko']);
+  // At least one of the two big contraptions on every course.
+  if (!ups.slice(0, 2).includes('lift') && !downs.slice(0, 2).includes('plinko')) rng.chance(0.5) ? (ups[rng.int(0, 1)] = 'lift') : (downs[rng.int(0, 1)] = 'plinko');
   // Something out to get you on one of the mountains.
   const nasty = rng.shuffle<PieceKind>(['punchers', 'windmills', 'moles', 'logs', 'gauntlet', 'pinball', 'wreckers', 'sweepers', 'boulders', 'geysers', 'stompers']);
   const wild = rng.shuffle<PieceKind>(['loops', 'megaloop', 'mystery', 'jelly', 'cheese', 'slalom', 'gusts', nasty[2]]);
@@ -1385,11 +1479,12 @@ function planPieces(rng: Rng): PieceKind[] {
   // More than one way to go, twice, and somewhere to drive through or under in between.
   const forks = rng.shuffle<PieceKind>(['fork', 'threeways', 'crossover']);
   const covered = rng.shuffle<PieceKind>(['cave', 'alley', 'overpass']);
-  const plain = rng.shuffle<PieceKind>(['hop', 'ramp', 'stairs', 'curve', 'curve', 'sbend', 'narrow', 'hills', 'dive']);
   // Broad road for everyone to spread out on.
   const wide = rng.shuffle<PieceKind>(['speedway', 'plaza', 'lanes', 'dunes', 'hourglass', 'crossing', 'islands']);
   // Two mountains. What comes on the way up, on top and on the way down is different every time, but never two of a kind in a row.
   const odd = [rng.pick([wild[0], covered[0]])];
+  // Floors that move.
+  const moving = rng.pick<PieceKind>(['conveyors', 'turntables']);
   const kinds = [forks, slow, cuts, wide];
   const lone = rng.int(0, 1);
   const [first, second] = [0, 1].map((j) => rng.shuffle([...kinds, j === lone ? odd : nasty]));
@@ -1399,8 +1494,7 @@ function planPieces(rng: Rng): PieceKind[] {
     return [rest[0], ups[j], rest[1], rest[2], downs[j], ...rest.slice(3)];
   };
   const out = [...half(first, 0), ...half(second, 1)];
-  // Sometimes one last surprise before the line.
-  if (rng.chance(0.4)) out.push(rng.pick([plain[0], wild[1], covered[1], wide[2]]));
+  out.splice(rng.pick([1, 3, 8, out.length]), 0, moving);
   return out;
 }
 
@@ -1414,7 +1508,7 @@ function addWarps(b: Builder, seed: number) {
     for (let j = i; j < i + n; j++) if (S[j].gap || Math.abs(S[j].k) > 0.012 || Math.abs(S[j].slope) > 0.3) return false;
     return true;
   };
-  const quiet = (i: number, j: number) => !b.forks.some((f) => f.i0 - 6 < j && f.i1 + 6 > i) && !b.covers.some((c) => c.i0 - 4 < j && c.i1 + 4 > i) && !b.holes.some((h) => h.i0 < j && h.i1 > i) && !b.winds.some((w) => w.i0 < j && w.i1 > i) && !b.walls.some((w) => w.i < j && w.i > i - 8) && !b.hazards.some((h) => h.to < j && h.idx > i) && !b.pads.some((p) => p.kind !== 'boost' && p.i0 < j && p.i1 > i);
+  const quiet = (i: number, j: number) => !b.forks.some((f) => f.i0 - 6 < j && f.i1 + 6 > i) && !b.covers.some((c) => c.i0 - 4 < j && c.i1 + 4 > i) && !b.holes.some((h) => h.i0 < j && h.i1 > i) && ![...b.winds, ...b.belts].some((w) => w.i0 < j && w.i1 > i) && !b.discs.some((d) => d.idx - d.r < j && d.idx + d.r > i) && !b.walls.some((w) => w.i < j && w.i > i - 8) && !b.hazards.some((h) => h.to < j && h.idx > i) && !b.pads.some((p) => p.kind !== 'boost' && p.i0 < j && p.i1 > i);
   const path = (from: number, lat: number, to: number, kind: 'tube' | 'cannon', up = 0): Vec3[] => {
     const p = pointAt(S[from], lat);
     p.y += up;
@@ -1440,7 +1534,9 @@ function addWarps(b: Builder, seed: number) {
   /** Seconds a good racer needs to reach each sample by road. */
   const byRoad = new Float64Array(S.length + 1);
   for (let i = 0; i < S.length; i++) byRoad[i + 1] = byRoad[i] + 1 / Math.min(CRUISE, CORNERING / Math.abs(S[i].k));
-  for (const r of b.rides) {
+  for (const [k, r] of b.rides.entries()) {
+    // Lifts side by side count once.
+    if (k && b.rides[k - 1].s0 === r.s0) continue;
     const extra = r.pts.length * RIDE_STEP - (r.s1 - r.s0) / CRUISE;
     for (let i = r.s0 + 1; i <= S.length; i++) byRoad[i] += extra * Math.min(1, (i - r.s0) / (r.s1 - r.s0));
   }
@@ -1497,7 +1593,7 @@ function addWarps(b: Builder, seed: number) {
   }
 }
 
-/** A checkpoint about every 70 m, wherever there is straight road with room to get going again. */
+/** A checkpoint about every 110 m, wherever there is straight road with room to get going again. */
 function checkpoints(b: Builder): number[] {
   const S = b.samples;
   const out: number[] = [];
@@ -1587,7 +1683,7 @@ function finishTrack(seed: number, b: Builder, grid: Map<string, number[]>): Tra
   }
   const track = {
     seed, samples: s, gaps: b.gaps, pads: b.pads, pieces: b.pieces, mainLen, strips, shortcuts: b.shortcuts,
-    rides: b.rides, gates: b.gates, hazards: b.hazards, holes: b.holes, walls: b.walls, covers: b.covers, winds: b.winds, forks, checkpoints: marks,
+    rides: b.rides, gates: b.gates, hazards: b.hazards, holes: b.holes, walls: b.walls, covers: b.covers, winds: b.winds, lifts: b.lifts, belts: b.belts, discs: b.discs, forks, checkpoints: marks,
     startIdx: 14, finishIdx: mainLen - 44, minY, maxY, grid,
   };
   return { ...track, crates: placeCrates(track, seed) };

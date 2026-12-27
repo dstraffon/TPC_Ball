@@ -1,9 +1,9 @@
 import { Ball } from '../race';
 import { Vec3, clamp, v3 } from '../vec';
-import { Brain, Mini, Wish, flat } from './base';
+import { Brain, Mini, Spot, Wish, flat } from './base';
 
 /** Egg Heist: bring eggs home one at a time, from the middle or from someone else's nest. */
-export const NESTS = [[-8.6, -8.6], [8.6, -8.6], [8.6, 8.6], [-8.6, 8.6]].map(([x, z]) => v3(x, 0, z));
+export const NESTS = [[-10.8, -10.8], [10.8, -10.8], [10.8, 10.8], [-10.8, 10.8]].map(([x, z]) => v3(x, 0, z));
 export const NEST_R = 2.7;
 const COUNT = 14;
 const GOLD_AT = 22;
@@ -22,12 +22,13 @@ export interface Egg {
 export class Eggs extends Mini {
   readonly kind = 'score';
   readonly limit = 50;
+  readonly behind = true;
   eggs: Egg[];
   /** Seconds until each ball can hold an egg again. */
   private fumble = [0, 0, 0, 0];
 
   constructor(seed: number) {
-    super(seed, { half: 12, walls: true }, 1, 11);
+    super(seed, { half: 14.5, walls: true }, 1, 14);
     const ring = Array.from({ length: COUNT }, (_, k) => {
       const [a, r] = k < 4 ? [(k * Math.PI) / 2, 1.3] : [((k - 4) * Math.PI * 2) / (COUNT - 4), 3.3];
       return { p: v3(Math.sin(a) * r, 0, Math.cos(a) * r), at: -1, gold: false };
@@ -71,6 +72,13 @@ export class Eggs extends Mini {
       const n = this.eggs.reduce((sum, e) => sum + (e.at === b.id ? (e.gold ? GOLD_WORTH : 1) : 0), 0);
       if (n !== this.tally[b.id]) this.gain(b, n - this.tally[b.id], NESTS[b.id]);
     }
+  }
+
+  radar(): Spot[] {
+    return [
+      ...NESTS.map((n, of) => ({ what: 'nest' as const, x: n.x, z: n.z, of })),
+      ...this.eggs.filter((e) => e.at !== -2).map((e) => ({ what: 'egg' as const, x: e.p.x, z: e.p.z, of: e.gold ? 1 : 0 })),
+    ];
   }
 
   protected play(dt: number) {

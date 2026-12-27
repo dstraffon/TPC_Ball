@@ -1,6 +1,6 @@
 import { Ball, Input, Race, WEAPON_SLOT, noInput } from './race';
 import { Rng } from './rng';
-import { Gate, Hazard, bodyOf, nearestOn } from './toys';
+import { Gate, Hazard, LIFT_OPEN, LIFT_ROUND, Lift, bodyOf, liftClock, nearestOn } from './toys';
 import { LEVEL, Shortcut, nextGap } from './track';
 import { clamp, v3, wrapAngle } from './vec';
 import { WEAPONS } from './weapons';
@@ -200,11 +200,27 @@ export class Bot {
 
   /** The next hole to drop through or opening to steer for, and how far off it is. */
   private opening(race: Race, me: Ball): { to: number; lat: number; down: boolean } | null {
-    const { holes, walls } = race.track;
+    const { holes, walls, lifts, belts } = race.track;
+    const row3 = lifts.filter((l) => me.idx > l.i - 40 && me.idx <= l.i + 1);
+    if (row3.length) {
+      // Whichever is open on arrival, or opens next.
+      const eta = (row3[0].i - me.idx) / Math.max(18, Math.hypot(me.v.x, me.v.z));
+      const wait = (l: Lift) => {
+        const t = liftClock(l, race.time + eta);
+        return t < LIFT_OPEN - 0.25 ? 0 : LIFT_ROUND - t;
+      };
+      const best = row3.reduce((a, b) => (wait(b) < wait(a) ? b : a));
+      return { to: Math.max(3, best.i + 2 - me.idx), lat: best.lat, down: false };
+    }
     const h = holes.find((o) => o.ride >= 0 && me.idx > o.i0 - 34 && me.idx < o.i1 + 5);
     if (h) return { to: Math.round((h.i0 + h.i1) / 2) - me.idx, lat: (h.l0 + h.l1) / 2, down: true };
     const w = walls.find((o) => o.l0 < o.l1 && me.idx > o.i - 24 && me.idx <= o.i + 1);
     if (w) return { to: w.i + 1 - me.idx, lat: (w.l0 + w.l1) / 2 + this.lane * 0.5, down: false };
+    const ways = this.careless ? [] : belts.filter((o) => me.idx > o.i0 - 26 && me.idx < o.i1 - 4 && o.push > 0);
+    if (ways.length) {
+      const near = ways.filter((o) => o.i0 === ways[0].i0).reduce((a, b) => (Math.abs((a.l0 + a.l1) / 2 - me.lat) < Math.abs((b.l0 + b.l1) / 2 - me.lat) ? a : b));
+      return { to: 99, lat: (near.l0 + near.l1) / 2, down: false };
+    }
     // Holes to steer clear of: the way past is wherever there is most road left.
     const row = holes.filter((o) => o.ride < 0 && me.idx > o.i0 - 20 && me.idx < o.i1);
     if (!row.length || this.careless) return null;

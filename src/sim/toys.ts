@@ -8,9 +8,9 @@ import { Vec3, clamp, dot, len, lerp, smooth, v3 } from './vec';
  * copy of a race agrees without sending anything.
  */
 
-export type RideKind = 'loop' | 'wall' | 'cannon' | 'jump' | 'dive' | 'tube' | 'hole';
+export type RideKind = 'loop' | 'wall' | 'cannon' | 'jump' | 'dive' | 'tube' | 'hole' | 'lift';
 /** How far to either side a ball can steer on a ride. Pipes and barrels hold it still. */
-export const RIDE_ROOM: Record<RideKind, number> = { loop: 2.8, wall: 2.8, jump: 3, dive: 5, cannon: 0, tube: 0, hole: 1.5 };
+export const RIDE_ROOM: Record<RideKind, number> = { loop: 2.8, wall: 2.8, jump: 3, dive: 5, cannon: 0, tube: 0, hole: 1.5, lift: 0.9 };
 /** Seconds between two points of a ride. */
 export const RIDE_STEP = 1 / 30;
 export interface Ride {
@@ -47,14 +47,47 @@ export interface Gate {
   up?: number;
   /** Indices into `Track.rides`. With more than one, they take turns. */
   rides: number[];
+  /** For lifts, an index into `Track.lifts`: it only takes balls while its doors are open. */
+  lift?: number;
   /** Mystery pipes stand side by side and are never on the same ride. */
   slot: number;
 }
 
-export type HazardKind = 'bumper' | 'wrecker' | 'sweeper' | 'boulder' | 'geyser' | 'stomper' | 'pillar' | 'slider' | 'puncher' | 'windmill' | 'mole' | 'log';
+export type HazardKind = 'bumper' | 'wrecker' | 'sweeper' | 'boulder' | 'geyser' | 'stomper' | 'pillar' | 'slider' | 'puncher' | 'windmill' | 'mole' | 'log' | 'peg' | 'fence';
+
+/** A lift in front of sample `i`. It waits with its doors open, goes up, lets everyone out and comes back down, over and over. */
+export interface Lift {
+  i: number;
+  lat: number;
+  half: number;
+  high: number;
+  /** Seconds into its round at the start of the race. */
+  phase: number;
+}
+export const LIFT_OPEN = 1.5;
+const LIFT_RISE = 1.9;
+const LIFT_STAY = 0.7;
+export const LIFT_ROUND = 5.4;
+/** How far in front of the doors the middle of the cabin is. */
+export const LIFT_DEEP = 3.2;
+/** Seconds since its doors last opened at the bottom. */
+export const liftClock = (l: Lift, time: number) => (((time + l.phase) % LIFT_ROUND) + LIFT_ROUND) % LIFT_ROUND;
+/** How high the cabin is, that many seconds after its doors opened. */
+export const liftHeight = (l: Lift, t: number) =>
+  l.high * (t < LIFT_OPEN ? 0 : t < LIFT_OPEN + LIFT_RISE ? smooth((t - LIFT_OPEN) / LIFT_RISE) : t < LIFT_OPEN + LIFT_RISE + LIFT_STAY ? 1 : 1 - smooth((t - LIFT_OPEN - LIFT_RISE - LIFT_STAY) / (LIFT_ROUND - LIFT_OPEN - LIFT_RISE - LIFT_STAY)));
+/** The way of a ball in it, from the moment the doors open at `p` until it rolls out at the top. */
+export function liftPath(p: Vec3, heading: number, l: Lift): Vec3[] {
+  const f = forward(heading);
+  const out = LIFT_OPEN + LIFT_RISE;
+  return Array.from({ length: Math.round((out + 0.35) / RIDE_STEP) + 1 }, (_, i) => {
+    const t = i * RIDE_STEP;
+    const z = LIFT_DEEP + Math.max(0, t - out) * 18;
+    return v3(p.x + f.x * z, p.y + 1 + liftHeight(l, t), p.z + f.z * z);
+  });
+}
 export interface Hazard {
   kind: HazardKind;
-  /** Sample it stands on, and for boulders and logs the one it rolls to. */
+  /** Sample it stands on, and the one that boulders and logs roll to and fences start at. */
   idx: number;
   to: number;
   lat: number;
@@ -73,6 +106,8 @@ export const GEYSER_HEIGHT = 11;
 /** How high a windmill's sails turn, and how long they are. At the edges of the road they pass overhead. */
 export const MILL_HEIGHT = 8;
 export const MILL_SAIL = 7;
+/** From the plinko wall to the glass in front of it. */
+export const PEG_HEIGHT = 4.4;
 /** Half the length of a rolling log. */
 export const LOG_HALF = 2.7;
 
@@ -87,6 +122,8 @@ export function bodyOf(S: Sample[], h: Hazard, time: number): Body {
   const s = S[h.idx];
   switch (h.kind) {
     case 'bumper': return { a: spot(s, h.lat, 0), b: spot(s, h.lat, 1.6), r: 1.25 };
+    case 'peg': return { a: spot(s, h.lat, 0), b: spot(s, h.lat, PEG_HEIGHT), r: 0.8 };
+    case 'fence': return { a: spot(S[h.to], h.lat, 0.7), b: spot(s, h.lat, 0.7), r: 0.45 };
     case 'pillar': return { a: spot(s, h.lat, 0), b: spot(s, h.lat, 8), r: 1.1 };
     case 'slider': {
       const lat = h.lat * Math.sin(h.phase + time * h.speed);

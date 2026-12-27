@@ -1,7 +1,7 @@
 import { Ball } from '../race';
 import { Rng } from '../rng';
 import { addScaled, v3 } from '../vec';
-import { Brain, Mini, Wish, flat, passPosts } from './base';
+import { Brain, Mini, Spot, Wish, flat, passPosts } from './base';
 
 /** Hot Potato: whoever holds the bomb when it goes off is out. Touch someone to hand it over. */
 const FUSES: [number, number][] = [[15, 20], [13, 17], [11, 15]];
@@ -11,10 +11,11 @@ const LULL = 1.8;
 const STICKY = 0.8;
 /** And it cannot go back to whoever handed it over until this much later. */
 export const NO_RETURNS = 3;
-export const POTATO_POSTS = [[-5, -5], [5, -5], [-5, 5], [5, 5]].map(([x, z]) => ({ x, z, r: 1.3 }));
+export const POTATO_POSTS = [[-6.5, -6.5], [6.5, -6.5], [-6.5, 6.5], [6.5, 6.5]].map(([x, z]) => ({ x, z, r: 1.5 }));
 
 export class Potato extends Mini {
   readonly kind = 'last';
+  readonly behind = true;
   /** Who has it, or -1 between bombs. */
   holder = -1;
   fuse = 0;
@@ -28,7 +29,7 @@ export class Potato extends Mini {
   private safeT = 0;
 
   constructor(seed: number) {
-    super(seed, { half: 12, walls: true, posts: POTATO_POSTS });
+    super(seed, { half: 15, walls: true, posts: POTATO_POSTS }, 1, 14);
   }
 
   protected packGame() {
@@ -55,6 +56,14 @@ export class Potato extends Mini {
     // A moment of shock, so whoever handed it over can get away.
     to.reelT = Math.max(to.reelT, 0.35);
     this.events.push({ type: 'mini', what: 'pass', ball: to.id, p: { ...to.p } });
+  }
+
+  radar(): Spot[] {
+    const b = this.balls[this.holder];
+    return b ? [{ what: 'bomb', x: b.p.x, z: b.p.z }] : [];
+  }
+  note(me: number) {
+    return this.holder === me ? 'You have the bomb! Touch someone!' : this.safe === me ? 'You are safe for a moment' : '';
   }
 
   protected play(dt: number) {

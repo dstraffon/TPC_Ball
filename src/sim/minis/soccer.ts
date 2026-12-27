@@ -1,12 +1,13 @@
 import { Ball } from '../race';
 import { Vec3, addScaled, clamp, dot, v3 } from '../vec';
-import { Brain, Wish, flat } from './base';
+import { Brain, Spot, Wish, flat } from './base';
 import { BEACH_R, bat } from './beach';
+import { TEAMS } from '../../teams';
 import { TeamMini } from './team';
 
 /** Soccer: one big ball and two goals, at the left and at the right. */
-export const SOCCER_HALF = 12;
-export const SOCCER_GOAL = 5.6;
+export const SOCCER_HALF = 15;
+export const SOCCER_GOAL = 6.6;
 /** The first side to get this many wins at once. */
 export const SOCCER_ENOUGH = 5;
 /** From a goal to the next kick-off. */
@@ -17,6 +18,7 @@ const TOP = 30;
 
 export class Soccer extends TeamMini {
   readonly limit = 55;
+  readonly behind = true;
   p = v3(0, BEACH_R, 0);
   v = v3();
   /** Seconds until the ball is in play again, or 0. */
@@ -56,10 +58,14 @@ export class Soccer extends TeamMini {
     for (const b of this.balls) {
       const w = this.way(this.sides[b.id]);
       const front = this.slot(b.id) === 0;
-      this.put(b, v3(-w * (front ? 5 : 9), b.stats.radius, front ? 2.5 : -2.5));
+      this.put(b, v3(-w * (front ? 6 : 11.5), b.stats.radius, front ? 2.5 : -2.5));
       b.v = v3();
       b.yaw = b.prevYaw = (w * Math.PI) / 2;
     }
+  }
+
+  radar(): Spot[] {
+    return [{ what: 'ball', x: this.p.x, z: this.p.z }];
   }
 
   protected press(b: Ball): boolean {
@@ -141,7 +147,7 @@ export class Soccer extends TeamMini {
   }
 
   note(me: number) {
-    return this.time <= 0 ? '' : this.wait > 0 ? 'Goal!' : this.time < 6 ? `Score on the ${this.way(this.sides[me]) > 0 ? 'right' : 'left'}. Space kicks` : '';
+    return this.time <= 0 ? '' : this.wait > 0 ? 'Goal!' : this.time < 6 ? `Score in the ${TEAMS[1 - this.sides[me]].name.toLowerCase()} goal. Space kicks` : '';
   }
 
   think(b: Ball, brain: Brain): Wish {
@@ -160,7 +166,7 @@ export class Soccer extends TeamMini {
     const off = brain.goal;
     const t = clamp(flat(this.p, b.p) / 22, 0, 0.5);
     const at: Vec3 = v3(this.p.x + this.v.x * t, 0, this.p.z + this.v.z * t);
-    if (brain.key === 0) return { to: v3(-w * 9 + off.x, 0, at.z * 0.3 + off.z * 2) };
+    if (brain.key === 0) return { to: v3(-w * (SOCCER_HALF - 3) + off.x, 0, at.z * 0.3 + off.z * 2) };
     // Behind the ball as seen from their goal, then straight through it.
     // Away from whoever minds that goal.
     const keeper = this.foes(b.id).reduce((p, o) => (o.p.x * w > p.p.x * w ? o : p));

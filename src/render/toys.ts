@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { Body, GEYSER_HEIGHT, Hazard, LOG_HALF, MILL_HEIGHT, MILL_SAIL, Ride, WRECKER_LENGTH, bodyOf, turnOf } from '../sim/toys';
-import { Sample, Track, Wind } from '../sim/track';
+import { Body, GEYSER_HEIGHT, Hazard, LIFT_DEEP, LIFT_OPEN, LOG_HALF, Lift, MILL_HEIGHT, MILL_SAIL, PEG_HEIGHT, Ride, WRECKER_LENGTH, bodyOf, liftClock, liftHeight, turnOf } from '../sim/toys';
+import { Belt, Disc, Sample, Track, Wind } from '../sim/track';
 import { Vec3 } from '../sim/vec';
 import { canvasTexture } from './scenery/kit';
 import { fire, tongue } from './flames';
@@ -20,6 +20,9 @@ export class Toys {
 
   private blades: THREE.Object3D[] = [];
   private fires: THREE.Object3D[] = [];
+  private cabins: { l: Lift; cabin: THREE.Object3D; doors: THREE.Object3D[]; lamp: THREE.MeshBasicMaterial; y: number }[] = [];
+  private floors: { map: THREE.Texture; speed: number }[] = [];
+  private spinning: { o: THREE.Object3D; spin: number }[] = [];
   private streaks: { o: THREE.Object3D; from: THREE.Vector3; dir: THREE.Vector3; width: number; phase: number }[] = [];
 
   constructor(private track: Track, private theme: Theme) {
@@ -40,12 +43,27 @@ export class Toys {
     this.rings();
     for (const h of track.hazards) this.hazard(h);
     for (const w of track.winds) this.fans(w);
+    track.lifts.forEach((l, k) => this.lift(l, RAINBOW[(k * 2) % RAINBOW.length]));
+    for (const b of track.belts) this.belt(b);
+    for (const d of track.discs) this.disc(d);
+    for (const c of track.covers) if (c.kind === 'glass') this.glass(c.i0, c.i1, c.half, c.high);
+    for (const p of track.pads) if (p.jackpot) this.jackpot(track.samples[p.i0 - 3], p.lat);
     this.update(0);
   }
 
   update(clock: number) {
     const S = this.track.samples;
     this.fires.forEach((f, i) => (f.visible = Math.floor(clock * 9) % 2 === i));
+    for (const { l, cabin, doors, lamp, y } of this.cabins) {
+      const t = liftClock(l, clock);
+      cabin.position.y = y + liftHeight(l, t);
+      // Just before it shuts the lamp turns yellow.
+      const wide = t < LIFT_OPEN ? Math.min(1, t * 8, (LIFT_OPEN - t) * 8) : 0;
+      doors.forEach((d, i) => (d.position.x = (i ? 1 : -1) * l.half * (0.5 + 0.95 * wide)));
+      lamp.color.set(t >= LIFT_OPEN ? '#ff3b5c' : t > LIFT_OPEN - 0.5 ? '#ffe14d' : '#3dffb0');
+    }
+    for (const { map, speed } of this.floors) map.offset.y = -(((clock * speed) / 5) % 1);
+    for (const { o, spin } of this.spinning) o.rotation.y = clock * spin;
     for (const f of this.blades) f.rotation.z = clock * 14;
     for (const { o, from, dir, width, phase } of this.streaks) {
       const u = (((clock * 1.1 + phase) % 1) + 1) % 1;
@@ -196,6 +214,156 @@ export class Toys {
     }
   }
 
+  /** A see-through lift shaft with a cabin, sliding doors and a lamp over them. */
+  private lift(l: Lift, color: string) {
+    const s = this.track.samples[l.i];
+    const o = new THREE.Group();
+    o.position.copy(vec(s.p));
+    o.rotation.y = s.heading;
+    this.group.add(o);
+    const paint = new THREE.MeshPhongMaterial({ color, shininess: 90 });
+    const white = new THREE.MeshPhongMaterial({ color: '#ffffff', shininess: 80 });
+    const glass = new THREE.MeshPhongMaterial({ color: '#c9f2ff', transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false });
+    // Doors you can see through, so they never hide the ball behind them.
+    const pane = new THREE.MeshPhongMaterial({ color: '#ff5b78', transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
+    const box = (to: THREE.Object3D, m: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number) => {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+      p.position.set(x, y, z);
+      to.add(p);
+      return p;
+    };
+    // Facing along the road, right is towards -x.
+    const x0 = -l.lat;
+    const tall = l.high + 7;
+    const deep = LIFT_DEEP * 2;
+    for (const x of [-l.half - 0.2, l.half + 0.2]) for (const z of [0.2, deep]) box(o, paint, 0.35, tall + 6, 0.35, x0 + x, tall / 2 - 3, z);
+    for (let y = 12; y < tall; y += 12) for (const z of [0.2, deep]) if (z < 1 || y < l.high - 2) box(o, paint, l.half * 2 + 0.6, 0.35, 0.35, x0, y, z);
+    for (const x of [-l.half - 0.2, l.half + 0.2]) box(o, glass, 0.08, tall, deep, x0 + x, tall / 2, deep / 2);
+    // Over the doors.
+    box(o, paint, l.half * 2 + 0.7, 1.4, 0.5, x0, 5.9, 0);
+    const lamp = new THREE.MeshBasicMaterial({ color: '#ff3b5c' });
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.7, 18, 12), lamp);
+    bulb.position.set(x0, 5.9, -0.4);
+    o.add(bulb);
+    const front = new THREE.Group();
+    front.position.set(x0, 0, 0);
+    o.add(front);
+    const doors = [-1, 1].map((k) => box(front, pane, l.half, 4.9, 0.18, (k * l.half) / 2, 2.45, 0));
+    const cabin = new THREE.Group();
+    cabin.position.set(x0, 0, 0);
+    o.add(cabin);
+    box(cabin, paint, l.half * 2, 0.5, deep - 0.4, 0, -0.28, deep / 2);
+    box(cabin, paint, l.half * 2, 0.4, deep - 0.4, 0, 5.2, deep / 2);
+    for (const x of [-l.half + 0.1, l.half - 0.1]) {
+      box(cabin, white, 0.16, 1, deep - 0.4, x, 0.6, deep / 2);
+      for (const z of [0.4, deep - 0.4]) box(cabin, white, 0.22, 5.2, 0.22, x, 2.6, z);
+    }
+    const rope = box(cabin, white, 0.12, 14, 0.12, 0, 12, deep / 2);
+    rope.renderOrder = 1;
+    this.cabins.push({ l, cabin, doors, lamp, y: 0 });
+  }
+
+  /** A strip of moving floor. Its arrows run the way it carries you. */
+  private belt(b: Belt) {
+    const S = this.track.samples;
+    const good = b.push > 0;
+    const map = canvasTexture(128, 128, (c) => {
+      c.fillStyle = good ? '#16b36a' : '#d8264a';
+      c.fillRect(0, 0, 128, 128);
+      c.strokeStyle = '#ffffff';
+      c.lineWidth = 20;
+      c.lineJoin = 'round';
+      c.beginPath();
+      c.moveTo(24, 88);
+      c.lineTo(64, 44);
+      c.lineTo(104, 88);
+      c.stroke();
+    });
+    map.wrapS = map.wrapT = THREE.RepeatWrapping;
+    const pos: number[] = [];
+    const uv: number[] = [];
+    const index: number[] = [];
+    for (let i = b.i0; i <= b.i1; i++) {
+      const s = S[i];
+      for (const lat of [b.l0, b.l1]) {
+        const p = vec(s.p).addScaledVector(vec(s.r), lat).addScaledVector(vec(s.n), 0.07);
+        pos.push(p.x, p.y, p.z);
+        uv.push((lat === b.l0) === good ? 0 : 1, ((i - b.i0) / 5) * (good ? 1 : -1));
+      }
+      const k = (i - b.i0) * 2;
+      if (i < b.i1) index.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(index);
+    this.group.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide })));
+    this.floors.push({ map, speed: Math.abs(b.push) });
+  }
+
+  /** A spinning floor, striped like a lollipop, with arrows round the edge. */
+  private disc(d: Disc) {
+    const s = this.track.samples[d.idx];
+    const map = canvasTexture(512, 512, (c) => {
+      c.translate(256, 256);
+      for (let k = 0; k < 12; k++) {
+        c.fillStyle = k % 2 ? '#ffffff' : RAINBOW[(k / 2) % RAINBOW.length];
+        c.beginPath();
+        // Swept back, so that it looks as if it is turning even in a picture.
+        for (let j = 0; j <= 16; j++) c.lineTo(Math.cos((k / 12) * 2 * Math.PI + j * 0.05) * j * 16, Math.sin((k / 12) * 2 * Math.PI + j * 0.05) * j * 16);
+        for (let j = 16; j >= 0; j--) c.lineTo(Math.cos(((k + 1) / 12) * 2 * Math.PI + j * 0.05) * j * 16, Math.sin(((k + 1) / 12) * 2 * Math.PI + j * 0.05) * j * 16);
+        c.fill();
+      }
+      c.fillStyle = '#4a2bd6';
+      c.beginPath();
+      c.arc(0, 0, 46, 0, 7);
+      c.fill();
+    });
+    const o = new THREE.Group();
+    const top = new THREE.Mesh(new THREE.CircleGeometry(d.r, 56).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map, emissive: '#302030' }));
+    if (d.spin > 0) top.scale.x = -1;
+    (top.material as THREE.Material).side = THREE.DoubleSide;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(d.r, 0.16, 8, 64).rotateX(Math.PI / 2), new THREE.MeshPhongMaterial({ color: '#ffe14d' }));
+    o.add(top, rim);
+    o.position.copy(vec(s.p)).addScaledVector(Y, 0.08);
+    this.group.add(o);
+    this.spinning.push({ o, spin: d.spin });
+  }
+
+  /** The glass in front of a plinko wall, with a frame round it. */
+  private glass(i0: number, i1: number, half: number, high: number) {
+    const S = this.track.samples;
+    const pos: number[] = [];
+    const index: number[] = [];
+    for (let i = i0; i < i1; i++) {
+      const s = S[i];
+      for (const lat of [-half, half]) {
+        const p = vec(s.p).addScaledVector(vec(s.r), lat).addScaledVector(vec(s.n), high);
+        pos.push(p.x, p.y, p.z);
+      }
+      const k = (i - i0) * 2;
+      if (i < i1 - 1) index.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(index);
+    g.computeVertexNormals();
+    this.group.add(new THREE.Mesh(g, new THREE.MeshPhongMaterial({ color: '#c9f2ff', transparent: true, opacity: 0.13, shininess: 160, side: THREE.DoubleSide, depthWrite: false })));
+    const frame = new THREE.MeshPhongMaterial({ color: '#ffe14d', shininess: 90 });
+    const line = (pts: THREE.Vector3[]) => this.group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 2, 0.3, 8), frame));
+    for (const lat of [-half, half]) line(S.slice(i0, i1).map((s) => vec(s.p).addScaledVector(vec(s.r), lat).addScaledVector(vec(s.n), high)));
+    for (const s of [S[i0], S[i1 - 1]]) line([-1, 0, 1].map((k) => vec(s.p).addScaledVector(vec(s.r), k * half).addScaledVector(vec(s.n), high)));
+  }
+
+  /** A gold star over the best slot. */
+  private jackpot(s: Sample, lat: number) {
+    const shape = new THREE.Shape(Array.from({ length: 10 }, (_, i) => new THREE.Vector2(Math.sin((i * Math.PI) / 5) * (i % 2 ? 0.8 : 1.8), Math.cos((i * Math.PI) / 5) * (i % 2 ? 0.8 : 1.8))));
+    const o = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 0.4, bevelEnabled: false }), new THREE.MeshPhongMaterial({ color: '#ffe14d', emissive: '#a06a00', shininess: 120 }));
+    o.position.copy(vec(s.p)).addScaledVector(vec(s.r), lat).addScaledVector(vec(s.n), 5);
+    o.rotation.y = s.heading;
+    this.group.add(o);
+  }
+
   /** Big fans beside the road, and streaks of air that show which way they blow. */
   private fans(w: Wind) {
     const S = this.track.samples;
@@ -331,6 +499,30 @@ export class Toys {
       o.add(base, ring, cap);
       o.position.copy(vec(s.p)).addScaledVector(vec(s.r), h.lat);
       o.quaternion.setFromUnitVectors(Y, vec(s.n));
+      home.add(o);
+      return;
+    }
+    if (h.kind === 'peg') {
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, PEG_HEIGHT, 14), shiny(RAINBOW[Math.abs(Math.round(h.idx / 5 + h.lat)) % RAINBOW.length]));
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.8, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), shiny('#ffffff'));
+      pin.position.y = PEG_HEIGHT / 2 - 0.4;
+      cap.position.y = PEG_HEIGHT - 0.4;
+      cap.scale.y = 0.5;
+      o.add(pin, cap);
+      o.position.copy(vec(s.p)).addScaledVector(vec(s.r), h.lat);
+      o.quaternion.setFromUnitVectors(Y, vec(s.n));
+      home.add(o);
+      return;
+    }
+    if (h.kind === 'fence') {
+      const b = bodyOf(this.track.samples, h, 0);
+      const bar = new THREE.Mesh(new THREE.CapsuleGeometry(0.45, vec(b.a).distanceTo(vec(b.b)), 6, 12).rotateX(Math.PI / 2), shiny('#ffe14d'));
+      o.add(bar);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.8, vec(b.a).distanceTo(vec(b.b))), shiny('#ffffff'));
+      foot.position.y = -0.4;
+      o.add(foot);
+      o.position.copy(vec(b.a).add(vec(b.b)).multiplyScalar(0.5));
+      o.rotation.y = s.heading;
       home.add(o);
       return;
     }

@@ -9,13 +9,17 @@ import { Vec3, addScaled, clamp, dot, v3, wrapAngle } from '../vec';
 /**
  * A short game between rounds that decides who drafts first. It is a Race
  * underneath, so bumping, prediction and drawing work as they do on the road.
- * What differs: one small floor seen from a camera that never moves, keys that
- * push the ball up, down, left and right on screen, and no upgrades for anyone.
+ * What differs: one small floor, no upgrades for anyone, and in most games a
+ * camera that never moves with keys that push the ball up, down, left and right
+ * on screen. Games with `behind` are seen from behind the ball and steer like a race.
  */
 
 /** Time to read the rules before the start, in seconds. Ends with the usual 3, 2, 1. */
 export const INTRO = 7;
 const SPEED = 13;
+/** Seen from behind: how fast it turns, in radians a second, and how fast it backs up. */
+const TURN = 3.3;
+const BACK = 0.6;
 const JUMP = 13;
 const FALL_DEPTH = 5;
 /** Seconds between the end of play and the results. */
@@ -28,6 +32,15 @@ export interface Floor {
   walls?: boolean;
   /** Round posts in the way. */
   posts?: { x: number; z: number; r: number }[];
+}
+
+/** Something worth marking on the little radar, besides the racers. */
+export interface Spot {
+  what: 'bomb' | 'crown' | 'ball' | 'flag' | 'egg' | 'nest';
+  x: number;
+  z: number;
+  /** Whose it is: a racer, or a side in a team game. */
+  of?: number;
 }
 
 /** What a bot has in mind. Each game reads and writes this as it likes. */
@@ -57,6 +70,8 @@ export abstract class Mini extends Race {
   abstract readonly kind: 'last' | 'score';
   /** Seconds of play in a scoring game. */
   readonly limit: number = Infinity;
+  /** Seen from behind the ball, with the keys of a race: forward, back and turning. */
+  readonly behind: boolean = false;
   /** Points, by racer. */
   tally: number[];
   /** When each racer's points last changed. Whoever got there first wins a tie. */
@@ -120,6 +135,10 @@ export abstract class Mini extends Race {
   /** Is that racer behind a curtain for now? */
   veiled(_id: number, _me: number): boolean {
     return false;
+  }
+  /** What the radar shows, in games seen from behind. */
+  radar(): Spot[] {
+    return [];
   }
   /** Whether it can end when time is up. */
   protected get settled(): boolean {
@@ -204,13 +223,18 @@ export abstract class Mini extends Race {
       return;
     }
     // Keys are directions on screen: right is +x and up is -z.
-    const [x, z] = [clamp(input.steer, -1, 1), -clamp(input.throttle, -1, 1)];
+    let [x, z] = [clamp(input.steer, -1, 1), -clamp(input.throttle, -1, 1)];
+    if (this.behind) {
+      b.yaw -= x * TURN * dt;
+      const go = z > 0 ? -z * BACK : -z;
+      [x, z] = [Math.sin(b.yaw) * go, Math.cos(b.yaw) * go];
+    }
     const push = Math.hypot(x, z);
     const speed = (SPEED * this.paceOf(b)) / Math.max(1, push);
     const grip = 1 - Math.exp(-(b.reelT > 0 ? 0.8 : b.grounded ? 6.5 : 3) * dt);
     b.v.x += (x * speed - b.v.x) * grip;
     b.v.z += (z * speed - b.v.z) * grip;
-    if (push > 0.1) b.yaw += wrapAngle(Math.atan2(x, z) - b.yaw) * Math.min(1, dt * 12);
+    if (push > 0.1 && !this.behind) b.yaw += wrapAngle(Math.atan2(x, z) - b.yaw) * Math.min(1, dt * 12);
 
     b.coyote = b.grounded ? 0.1 : Math.max(0, b.coyote - dt);
     if (input.jump && !b.jumpHeld && this.press(b)) b.jumpHeld = true;
@@ -347,6 +371,13 @@ export class MiniBot {
     const d = Math.hypot(dx, dz);
     // Ease off close by, and not before.
     const k = (this.brain.pace * Math.min(1, d / 1.8)) / (d || 1);
+    if (race.behind) {
+      const off = wrapAngle(b.yaw - Math.atan2(dx, dz));
+      out.steer = clamp(off * 3.5, -1, 1);
+      // Slows down to turn around, or it would only circle.
+      out.throttle = k * d * clamp(Math.cos(off) + 0.25, 0.1, 1);
+      return out;
+    }
     out.steer = dx * k;
     out.throttle = -dz * k;
     return out;

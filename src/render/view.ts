@@ -62,6 +62,8 @@ export class View {
   private camPos = new THREE.Vector3();
   private camLook = new THREE.Vector3();
   private snap = true;
+  /** In a mini game: 1 looks at the whole floor from above, 0 follows our own ball. */
+  private high = 1;
   private shake = 0;
   private time = 0;
   /** Fireworks still to go off around whoever won. */
@@ -119,6 +121,7 @@ export class View {
     this.camera.updateProjectionMatrix();
     this.camera.up.copy(Y);
     this.snap = true;
+    this.high = 1;
   }
 
   /** No name tags behind the menus, where nobody is playing. */
@@ -276,7 +279,7 @@ export class View {
         break;
       case 'bonk':
         this.burst(e.p, 26, 13, ['#ffe14d', '#ff3b7f', '#ffffff'], 0.36);
-        if (e.ball === focus) this.shake = 0.6;
+        if (e.ball === focus && e.kind !== 'peg' && e.kind !== 'fence') this.shake = 0.6;
         break;
       case 'pad':
         if (e.kind === 'boost') this.burst(race.balls[e.ball].p, 26, 10, FIRE, 0.36);
@@ -433,8 +436,8 @@ export class View {
         m.shadow.scale.setScalar(b.stats.radius * (0.95 + Math.min(h, 12) * 0.03));
       }
       if (m.tag) {
-        // Names far down the road only pile up on each other.
-        m.tag.sprite.visible = m.group.visible && (isMini(race) || m.group.position.distanceTo(this.camera.position) < 45);
+        // Names far down the road only pile up on each other. From behind, our own and those right by the camera would hide the game.
+        m.tag.sprite.visible = m.group.visible && (isMini(race) ? !(race.behind && this.high < 0.5 && (i === focus || m.group.position.distanceTo(this.camera.position) < 8)) : m.group.position.distanceTo(this.camera.position) < 45);
         // A name that bobs would give away what goes on behind a curtain.
         const high = isMini(race) && race.veiled(i, focus) ? b.stats.radius : y;
         m.tag.sprite.position.set(x, high + m.scale * (2.2 + m.rig.lift) + 1.1, z);
@@ -645,28 +648,70 @@ export class View {
     this.shake = 0;
   }
 
-  /** Mini games: the whole floor, from a spot that never moves. */
-  private overlook(game: Mini, dt: number) {
-    const { eye, look } = miniEye(this.camera.aspect);
+  /** Mini games: the whole floor, from a spot that never moves. Some come down to follow our own ball once the rules have been read. */
+  private overlook(game: Mini, dt: number, focus: number) {
+    const { eye, look } = miniEye(this.camera.aspect, game.area.half);
     // Swoops in while the rules are up.
     const k = this.calm ? 0 : clamp(-(game.time + 4) / 3, 0, 1) ** 2;
-    this.camera.position.copy(eye).multiplyScalar(1 + k * 0.7);
+    eye.multiplyScalar(1 + k * 0.7);
+    // Leaves room for the rules, then settles in the middle.
+    look.z += 7 * clamp(-(game.time + 1) / 1.5, 0, 1);
+    if (game.behind) {
+      const b = game.balls[focus];
+      // Out of the game: back up, to see how it ends.
+      const want = b.lives <= 0 ? 1 : 0;
+      if (game.time < 0) this.high = clamp(-(game.time + 1.2) / 2.2, 0, 1);
+      else this.high += clamp(want - this.high, -dt / 0.8, dt / 0.8);
+      const h = this.calm ? Math.round(this.high) : this.high * this.high * (3 - 2 * this.high);
+      this.chase(game, b, dt);
+      eye.lerpVectors(this.camPos, eye, h);
+      look.lerpVectors(this.camLook, look, h);
+      this.camera.fov = lerp(this.camera.aspect < 1 ? 78 : 62, MINI_FOV, h);
+      this.camera.near = Math.max(0.1, 27 * h ** 3);
+      this.camera.updateProjectionMatrix();
+    }
+    this.camera.position.copy(eye);
     if (this.shake > 0 && !this.calm) {
       this.camera.position.x += (Math.random() - 0.5) * this.shake;
       this.camera.position.y += (Math.random() - 0.5) * this.shake;
     }
     this.shake = Math.max(0, this.shake - dt * 2);
-    // Leaves room for the rules, then settles in the middle.
-    look.z += 7 * clamp(-(game.time + 1) / 1.5, 0, 1);
     this.camera.lookAt(look);
     this.snap = false;
+  }
+
+  /** Behind our own ball in a mini game, closer and higher where a post or the edge is in the way. */
+  private chase(game: Mini, b: Race['balls'][number], dt: number) {
+    const p = this.balls[b.id].group.position;
+    if (this.snap) this.camYaw = b.yaw;
+    else this.camYaw += wrapAngle(b.yaw - this.camYaw) * Math.min(1, dt * 9);
+    const f = new THREE.Vector3(Math.sin(this.camYaw), 0, Math.cos(this.camYaw));
+    let back = 10;
+    for (const k of ['x', 'z'] as const) {
+      const room = game.area.half + 6 + Math.sign(f[k]) * p[k];
+      if (Math.abs(f[k]) > 0.01) back = Math.min(back, room / Math.abs(f[k]));
+    }
+    for (const o of game.area.posts ?? []) {
+      const [x, z] = [p.x - o.x, p.z - o.z];
+      const along = x * f.x + z * f.z;
+      const aside = Math.abs(x * f.z - z * f.x);
+      if (along > 0 && aside < o.r + 0.5) back = Math.min(back, along - Math.sqrt((o.r + 0.5) ** 2 - aside ** 2) - 0.2);
+    }
+    back = Math.max(3.2, back);
+    const want = p.clone().addScaledVector(f, -back).setY(5.6 + (10 - back) * 0.55 + p.y * 0.4);
+    const look = p.clone().addScaledVector(f, back / 2).setY(1 + p.y * 0.4);
+    // Eases in and out, but never lags behind the ball itself.
+    if (this.snap) this.camPos.copy(want);
+    else this.camPos.lerp(want, Math.min(1, dt * 12));
+    if (this.snap) this.camLook.copy(look);
+    else this.camLook.lerp(look, Math.min(1, dt * 14));
   }
 
   /** Keeps the camera between the walls and under the roof when the ball is. */
   private squeeze(race: Race, b: Race['balls'][number]) {
     const { track } = race;
     const pr = project(track, race.ahead(b.idx, -9), this.camPos);
-    const c = track.covers.find((o) => o.kind !== 'bridge' && [b.idx, pr.idx].some((i) => i >= o.i0 && i < o.i1));
+    const c = track.covers.find((o) => o.kind !== 'bridge' && o.kind !== 'glass' && [b.idx, pr.idx].some((i) => i >= o.i0 && i < o.i1));
     if (!c || Math.abs(b.lat) > c.half) return;
     const lim = c.half - 0.7;
     const lat = clamp(pr.lat, -lim, lim) - pr.lat;
@@ -677,7 +722,7 @@ export class View {
   }
 
   private moveCamera(race: Race, alpha: number, dt: number, focus: number, orbit: boolean, up: THREE.Vector3) {
-    if (isMini(race)) return this.overlook(race, dt);
+    if (isMini(race)) return this.overlook(race, dt, focus);
     const b = race.balls[focus];
     if (b.state === 'out' && isBattle(race)) return this.watch(race.radius, dt);
     const p = this.balls[focus].group.position;
@@ -722,6 +767,17 @@ export class View {
         want.y -= clamp(b.v.y, -60, 40) * 0.13;
         look.y += clamp(b.v.y, -60, 40) * 0.1;
       }
+    }
+    // Out in front of a plinko wall, looking down it. From behind the ball, the wall itself would be in the way.
+    if (b.ride < 0 && !orbit && race.track.covers.some((c) => c.kind === 'glass' && b.idx >= c.i0 - 2 && b.idx < c.i1 + 22)) {
+      const s = race.track.samples[b.idx];
+      const t = new THREE.Vector3(s.t.x, s.t.y, s.t.z);
+      const n = new THREE.Vector3(s.n.x, s.n.y, s.n.z);
+      const steep = clamp(-s.slope, 0, 1);
+      want.copy(p).addScaledVector(t, -9 - 2 * steep).addScaledVector(n, 5 + 7 * steep);
+      look.copy(p).addScaledVector(t, 7).addScaledVector(n, 1);
+      keen = 2.5;
+      if (!this.calm) tilt = n;
     }
     if (this.snap) {
       this.camPos.copy(want);
