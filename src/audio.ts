@@ -115,6 +115,8 @@ export class Sound {
     this.hiss(3200, 0.4, 0.7, wait + 0.4);
     [784, 1175, 1568, 2349].forEach((f, i) => this.tone('triangle', f, f, 1.3 - i * 0.2, 0.4, wait + 0.4 + i * 0.05));
   }
+  /** A pop and two bright notes for "Now that's KI!". */
+  ki() { this.tone('sine', 240, 980, 0.14, 0.6); [784, 1175].forEach((f, i) => this.tone('square', f, f, i ? 0.4 : 0.1, 0.24, 0.14 + i * 0.11)); }
   /** Last place: two honks of an alarm, then a long snore and a little whistle. */
   ratbed(wait: number) {
     for (const t of [0, 0.3]) this.tone('square', 622, 466, 0.24, 0.24, wait + t);

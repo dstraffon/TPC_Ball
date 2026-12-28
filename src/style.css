@@ -545,6 +545,18 @@ body:not(.mini) #call, body:not(.mini, .battle) #intro { display: none; }
 #champ-title { font-size: clamp(34px, 4.4vw, 64px); color: #fff; text-shadow: 0 .06em 0 var(--ink); animation: reveal .4s 2.6s backwards; }
 #champ-panel { padding: clamp(16px, 2vw, 28px); animation: reveal .4s 3.4s backwards; }
 @keyframes reveal { from { visibility: hidden; opacity: 0; transform: translateY(24px); } }
+/* A shout from the podium, once the scores are in. It sits on the empty mat in front of the blocks. */
+#champion #ki {
+  position: fixed; right: 24vw; bottom: 5vh; width: max-content; translate: 50% 0; rotate: -4deg; transform-origin: 50% -20%; pointer-events: none;
+  display: flex; align-items: center; gap: .35em; padding: .35em .8em .3em; border: .16em solid var(--ink); border-radius: 1.1em; background: #f02be8; box-shadow: 0 .22em 0 #1a103080;
+  font: 400 clamp(18px, min(2.3vw, 4.4vh), 40px)/1 Chango, sans-serif; color: #fff; -webkit-text-stroke: .17em var(--ink); paint-order: stroke fill; animation: ki .6s 4.1s backwards;
+}
+#ki b { font-weight: 400; font-size: 1.75em; color: var(--yellow); animation: ki-beat .5s 4.8s 6 alternate ease-in-out; }
+/* The tail, pointing up at the champion. */
+#ki::before { content: ''; position: absolute; left: calc(50% - .6em); top: -.92em; width: 1.2em; height: .95em; background: var(--ink); clip-path: polygon(10% 0, 0 100%, 100% 100%); }
+#ki::after { content: ''; position: absolute; left: calc(50% - .33em); top: -.6em; width: .75em; height: .85em; background: #f02be8; clip-path: polygon(0 0, 0 100%, 100% 100%); }
+@keyframes ki { 0% { visibility: hidden; transform: scale(0) rotate(-20deg); } 55% { transform: scale(1.25) rotate(5deg); } 78% { transform: scale(.94) rotate(-2deg); } }
+@keyframes ki-beat { to { transform: scale(1.14) rotate(3deg); } }
 #champion .scroll { overflow-x: auto; margin: 12px 0 18px; }
 #champ-table { width: 100%; border-collapse: separate; border-spacing: 0 5px; font-variant-numeric: tabular-nums; }
 #champ-table thead th { font-size: 14px; padding: 0 4px; }
@@ -572,6 +584,7 @@ body:not(.mini) #call, body:not(.mini, .battle) #intro { display: none; }
   #champion { align-content: end; }
   #champion > * { width: 100%; }
   #champ-title { position: fixed; top: 20px; left: 16px; right: 16px; text-align: center; width: auto; }
+  #champion #ki { right: 50%; bottom: auto; top: calc(42vh - 1.9em); font-size: clamp(14px, 2.4vh, 22px); }
 }
 #pause { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: #6d0f9ae6; color: #fff; }
 #pause .volume { width: min(320px, 90vw); }
