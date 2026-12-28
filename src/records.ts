@@ -45,6 +45,9 @@ function load(): Map<string, Best> {
   }
 }
 
+/** The record of a course, if there is one. */
+export const best = (course: string): Best | null => load().get(course) ?? null;
+
 /** Compares a race with the record of its course, and keeps the record if it was broken. */
 export function enter(course: string, runs: readonly Best[]): RecordNews | null {
   const all = load();

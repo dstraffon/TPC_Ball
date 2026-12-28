@@ -504,6 +504,23 @@ describe('a match of just mini games', () => {
   });
 });
 
+describe('a level picked on its own', () => {
+  it('is that mini game or a race, and never leads to a draft or a champion', () => {
+    for (const mini of MINI_IDS) {
+      const m = Match.load(structuredClone(Match.single(4, 8, { mini }).save()));
+      expect(m.mini!.id).toBe(mini);
+      expect(m.level).toEqual({ mini });
+      m.finishMini([1, 0, 2, 3], []);
+      expect([m.miniDue, m.champion()]).toEqual([false, -1]);
+    }
+    const race = Match.single(4, 8, { place: 'Neon City' });
+    expect(race.mini).toBeNull();
+    race.finishRace([1, 0, 2, 3]);
+    expect([race.miniDue, race.champion()]).toEqual([false, -1]);
+    expect(Match.single(4, 8, { place: 'Neon City' }).trackSeed()).toBe(race.trackSeed());
+  });
+});
+
 describe('the slot machine', () => {
   it('shows the game that comes up, among those that still could', () => {
     for (let seed = 1; seed < 200; seed += 9) for (let round = 1; round <= MINI_IDS.length * 2; round++) {

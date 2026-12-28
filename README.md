@@ -67,6 +67,10 @@ Pick one under **Play** on the main menu, or in the lobby.
 - **Just races:** no mini games or battles. Last place drafts first.
 - **Just mini games:** one after another, with no races and no drafts. Each scores 10, 7, 4 and 2 points, like a race.
 
+## Level select
+
+**Level select** on the main menu plays one race or one mini game on its own, picked from pictures of all of them. There are no points, no draft and no upgrades. Afterwards you can play it again or pick another. A race can be repeated on the very same road, while picking its place again makes a new one. Records count here too. In a lobby, the host can pick for everyone.
+
 ## Platform Battle
 
 One of the mini games that decide draft order. It comes out of the same bag as the rest, but plays with the keys, cars and drafted upgrades of a race.
@@ -169,7 +173,8 @@ VITE_PEER_HOST=localhost:9000 npm run dev
 | `src/render/flames.ts` | The burning tail and tracks of anyone who is boosted, by a pad or by Speed Boost |
 | `src/records.ts`, `src/ui/record.ts` | Course records, and how the results show them. When courses get clearly longer or shorter, change `KEY` so that old times stop counting |
 | `src/ui/spin.ts` | The wheel and the slot machine, and how long they take. They only show what the match has already picked |
-| `src/ui/emblems.ts` | The picture of each environment and mini game on them. A new one needs an entry here |
+| `src/ui/emblems.ts` | The picture of each environment and mini game on them and in the level select. A new one needs an entry here |
+| `src/ui/levels.ts` | The level select. It lists every environment and mini game by itself |
 | `src/ui/map.ts` | The see-through course map |
 | `src/ui/icons.ts` | The character and colour for each upgrade |
 | `src/ui`, `src/style.css` | Menus, HUD and draft screen |

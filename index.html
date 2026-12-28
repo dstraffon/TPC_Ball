@@ -20,6 +20,7 @@
       <label><input type="radio" name="kind" value="minis"><span>Just mini games</span></label>
     </fieldset>
     <button class="go alt" id="to-friends" type="button">Play with friends</button>
+    <button class="go sun" id="to-levels" type="button">Level select</button>
     <button class="go sun" id="to-garage" type="button">Garage</button>
     <button class="go soft" id="to-settings" type="button">Settings</button>
     <button class="go soft" id="to-help" type="button">How to play</button>
@@ -48,6 +49,21 @@
     </div>
     <button class="go" id="settings-done">Done</button>
   </form>
+</section>
+
+<section id="levels" class="screen">
+  <div class="panel">
+    <header>
+      <h2>Level select</h2>
+      <fieldset id="levels-tabs" aria-label="What to pick from">
+        <label><input type="radio" name="levels" value="races" checked><span>Races</span></label>
+        <label><input type="radio" name="levels" value="games"><span>Mini games</span></label>
+      </fieldset>
+    </header>
+    <p id="levels-note"></p>
+    <div class="shelf"><div class="tiles" id="level-races"></div><div class="tiles" id="level-games" hidden></div></div>
+    <button class="plain" id="levels-back" type="button">Back</button>
+  </div>
 </section>
 
 <section id="garage" class="screen">
@@ -141,6 +157,7 @@
         </fieldset>
       </div>
       <button class="go" id="start">Start the match</button>
+      <button class="go sun" id="lobby-levels" type="button">Level select</button>
     </form>
     <p class="status" id="lobby-status" role="status"></p>
     <button class="plain" id="leave" type="button">Leave lobby</button>
@@ -183,7 +200,7 @@
 <div id="win" role="status"></div>
 
 <section id="results" class="screen">
-  <div class="panel"><p class="round"></p><h2 id="results-title"></h2><p id="results-sub"></p><ol id="results-list"></ol><div id="record"></div><button class="go" id="results-next">Go to the draft</button></div>
+  <div class="panel"><p class="round"></p><h2 id="results-title"></h2><p id="results-sub"></p><ol id="results-list"></ol><div id="record"></div><div class="choice"><button class="go" id="results-next">Go to the draft</button><button class="go alt" id="results-pick" type="button" hidden>Pick another</button></div></div>
 </section>
 
 <section id="draft" class="screen">

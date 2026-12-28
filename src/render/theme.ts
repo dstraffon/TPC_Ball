@@ -168,6 +168,9 @@ function lastOf(order: (k: number) => number[], lap: number): number {
   return lap > 0 && o[0] === lastOf(order, lap - 1) ? o[0] : o[o.length - 1];
 }
 
+/** The look with exactly this name. */
+export const themeNamed = (name: string): Theme | undefined => ENVIRONMENTS.flat().find((t) => t.name === name);
+
 /** Finds an environment by its id or part of its name, for trying one out with `?place=`. */
 export const findTheme = (place: string): Theme | undefined =>
   place ? ENVIRONMENTS.flat().find((t) => t.env === place.toLowerCase() || t.name.toLowerCase().includes(place.toLowerCase())) : undefined;

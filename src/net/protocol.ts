@@ -1,13 +1,14 @@
 import { Style, cleanStyle } from '../racers';
 import { Best, RecordNews, isBest } from '../records';
 import { Difficulty } from '../sim/bot';
+import { themeNamed } from '../render/theme';
 import { MatchData, PLAYS, Play, TARGETS, Target } from '../sim/match';
 import { MINIS } from '../sim/mini';
 import { RaceEvent } from '../sim/race';
 import { UPGRADES } from '../sim/upgrades';
 
 /** Raise this whenever the messages or the race rules change, so mismatched copies refuse to mix. */
-export const VERSION = 29;
+export const VERSION = 30;
 export const NAME_LENGTH = 12;
 
 export type Phase = 'lobby' | 'spin' | 'race' | 'results' | 'draft' | 'champion';
@@ -59,6 +60,7 @@ export function checkSync(s: Sync): Sync {
     (!m.mini || (Object.hasOwn(MINIS, m.mini.id) && (!m.mini.order || everyone(m.mini.order)) && m.mini.tally.length <= 4 && m.mini.tally.every(num))) &&
     s.times.every((t) => t === null || num(t)) && (s.record === null || (isBest(s.record.best) && (s.record.old === null || isBest(s.record.old)))) && m.loadouts.length === 4 &&
     m.loadouts.every((l) => l.actives.length <= 5 && l.actives.every((a) => upgrade(a.id) && num(a.level)) && Object.entries(l.passives).every(([k, n]) => upgrade(k) && num(n))) &&
+    (m.level === null || ('mini' in m.level ? Object.hasOwn(MINIS, m.level.mini) : !!themeNamed(m.level.place))) &&
     (!m.draft || (m.draft.options.every(upgrade) && m.draft.picks.every(upgrade) && m.draft.order.every(seat)));
   if (!ok) throw new Error('Bad message from host');
   s.seats = s.seats.map((q) => ({ name: cleanName(q.name), human: !!q.human, style: cleanStyle(q.style) }));

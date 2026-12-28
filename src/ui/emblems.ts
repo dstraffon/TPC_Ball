@@ -88,6 +88,14 @@ const placeKey = (t: Theme) => (t.name.startsWith('Kitchen') ? 'kitchen' : t.env
 export const placeColor = (t: Theme) => PLACES[placeKey(t)][0];
 export const placeArt = (t: Theme) => PLACES[placeKey(t)][1];
 
+/** The same picture on a tile, over the sky and the road of that place. */
+export const placeIcon = (t: Theme) => {
+  const sky = `sky-${t.name.replace(/\W/g, '')}`;
+  return svg('icon', `<linearGradient id="${sky}" x2="0" y2="1"><stop stop-color="${t.skyTop}"/><stop offset=".75" stop-color="${t.skyLow}"/></linearGradient>
+    <clipPath id="${sky}-c"><rect width="64" height="64" rx="15"/></clipPath><g clip-path="url(#${sky}-c)" stroke="none"><rect width="64" height="64" fill="url(#${sky})"/><path d="M0 50H64V64H0Z" fill="${t.road[0]}"/><path d="M0 48H64V51H0Z" fill="${t.edge}"/></g>
+    <g transform="translate(8.300 6) scale(.74)">${placeArt(t)}</g>`);
+};
+
 /** [background, drawing] */
 const GAMES: Record<MiniId, [tint: string, art: string]> = {
   panic: ['#ffffff', `
