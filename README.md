@@ -49,6 +49,7 @@ npm run build    # dist/index.html, with the songs beside it in dist/music
 - Hits from rivals and abilities cost health. At zero you pop, then return with full health.
 - 1st to 4th place earn 10, 7, 4 and 2 points. The match ends as soon as a round takes someone to the target, and the most points wins. That is 70 unless you pick 30, 50, 100 or 150 under **Points to win** in the settings or the lobby. Reaching 70 takes 7 to 13 rounds. Level on points, the most wins counts, then the most 2nd places, and so on.
 - **Nutback Bonus:** win a race while 10 or more points behind the leader and you get 5 extra.
+- **Ratbed Alert:** whoever comes last in a race or a mini game gets a hazard sign on the results, with a rat asleep in bed. The losing pair of a team game shares it. It costs nothing but pride.
 - After each race, four upgrades go up for draft, one for each player. The better you did in the mini game, the sooner you pick (or last place picks first, in a match of just races), and a taken upgrade is gone for that round, so whoever picks last gets the one left over.
 - Rows of yellow boxes stand on the road. Drive into one for a weapon and fire it with E: three rockets, two punches from a boxing glove that knocks rivals off the side, two cherry bombs, six seconds of being enormous, or a turbo. The further back you are, the better the odds of something that helps you catch up. In front, a bomb drops behind you. A box is back after 4 seconds.
 - Picking an upgrade again makes it stronger. A sixth ability replaces your lowest-level one.

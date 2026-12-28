@@ -46,7 +46,7 @@ export const NUT = `<svg class="nut" viewBox="-52 -56 104 112" aria-hidden="true
 const PLATE = `<svg class="plate" viewBox="-100 -34 200 68" preserveAspectRatio="none" aria-hidden="true">
   <path d="M-97 -14L-86 -20L-92 -30L-30 -25L-24 -33L10 -26L70 -32L74 -24L96 -26L88 -12L98 -2L89 8L96 24L60 23L54 32L20 25L-40 33L-46 25L-90 29L-84 14L-98 4Z" fill="#2fae4a" stroke="#1a1030" stroke-width="3" stroke-linejoin="round"/></svg>`;
 
-const el = (tag: string, cls: string, text = '') => Object.assign(document.createElement(tag), { className: cls, textContent: text });
+export const el = (tag: string, cls: string, text = '') => Object.assign(document.createElement(tag), { className: cls, textContent: text });
 
 const ruler = document.createElement('canvas').getContext('2d')!;
 /** How wide a text is in the display font, in em. */
@@ -55,11 +55,11 @@ function width(text: string) {
   return ruler.measureText(text).width / 100;
 }
 
-/** A line whose letters land one after another. `most` is the tallest it may be; long names shrink to fit. */
-function line(text: string, most: number, from: number) {
+/** A line whose letters land one after another. `most` is the tallest it may be; long names shrink to fit `room`. */
+export function line(text: string, most: number, from: number, room = 84) {
   const row = el('span', 'row');
   const letters = [...text];
-  row.style.fontSize = `${Math.min(most, 84 / width(text)).toFixed(2)}em`;
+  row.style.fontSize = `${Math.min(most, room / width(text)).toFixed(2)}em`;
   row.append(...letters.map((c, k) => {
     const b = el('b', '', c);
     b.style.setProperty('--k', String(from + k));
@@ -118,6 +118,11 @@ export class WinnerBanner {
       }
     }
     this.box.replaceChildren(...(aside ? [] : [el('div', 'flash')]), badge);
+  }
+
+  /** Hangs something below the winner, until the next `show` or `clear`. */
+  below(e: HTMLElement) {
+    this.box.append(e);
   }
 
   /** Whether the full-size version is already up. */

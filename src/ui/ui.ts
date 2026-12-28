@@ -27,6 +27,7 @@ import { Radar } from './radar';
 import { racer } from './racer';
 import { recordMarkup } from './record';
 import { Spinner } from './spin';
+import { ratbed } from './ratbed';
 import { NUT, WinnerBanner } from './winner';
 
 const ORD = ['1st', '2nd', '3rd', '4th'];
@@ -315,6 +316,14 @@ export class UI {
     if (fresh) this.winner.show({ ...this.who(seat, mate, me), prize: this.prize(match), nutback: bonus ? NUTBACK.points : 0 }, 0);
     this.winner.hold();
     return { fresh, bonus };
+  }
+
+  /** Hangs the Ratbed Alert under the winner after `wait` seconds, for whoever came last. A losing team shares it. */
+  ratbed(match: Match, me: number, wait: number) {
+    const order = match.mini?.order ?? match.lastOrder;
+    const team = !!match.mini?.order && !!miniDef(match.mini.id).team;
+    const seats = order.slice(team ? -2 : -1).sort((a, b) => +(b === me) - +(a === me));
+    this.winner.below(ratbed({ seats, names: seats.map((i) => (i === me ? 'You' : this.names[i])), mine: seats.includes(me) }, wait));
   }
 
   /** Slams the plaque onto the results after `wait` seconds, if a course record was broken. Returns whether it was. */
