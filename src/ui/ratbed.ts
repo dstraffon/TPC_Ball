@@ -53,7 +53,7 @@ export function ratbed(last: Last, wait: number): HTMLElement {
   const who = `${last.names.join(' & ')} came last`;
   const words = el('p', 'alarm');
   words.setAttribute('aria-hidden', 'true');
-  words.append(line('Ratbed', 13, 0, 50), line('Alert', 13, 6, 50), el('span', 'who', who));
+  words.append(line('Ratbed', 11, 0, 42), line('Alert', 11, 6, 42), el('span', 'who', who));
   sign.classList.toggle('mine', last.mine);
   sign.append(art, words, el('span', 'spoken', `Ratbed Alert: ${who}.`));
   return sign;
