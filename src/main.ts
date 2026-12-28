@@ -640,6 +640,7 @@ const isLocal = (e: RaceEvent) =>
 
 /* ---- Input ---- */
 
+document.getElementById('ki')!.addEventListener('animationstart', (e) => e.animationName === 'ki' && sound.ki());
 view.onLanding = (place) => (place ? sound.land() : sound.fanfare());
 
 const keys = new Keys((code) => {
