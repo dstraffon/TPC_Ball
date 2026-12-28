@@ -102,6 +102,9 @@ export class UI {
   onLevels: () => void = () => {};
   onMute: () => void = () => {};
   onSkip: () => void = () => {};
+  /** The music volume, from 0 to 100. */
+  onMusic: (percent: number) => void = () => {};
+  onSongNames: (on: boolean) => void = () => {};
   readonly spinner = new Spinner($('spin'), $('spin-stage'), $('spin-title'), $('spin-detail'));
   private bigT = 0;
   private winner = new WinnerBanner($('win'));
@@ -161,6 +164,8 @@ export class UI {
     for (const id of ['bots', 'lobby-bots']) $(id).addEventListener('change', (e) => this.onDifficulty((e.target as HTMLInputElement).value as Difficulty));
     for (const id of ['kind', 'lobby-kind']) $(id).addEventListener('change', (e) => this.onKind((e.target as HTMLInputElement).value as Play));
     for (const id of ['target', 'lobby-target']) $(id).addEventListener('change', (e) => this.onTarget(Number((e.target as HTMLInputElement).value) as Target));
+    for (const id of ['music', 'pause-music']) $(id).addEventListener('input', (e) => this.onMusic(Number((e.target as HTMLInputElement).value)));
+    $('song-names').addEventListener('change', (e) => this.onSongNames((e.target as HTMLInputElement).value === 'on'));
     $('copy').addEventListener('click', () => this.copyInvite());
     $('results-next').addEventListener('click', () => this.onNext());
     $('draft-next').addEventListener('click', () => this.onNext());
@@ -216,6 +221,25 @@ export class UI {
   target(t: Target) {
     document.querySelectorAll<HTMLInputElement>('#target input, #lobby-target input').forEach((i) => (i.checked = i.value === String(t)));
     $('help-target').textContent = String(t);
+  }
+  /** Shows the music settings, on the main menu and in the pause menu. */
+  music(percent: number, names: boolean) {
+    document.querySelectorAll<HTMLElement>('.volume').forEach((row) => {
+      const slider = row.querySelector('input')!;
+      slider.value = String(percent);
+      slider.style.setProperty('--at', `${percent}%`);
+      row.querySelector('output')!.textContent = percent ? `${percent}%` : 'Off';
+    });
+    document.querySelectorAll<HTMLInputElement>('#song-names input').forEach((i) => (i.checked = (i.value === 'on') === names));
+  }
+  private songT = 0;
+  /** Names the song that just came on, in the corner of the window for a few seconds. */
+  song(title: string) {
+    const e = $('song');
+    text(e.lastElementChild!, title);
+    e.classList.add('up');
+    clearTimeout(this.songT);
+    this.songT = window.setTimeout(() => e.classList.remove('up'), 5000);
   }
   lobby(code: string, seats: Seat[], me: number, difficulty: Difficulty, play: Play, target: Target) {
     this.target(target);

@@ -5,6 +5,7 @@ import '@fontsource/baloo-2/latin-800.css';
 import './style.css';
 import { Sound } from './audio';
 import { Keys } from './keys';
+import { Music, shuffled } from './music';
 import { ColorId, RACERS, Style, USUAL, cleanStyle, dress, painted, settle } from './racers';
 import { logoReady, logoUrl } from './render/logo';
 import { CLOUDS, findTheme, pickTheme, themeNamed } from './render/theme';
@@ -24,6 +25,7 @@ import { Rng } from './sim/rng';
 import { generateTrack } from './sim/track';
 import { twistFor } from './sim/twist';
 import { ActiveId, UpgradeId, emptyLoadout } from './sim/upgrades';
+import { GAME_SONGS, MENU_SONGS, RACE_SONGS, SONGS, SongId } from './songs';
 import { loadStyle, saveStyle, sitIn } from './style';
 import { Garage } from './ui/garage';
 import { Levels } from './ui/levels';
@@ -43,6 +45,7 @@ const ui = new UI();
 const garage = new Garage();
 const levels = new Levels();
 const sound = new Sound();
+const music = new Music((id) => `music/${id}.mp3`);
 const view = new View(document.getElementById('view') as HTMLCanvasElement);
 
 let screen: Screen = 'title';
@@ -85,7 +88,7 @@ let stopTicker = () => {};
 /** Counts attempts to get online, so an abandoned one cannot finish later. */
 let attempt = 0;
 
-type Saved = 'name' | 'bots' | 'play' | 'target';
+type Saved = 'name' | 'bots' | 'play' | 'target' | 'music' | 'songs';
 const store = {
   get(key: Saved) {
     try { return localStorage.getItem(`tpc-ball-${key}`) ?? ''; } catch { return ''; }
@@ -105,6 +108,18 @@ function loadSettings() {
   ui.target(target);
   ui.difficulty(difficulty);
 }
+/** Music settings are ours alone, whoever hosts. */
+let songNames = store.get('songs') !== 'off';
+function setMusic(percent: number) {
+  music.setVolume(percent / 100);
+  ui.music(percent, songNames);
+}
+const savedVolume = store.get('music');
+setMusic(/^\d+$/.test(savedVolume) ? Math.min(100, Number(savedVolume)) : 60);
+music.onSong = (id) => {
+  if (inMenus() || screen === 'garage') menuSong = id;
+  if (songNames) ui.song(SONGS[id as SongId]);
+};
 
 /** Screens with bots racing behind them. */
 const inMenus = () => ['title', 'settings', 'help', 'levels', 'friends', 'lobby'].includes(screen);
@@ -114,7 +129,28 @@ function show(s: Screen) {
   if (s === 'results' && focus !== me) watch(me);
   screen = s;
   ui.show(s);
+  score();
 }
+
+/** The song of the round that is on. */
+const roundSong = (): SongId | undefined => (inMini() ? GAME_SONGS[match.mini!.id] : RACE_SONGS[placeNow().name]);
+/** Which menu song was heard last. */
+let menuSong = '';
+/** Puts on the music for the screen we are on. */
+function score() {
+  if (inMenus() || screen === 'garage') music.play('menu', shuffled<string>(MENU_SONGS, menuSong));
+  // Quiet for the drum roll. The name of the next song would give away what comes up.
+  else if (screen === 'spin') music.rest(roundSong());
+  else if (screen === 'hud') {
+    const song = roundSong();
+    if (song) music.play(`round ${++rounds}`, [song]);
+    else music.rest();
+  }
+  dimMusic();
+}
+let rounds = 0;
+/** Results, the draft and the podium keep the song of their round, but further back. */
+const dimMusic = () => music.dim(paused ? 0.35 : screen === 'results' || screen === 'draft' || screen === 'champion' ? 0.6 : 1);
 
 const botSeat = (i: number): Seat => ({ name: i ? RACERS[i].name : 'Host', human: false });
 /** Who sits where, and what they picked. */
@@ -239,6 +275,7 @@ function setPaused(on: boolean) {
   paused = on;
   keys.clear();
   ui.paused(on);
+  dimMusic();
 }
 
 const finishTimes = () => race.balls.map((b) => b.finishTime);
@@ -676,6 +713,7 @@ addEventListener('blur', () => ui.compare(false));
 
 function toggleMute() {
   sound.muted = !sound.muted;
+  music.mute(sound.muted);
   ui.muted(sound.muted);
 }
 
@@ -710,6 +748,14 @@ ui.onTarget = (t) => {
   store.set('target', String(t));
   ui.target(t);
   syncAll('lobby');
+};
+ui.onMusic = (percent) => {
+  store.set('music', String(percent));
+  setMusic(percent);
+};
+ui.onSongNames = (on) => {
+  songNames = on;
+  store.set('songs', on ? 'on' : 'off');
 };
 ui.onStart = () => online?.role === 'host' && startMatch();
 /** What we would wear with nobody else around. */
@@ -763,7 +809,11 @@ const autoPause = () => {
   if ((screen === 'spin' || (screen === 'hud' && !race.over)) && !online) setPaused(true);
 };
 addEventListener('blur', autoPause);
-document.addEventListener('visibilitychange', () => document.hidden && autoPause());
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) autoPause();
+  // With friends the game goes on, and so does the music.
+  music.hold(document.hidden && !online);
+});
 // Tell the others at once instead of leaving them to work it out.
 addEventListener('pagehide', leaveOnline);
 addEventListener('pageshow', (e) => e.persisted && toTitle());
