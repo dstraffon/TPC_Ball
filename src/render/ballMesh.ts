@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Racer } from '../racers';
 import { Car } from './car';
 import { Tail } from './flames';
+import { fuse } from './fuse';
 import { Rig } from './gadgets';
 import { paintSkin } from './skins';
 
@@ -147,6 +148,8 @@ export function hat(r: Racer): THREE.Group {
     case 'none':
       break;
   }
+  // All but the propeller, which has a name because it turns.
+  fuse(g);
   return g;
 }
 

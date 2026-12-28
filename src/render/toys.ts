@@ -4,6 +4,7 @@ import { Belt, Disc, Sample, Track, Wind } from '../sim/track';
 import { Vec3 } from '../sim/vec';
 import { canvasTexture } from './scenery/kit';
 import { fire, tongue } from './flames';
+import { fuse } from './fuse';
 import { Theme } from './theme';
 
 const RAINBOW = ['#ff3b5c', '#ff9a1f', '#ffe14d', '#3ddc6a', '#19c8ff', '#9a5bff'];
@@ -95,7 +96,7 @@ export class Toys {
         m.o.position.copy(vec(b.a));
         m.o.quaternion.setFromUnitVectors(Z, reach.clone().normalize());
         // The spring stretches from the back of the glove to the box.
-        m.o.children[1].scale.z = Math.max(0.05, reach.length() - 1);
+        m.o.getObjectByName('spring')!.scale.z = Math.max(0.05, reach.length() - 1);
       }
       else if (m.h.kind === 'slider') {
         const s = S[m.h.idx];
@@ -260,6 +261,8 @@ export class Toys {
     }
     const rope = box(cabin, white, 0.12, 14, 0.12, 0, 12, deep / 2);
     rope.renderOrder = 1;
+    // The lamp changes colour, so it cannot share its paint.
+    fuse(o, new Set([cabin, bulb, ...doors]));
     this.cabins.push({ l, cabin, doors, lamp, y: 0 });
   }
 
@@ -500,6 +503,7 @@ export class Toys {
       o.position.copy(vec(s.p)).addScaledVector(vec(s.r), h.lat);
       o.quaternion.setFromUnitVectors(Y, vec(s.n));
       home.add(o);
+      fuse(home);
       return;
     }
     if (h.kind === 'peg') {
@@ -512,6 +516,7 @@ export class Toys {
       o.position.copy(vec(s.p)).addScaledVector(vec(s.r), h.lat);
       o.quaternion.setFromUnitVectors(Y, vec(s.n));
       home.add(o);
+      fuse(home);
       return;
     }
     if (h.kind === 'fence') {
@@ -524,6 +529,7 @@ export class Toys {
       o.position.copy(vec(b.a).add(vec(b.b)).multiplyScalar(0.5));
       o.rotation.y = s.heading;
       home.add(o);
+      fuse(home);
       return;
     }
     if (h.kind === 'pillar') {
@@ -541,6 +547,7 @@ export class Toys {
       o.position.copy(vec(s.p)).addScaledVector(vec(s.r), h.lat);
       o.quaternion.setFromUnitVectors(Y, vec(s.n));
       home.add(o);
+      fuse(home);
       return;
     }
     if (h.kind === 'geyser') {
@@ -654,6 +661,7 @@ export class Toys {
       const coil = new THREE.CatmullRomCurve3(Array.from({ length: 73 }, (_, k) => new THREE.Vector3(Math.cos((k / 9) * Math.PI * 2) * 0.5, Math.sin((k / 9) * Math.PI * 2) * 0.5, k / 72)));
       const spring = new THREE.Mesh(new THREE.TubeGeometry(coil, 110, 0.13, 6), shiny('#dfe6f2'));
       spring.position.z = 1.2;
+      spring.name = 'spring';
       o.add(glove, spring);
       const box = new THREE.Group();
       const crate = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.4, 3.6), shiny('#4a2bd6'));
@@ -747,5 +755,6 @@ export class Toys {
     }
     this.moving.push({ h, o });
     home.add(o);
+    fuse(home, new Set([o]));
   }
 }

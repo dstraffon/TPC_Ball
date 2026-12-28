@@ -3,6 +3,7 @@ import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.j
 import { CarId, Racer } from '../racers';
 import { Ball } from '../sim/race';
 import { clamp, wrapAngle } from '../sim/vec';
+import { fuse } from './fuse';
 import { Side, paintSkin } from './skins';
 
 /**
@@ -373,7 +374,7 @@ function wheel(r: number, width: number, hub: string): THREE.Group {
   g.add(new THREE.Mesh(axle(r, width), new THREE.MeshPhongMaterial({ color: TYRE, shininess: 12 })));
   // Knobbles, so that you can see it turn.
   const lump = box(width * 0.96, r * 0.16, r * 0.26);
-  const rubber = new THREE.MeshPhongMaterial({ color: '#4a3d66', shininess: 10 });
+  const rubber = new THREE.MeshPhongMaterial({ color: '#4a3d66', shininess: 12 });
   for (let k = 0; k < 9; k++) {
     const a = (k * Math.PI * 2) / 9;
     const m = new THREE.Mesh(lump, rubber);
@@ -382,8 +383,9 @@ function wheel(r: number, width: number, hub: string): THREE.Group {
     g.add(m);
   }
   g.add(new THREE.Mesh(axle(r * 0.62, width + 0.04), shiny(hub)));
-  const bolt = new THREE.MeshPhongMaterial({ color: INK });
+  const bolt = new THREE.MeshPhongMaterial({ color: INK, shininess: 12 });
   g.add(new THREE.Mesh(box(width + 0.07, r * 0.22, r * 0.95), bolt), new THREE.Mesh(box(width + 0.07, r * 0.95, r * 0.22), bolt));
+  fuse(g);
   return g;
 }
 
@@ -412,6 +414,7 @@ export class Car {
     const made = DESIGNS[r.car](put, r);
     face(put, made);
     this.key = this.body.getObjectByName('key');
+    fuse(this.body);
     this.group.add(this.body);
     for (const sx of [-1, 1])
       for (const sz of [-1, 1]) {

@@ -135,6 +135,14 @@ npx -p peer peerjs --port 9000 --path /
 VITE_PEER_HOST=localhost:9000 npm run dev
 ```
 
+## If it runs slowly
+
+Add `?fps` to the address to see frames a second, how long the game itself works on each one, how sharp the picture is and which graphics card is drawing it.
+
+- Little work but few frames: the graphics card or the browser is the limit. The game lowers its own sharpness step by step when that helps, and puts it back when it does not.
+- A name like SwiftShader or Basic Render means that Chrome draws without the graphics card. Turn on graphics acceleration in Chrome's system settings.
+- Smooth in an Incognito window only: an extension is slowing the page down.
+
 ## Code
 
 `src/sim` holds the whole game with no rendering or browser code. It advances in fixed 1/120 s steps from one small input per player, so the host of an online match runs exactly the same code.
@@ -163,6 +171,10 @@ VITE_PEER_HOST=localhost:9000 npm run dev
 | `src/render/scenery` | What each environment is built from, one file each. `kit.ts` has the shared tools |
 | `src/render/covers.ts` | What caves, alleys and bridges over the road look like in each environment |
 | `src/render` | three.js view, camera, effects. `podium.ts` is the champions screen |
+| `src/render/fuse.ts` | Drawing the same picture with less work: joining parts that move together, and skipping scenery out of sight. Use `stage.scatter` for things that stand still and `stage.swarm` for things that move |
+| `src/render/pace.ts` | When to lower the sharpness on slow computers |
+| `src/render/effects.ts` | Paints that first show up mid-race, made ready beforehand |
+| `src/ui/dom.ts` | Changing the page only when something is different. Use it for anything on the race screen |
 | `src/render/arena.ts` | Battle platforms and the glove |
 | `src/render/loot.ts` | Item boxes and cherry bombs, on the road and in battles |
 | `src/racers.ts` | The lists of cars, hats, skins and colors, and who gets what |

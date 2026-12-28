@@ -131,6 +131,9 @@ export class Tracks {
   }
 
   draw(time: number, dt: number) {
+    // Nothing burns most of the time.
+    this.mesh.visible = this.flames.some((f) => f.life > 0);
+    if (!this.mesh.visible) return;
     const m = new THREE.Matrix4();
     const s = new THREE.Vector3();
     const c = new THREE.Color();

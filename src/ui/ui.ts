@@ -19,6 +19,7 @@ import { PASSIVE_IDS, Stats, UPGRADES, UpgradeId, draftEffect, emptyLoadout, sta
 import { WEAPONS, WeaponId } from '../sim/weapons';
 import { CALLS } from '../calls';
 import { RecordNews } from '../records';
+import { attr, css, hide, markup, markupOf, text } from './dom';
 import { figure, icon, tint } from './icons';
 import { worded } from '../style';
 import { CourseMap } from './map';
@@ -31,13 +32,7 @@ import { NUT, WinnerBanner } from './winner';
 const ORD = ['1st', '2nd', '3rd', '4th'];
 const $ = (id: string) => document.getElementById(id)!;
 /** Strings here come from this repo, except player names, which go through `esc`. */
-const html = (id: string, s: string) => {
-  const e = $(id);
-  if (e.dataset.h !== s) {
-    e.dataset.h = s;
-    e.innerHTML = s;
-  }
-};
+const html = (id: string, s: string) => markup($(id), s);
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const ball = (i: number, cls = '') => `<i class="ball p${i | 0} ${cls}"></i>`;
 /** Points so far, with a bar that fills up towards the target. */
@@ -309,11 +304,7 @@ export class UI {
   private round(match: Match) {
     const kind = match.play === 'minis' ? 'Mini game' : match.mini || match.draft ? 'Draft' : 'Race';
     const s = `${match.level ? '' : `<b>Round ${match.round}</b>`}<i class="${kind === 'Race' ? 'race' : 'draft'}">${kind}</i>`;
-    document.querySelectorAll<HTMLElement>('.round').forEach((e) => {
-      if (e.dataset.h === s) return;
-      e.dataset.h = s;
-      e.innerHTML = s;
-    });
+    document.querySelectorAll<HTMLElement>('.round').forEach((e) => markup(e, s));
   }
 
   /** Sets up the wheel for a race. */
@@ -424,8 +415,8 @@ export class UI {
   private speedo(b: Ball, dt: number) {
     const v = b.state === 'racing' || b.state === 'finished' ? kmh(Math.hypot(b.v.x, b.v.y, b.v.z)) : 0;
     this.needle += (v - this.needle) * Math.min(1, dt * 12);
-    $('speedo-num').textContent = String(Math.round(this.needle));
-    $('speedo-fill').style.strokeDasharray = `${Math.min(100, (this.needle / DIAL) * 100).toFixed(1)} 200`;
+    text($('speedo-num'), String(Math.round(this.needle)));
+    css($('speedo-fill'), 'stroke-dasharray', `${Math.min(100, (this.needle / DIAL) * 100).toFixed(1)} 200`);
   }
 
   /** Opens or closes the table of everyone's stats and upgrades. */
@@ -455,10 +446,11 @@ export class UI {
     [...box.children].forEach((e, i) => {
       const el = e as HTMLElement;
       const m = list[i];
-      el.hidden = !m;
+      hide(el, !m);
       if (!m) return;
-      el.className = m.missile ? 'locked' : '';
-      el.style.cssText = `transform:translate(${m.x.toFixed(1)}px,${m.y.toFixed(1)}px) translate(-50%,-50%);width:${Math.max(30, m.r * 2.7).toFixed(0)}px`;
+      el.classList.toggle('locked', m.missile);
+      css(el, 'transform', `translate(${m.x.toFixed(1)}px,${m.y.toFixed(1)}px) translate(-50%,-50%)`);
+      css(el, 'width', `${Math.max(30, m.r * 2.7).toFixed(0)}px`);
     });
   }
 
@@ -482,7 +474,7 @@ export class UI {
     const order = race.order();
     const place = order.indexOf(me);
     const battle = isBattle(race) ? race : null;
-    if (battle) $('intro').hidden = race.time >= -1.6;
+    if (battle) hide($('intro'), race.time >= -1.6);
     html('place', battle ? (b.lives > 0 ? hearts(b.lives) : ORD[place]) : ORD[place]);
     const scores = match.scores();
     // In a battle the list keeps still, and lives matter more than points.
@@ -490,9 +482,9 @@ export class UI {
     if (!battle) this.map.draw(race, me);
     const frac = Math.max(0, b.health / b.stats.maxHealth);
     const bar = $('health-fill');
-    bar.style.width = `${frac * 100}%`;
+    css(bar, 'width', `${(frac * 100).toFixed(1)}%`);
     bar.classList.toggle('low', frac < 0.35);
-    $('health').setAttribute('aria-label', `Health ${Math.ceil(b.health)} of ${b.stats.maxHealth}`);
+    attr($('health'), 'aria-label', `Health ${Math.ceil(b.health)} of ${b.stats.maxHealth}`);
 
     const acts = b.loadout.actives;
     const weapon = WEAPONS[b.weapon];
@@ -513,7 +505,7 @@ export class UI {
       const left = b.cooldowns[i];
       li.classList.toggle('ready', left <= 0);
       html(`aim-${i}`, this.aimDots(race, b, i));
-      li.querySelector('em')!.textContent = left > 0 ? String(Math.ceil(left)) : '';
+      text(li.querySelector('em')!, left > 0 ? String(Math.ceil(left)) : '');
     });
 
     // Which key is which, until the race starts.
@@ -545,10 +537,10 @@ export class UI {
     const left = b.state === 'racing' ? b.reversedT : 0;
     this.flipFor = left > 0 ? Math.max(this.flipFor, left) : 0;
     const e = $('flipped');
-    e.hidden = left <= 0;
+    hide(e, left <= 0);
     if (left <= 0) return;
-    e.querySelector('b')!.textContent = left.toFixed(1);
-    e.querySelector('i')!.style.width = `${(left / this.flipFor) * 100}%`;
+    text(e.querySelector('b')!, left.toFixed(1));
+    css(e.querySelector('i')!, 'width', `${((left / this.flipFor) * 100).toFixed(1)}%`);
   }
 
   private miniHud(race: Mini, match: Match, me: number, dt: number) {
@@ -556,9 +548,9 @@ export class UI {
     const def = miniDef(match.mini!.id);
     const scoring = race.kind === 'score';
     const tries = race.tries;
-    $('intro').hidden = race.time >= -1.6;
+    hide($('intro'), race.time >= -1.6);
     const tally = (i: number) => (scoring ? `<b>${race.tally[i]}</b>` : tries > 1 ? hearts(race.balls[i].lives, tries) : '<b></b>');
-    $('radar').hidden = !race.behind || race.time < -2;
+    hide($('radar'), !race.behind || race.time < -2);
     if (race.behind) this.radar.draw(race, me);
     const team = race instanceof TeamMini ? race : null;
     if (team) html('board', team.sides.map((_, i) => i).sort((i, k) => team.sides[i] - team.sides[k]).map((i) => `<li class="side ${i === me ? 'me' : ''}" style="--side:${TEAMS[team.sides[i]].color}">${ball(i)}<span>${esc(this.names[i])}</span><b></b></li>`).join(''));
@@ -574,7 +566,7 @@ export class UI {
       const c = CALLS[call.color];
       html('call', `<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="12" fill="${c.color}"/><path d="${c.shape}" fill="${c.mark}"/></svg><b>${c.name}!</b><u><i></i></u>`);
       const left = Math.max(0, (call.drop - race.time) / (call.drop - call.call));
-      ($('call').querySelector('i') as HTMLElement).style.width = `${left * 100}%`;
+      css($('call').querySelector('i')!, 'width', `${(left * 100).toFixed(1)}%`);
     } else if (team && race.time > 0 && race.closing === Infinity) {
       const goals = team.goals.map((n, s) => `<b style="--side:${TEAMS[s].color}">${n}</b>`);
       html('call', `<div class="versus">${goals[0]}<b class="now ${clock !== null && clock <= 10 ? 'late' : ''}">${clock !== null ? Math.ceil(clock) : cue ?? ''}</b>${goals[1]}</div>`);
@@ -727,7 +719,7 @@ export class UI {
   private handed = '';
   /** Throws the latest pick from its capsule to the ball that took it. */
   private hand(id: UpgradeId | undefined) {
-    const key = id ? `${id}${$('draft-order').dataset.h}` : '';
+    const key = id ? `${id}${markupOf($('draft-order'))}` : '';
     if (key === this.handed) return;
     this.handed = key;
     const to = document.querySelector('#draft-order .fresh .icon');
@@ -753,7 +745,7 @@ export class UI {
     const s = String(Math.max(0, Math.ceil(seconds)));
     const e = $('draft-clock');
     if (e.textContent !== s) e.textContent = s;
-    e.hidden = seconds > 10;
+    hide(e, seconds > 10);
   }
 
   champion(match: Match, champ: number, me: number) {

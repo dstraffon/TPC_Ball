@@ -33,7 +33,8 @@ export function candy(stage: Stage) {
   const haze = new THREE.Color(theme.skyLow);
   const washed = theme.pit.map((c) => `#${new THREE.Color(c).lerp(haze, 0.38).getHexString()}`);
   stage.scatter(
-    new THREE.SphereGeometry(1, 16, 10),
+    // Open underneath, where nobody looks.
+    new THREE.SphereGeometry(1, 16, 7, 0, Math.PI * 2, 0, Math.PI * 0.7),
     [...cells.values()].map((c) => ({
       x: c.x + rng.range(-2, 2), y: stage.ground(c.x, c.z) + rng.range(-1.5, 1.5), z: c.z + rng.range(-2, 2), s: rng.range(5.6, 7.4), tint: rng.pick(washed),
     })),

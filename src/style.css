@@ -639,4 +639,5 @@ body:not(.mini) #call, body:not(.mini, .battle) #intro { display: none; }
 }
 /* Too narrow for a name and its choices in one row. */
 @media (max-width: 480px) { .settings fieldset { flex-wrap: wrap; } .settings legend { width: 100%; } .settings label { flex: 1 0 auto; } }
+#meter { position: fixed; left: 8px; top: 8px; z-index: 99; margin: 0; padding: 6px 10px; border-radius: 8px; background: #000c; color: #fff; font: 12px/1.4 monospace; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

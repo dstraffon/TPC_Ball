@@ -31,7 +31,7 @@ export function moon(stage: Stage) {
   // Two rockets keep taking off and coming back.
   const flights = stage.furnish([[-9, 0, -9, 9, 300, 9]], 5, [30, 90], { room: 16 });
   const flame = part(cone(3.4, 15, 10), '#ffd23f', { at: [0, -3.6, 0], turn: [Math.PI, 0, 0] });
-  const ship = stage.scatter(prop(rocket.clone(), flame), flights, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#2a2030' }));
+  const ship = stage.swarm(prop(rocket.clone(), flame), flights, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#2a2030' }));
   const m = new THREE.Matrix4();
   stage.onUpdate((t) => {
     flights.forEach((f, i) => {

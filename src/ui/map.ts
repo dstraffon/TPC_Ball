@@ -1,6 +1,7 @@
 import { Race } from '../sim/race';
 import { Track } from '../sim/track';
 import { Vec3 } from '../sim/vec';
+import { attr, css } from './dom';
 
 /** Room for the road, and what is left free around it for the dots. */
 const W = 160;
@@ -8,6 +9,9 @@ const H = 300;
 const EDGE = 12;
 /** One point every few samples is plenty at this size. */
 const EVERY = 5;
+
+/** Steps of half a point are too small to see, and the dots then only move when it shows. */
+const half = (n: number) => Math.round(n * 2) / 2;
 
 type Spot = [x: number, y: number];
 export interface Plan {
@@ -57,15 +61,17 @@ export class CourseMap {
   private track: Track | null = null;
   private plan!: Plan;
 
+  private done: SVGPathElement | null = null;
+  private dots: Element[] = [];
+
   constructor(private box: HTMLElement) {}
 
   draw(race: Race, me: number) {
     if (race.track !== this.track) this.lay(race, me);
-    const done = this.box.querySelector<SVGPathElement>('.done')!;
-    done.style.strokeDasharray = `${(race.progress(me) * 100).toFixed(2)} 200`;
+    css(this.done!, 'stroke-dasharray', `${(race.progress(me) * 100).toFixed(1)} 200`);
     for (const b of race.balls) {
       const [x, y] = this.plan.at(b.p);
-      this.box.querySelector(`#map-${b.id}`)!.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+      attr(this.dots[b.id], 'transform', `translate(${half(x)} ${half(y)})`);
     }
   }
 
@@ -83,5 +89,7 @@ export class CourseMap {
       <path class="done" pathLength="100" d="${d}"/>
       <g class="flag" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><rect x="-6" y="-6" width="12" height="12"/><path d="M-6-6h6v12h6v-6h-12z"/></g>
       ${dots.map((i) => `<circle id="map-${i}" r="${i === me ? 7.5 : 5}" class="${i === me ? 'me' : ''}" style="fill:var(--p${i})"/>`).join('')}</svg>`;
+    this.done = this.box.querySelector<SVGPathElement>('.done');
+    this.dots = race.balls.map((b) => this.box.querySelector(`#map-${b.id}`)!);
   }
 }

@@ -154,7 +154,8 @@ export function city(stage: Stage) {
     const lane = (Math.floor((along ? p.x : p.z) / BLOCK) + 0.5 + rng.int(-3, 3)) * BLOCK;
     return { along, lane, mid: along ? p.z : p.x, speed: rng.sign() * rng.range(14, 26), phase: rng.range(0, 320), up: rng.range(1, 6), x: 0, y: 0, z: 0, tint: rng.pick(glows) };
   });
-  const traffic = stage.scatter(car, cars, new THREE.MeshBasicMaterial({ vertexColors: true }));
+  const heights = cars.map((c) => stage.street((go) => (c.along ? stage.base(c.lane + Math.sign(c.speed) * 2, go) : stage.base(go, c.lane + Math.sign(c.speed) * 2)).y));
+  const traffic = stage.swarm(car, cars, new THREE.MeshBasicMaterial({ vertexColors: true }));
   const m = new THREE.Matrix4();
   stage.onUpdate((t) => {
     cars.forEach((c, i) => {
@@ -162,7 +163,7 @@ export function city(stage: Stage) {
       const x = c.along ? c.lane + Math.sign(c.speed) * 2 : go;
       const z = c.along ? go : c.lane + Math.sign(c.speed) * 2;
       const yaw = (c.along ? 0 : Math.PI / 2) + (c.speed < 0 ? Math.PI : 0);
-      traffic.setMatrixAt(i, m.makeRotationY(yaw).setPosition(x, stage.base(x, z).y + c.up, z));
+      traffic.setMatrixAt(i, m.makeRotationY(yaw).setPosition(x, heights[i](go) + c.up, z));
     });
     traffic.instanceMatrix.needsUpdate = true;
   });
