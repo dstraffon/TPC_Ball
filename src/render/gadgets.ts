@@ -20,7 +20,7 @@ const POP_IN = 0.16;
 const POP_OUT = 0.18;
 
 /** Where a gadget sits. Two on the same spot would overlap, so the newer one takes over. */
-type Spot = 'top' | 'shoulder' | 'back' | 'sides' | 'below' | 'around';
+type Spot = 'top' | 'shoulder' | 'back' | 'sides' | 'below' | 'around' | 'wings';
 
 interface Gadget {
   spot: Spot;
@@ -32,7 +32,7 @@ interface Gadget {
   /** How far the hat is pushed up. */
   lift: number;
   /** `aim` points from the ball at the target, in ball radii, or null without one. */
-  update: (t: number, dt: number, aim: THREE.Vector3 | null) => void;
+  update: (t: number, dt: number, aim: THREE.Vector3 | null, b: Ball) => void;
   /** Missiles leave from here. */
   muzzle?: THREE.Object3D;
 }
@@ -368,6 +368,52 @@ const build: Record<ActiveId, (color: string, calm: boolean) => Gadget> = {
     };
   },
 
+  /** A pair of feathered wings that beat on the way up and lie still in a glide. */
+  wings(_color, calm) {
+    const group = new THREE.Group();
+    // Feathers hang from the arm of the wing, longest at the tip.
+    const shape = (grow: number) => {
+      const s = new THREE.Shape();
+      s.moveTo(-grow, -0.35 - grow);
+      s.quadraticCurveTo(0.5, 1.15 + grow, 1.9, 1.05 + grow);
+      s.quadraticCurveTo(2.75 + grow, 0.95 + grow, 2.6 + grow, 0.2 - grow);
+      for (const [x, y] of [[2.05, -0.3], [1.45, -0.62], [0.85, -0.75], [0.3, -0.7]]) {
+        s.quadraticCurveTo(x + 0.42, y - 0.12 - grow, x, y + 0.2 - grow);
+      }
+      s.quadraticCurveTo(0, -0.6 - grow, -grow, -0.35 - grow);
+      return s;
+    };
+    const slab = (grow: number, depth: number) => new THREE.ExtrudeGeometry(shape(grow), { depth, bevelEnabled: false, curveSegments: 6 }).translate(0, 0, -depth / 2);
+    const pivots = [-1, 1].map((side) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.7, 0.75, -0.35);
+      group.add(pivot);
+      const wing = new THREE.Group();
+      // Turned round, not mirrored, so that its faces still point outwards.
+      if (side < 0) wing.rotation.y = Math.PI;
+      pivot.add(wing);
+      put(wing, slab(0.09, 0.08), solid(INK));
+      // We mostly see their shaded side, so they shine a little themselves.
+      const [white, blue] = [solid('#ffffff'), solid(ICE)];
+      white.emissive.set('#6d6d80');
+      blue.emissive.set('#1f5a75');
+      put(wing, slab(0, 0.16), white);
+      put(wing, slab(0, 0.2).scale(0.62, 0.6, 1), blue, 0.1, 0.16);
+      put(wing, new THREE.SphereGeometry(0.2, 14, 10), solid(YELLOW));
+      return pivot;
+    });
+    let beat = 0;
+    return {
+      spot: 'wings', group, hold: 0.6, lift: 0, busy: (b) => b.wingT > 0,
+      update: (_t, dt, _aim, b) => {
+        const climbing = !b.grounded && b.v.y > 1;
+        beat += dt * (climbing ? 22 : 4);
+        const up = 0.12 + Math.sin(beat) * (climbing ? (calm ? 0.25 : 0.6) : 0.08);
+        pivots.forEach((p, k) => (p.rotation.z = k ? up : -up));
+      },
+    };
+  },
+
   /** Portal hoops sweep over both balls. `color` is that of the ball it came from. */
   swap(color) {
     const group = new THREE.Group();
@@ -439,7 +485,7 @@ export class Rig {
       const size = g.gone >= 0 ? 1 - g.gone / POP_OUT : spring(Math.min(1, g.t / POP_IN));
       g.group.scale.setScalar(Math.max(0.01, size * (g.spot === 'around' ? this.room : 1)));
       const aim = g.target >= 0 ? find(g.target) : null;
-      g.update(g.t, dt, aim);
+      g.update(g.t, dt, aim, b);
       lift = Math.max(lift, g.lift * size);
       return true;
     });

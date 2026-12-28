@@ -598,7 +598,7 @@ body:not(.mini) #call, body:not(.mini, .battle) #intro { display: none; }
 #draft-sub { font-size: 18px; margin-top: 6px; }
 #draft-clock { display: inline-block; min-width: 1.5em; padding: .08em .2em 0; border-radius: .3em; background: var(--yellow); color: var(--ink); text-shadow: none; font-variant-numeric: tabular-nums; }
 
-#cards { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 14px var(--side) 18px; }
+#cards { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 14px var(--side) 18px; }
 /* The shelf. */
 #cards::before { content: ''; position: absolute; left: 0; right: 0; top: calc(var(--c) + 8px); height: 20px; background: #ff9f1c; box-shadow: 0 7px 0 #c96a00; }
 .card { position: relative; border: 0; background: none; padding: 0 8px; display: grid; grid-template-rows: auto 1fr; justify-items: center; text-align: center; color: var(--ink); }

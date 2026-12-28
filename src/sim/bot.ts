@@ -168,6 +168,7 @@ export class Bot {
 
     // A spare mid-air jump is for saving a fall.
     if (!this.cut && !me.grounded && me.airJumps > 0 && me.v.y < -6 && me.p.y < S[me.idx].p.y) out.jump = !me.jumpHeld;
+    if (!me.grounded && me.wingT > 0 && me.v.y < 0 && me.p.y < S[me.idx].p.y + 2) out.jump = !me.jumpHeld;
 
     this.thinkT -= dt;
     if (this.thinkT <= 0) {
@@ -362,6 +363,7 @@ export class Bot {
         if (me.cooldowns[slot] > 0) return false;
         switch (a.id) {
           case 'boost': return me.grounded && bend < 0.022 && toGap > 10;
+          case 'wings':
           case 'superjump': return !this.cut && !me.grounded && me.v.y < -6 && me.p.y < S[me.idx].p.y;
           case 'missile': return target >= 0 && Math.abs(gap) < 70;
           case 'pull': return gap > 3 && gap < 40;
@@ -382,7 +384,7 @@ const TASTE: Record<UpgradeId, number> = {
   speed: 1.3, accel: 1, turn: 0.8, size: 0.9, jump: 0.4, cooldown: 0.4, health: 0.6,
   armor: 0.6, spikes: 0.8, regen: 0.6, slipstream: 0.9, airjump: 0.7,
   boost: 1.3, missile: 1.3, pulse: 1.1, reverse: 1.1, pull: 0.9, superjump: 0.6,
-  shield: 0.9, freeze: 1.1, goo: 1, swap: 1.1,
+  shield: 0.9, freeze: 1.1, goo: 1, swap: 1.1, wings: 0.8,
 };
 /** Weighted pick: abilities early on, then whatever suits the build. */
 export function botDraft(options: UpgradeId[], l: Loadout, rng: Rng): UpgradeId {

@@ -71,9 +71,10 @@ export class BattleBot {
 
     const overAir = !race.solid(me.p.x, me.p.z);
     if (!me.grounded && me.airJumps > 0 && me.v.y < -4 && overAir) out.jump = !me.jumpHeld;
+    if (!me.grounded && me.wingT > 0 && me.v.y < 0 && overAir) out.jump = !me.jumpHeld;
     if (me.grounded && this.barNear(race, me)) out.jump = !me.jumpHeld;
-    // Only one way out of a fall.
-    const spring = me.loadout.actives.findIndex((a, i) => a.id === 'superjump' && me.cooldowns[i] <= 0);
+    // The ways out of a fall.
+    const spring = me.loadout.actives.findIndex((a, i) => (a.id === 'superjump' || a.id === 'wings') && me.cooldowns[i] <= 0);
     if (overAir && me.p.y < 0.5 && me.v.y < -3 && spring >= 0) out.use = spring;
 
     this.thinkT -= dt;
@@ -205,6 +206,7 @@ export class BattleBot {
         if (me.cooldowns[slot] > 0) return false;
         switch (a.id) {
           case 'boost': return me.grounded && near > 5 && near < 18 && facing < 0.3 && Math.hypot(me.p.x, me.p.z) < race.radius * 0.7;
+          case 'wings':
           case 'superjump': return false;
           case 'missile': return near < 35;
           case 'pull': return near < 30 && near > 4;
