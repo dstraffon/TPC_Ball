@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RACERS } from '../racers';
 import { COUNT_EDGE, COUNT_LANES, Count } from '../sim/minis/count';
 import { CopyCat } from '../sim/minis/copycat';
-import { MASH_X, Mash } from '../sim/minis/mash';
+import { Mash } from '../sim/minis/mash';
 import { OWL_LINE, OWL_POSTS, OWL_STIRS, Owl } from '../sim/minis/owl';
 import { FOUL, Quick } from '../sim/minis/quick';
 import { Act, INK, TAU, Tag, flatPaint, lambert, painted, pillar, shiny } from './miniKit';
@@ -18,7 +18,8 @@ export class MashAct implements Act {
   private sets: { rocket: THREE.Group; flame: THREE.Mesh; tag: Tag; button: THREE.Mesh; y: number }[];
 
   constructor(private game: Mash) {
-    this.sets = RACERS.map((r, i) => {
+    this.sets = game.balls.map((_, i) => {
+      const r = RACERS[i];
       const { x, z } = game.spots[i];
       const pad = new THREE.Mesh(prop(
         part(tube(1.8, 2, 0.3, 28), '#ffffff', { at: [0, 0.15, 0] }),
@@ -55,7 +56,7 @@ export class MashAct implements Act {
       s.flame.visible = climbs > 0.03;
       s.flame.scale.set(1, 0.7 + Math.min(1, climbs * 2) + 0.2 * Math.sin(time * 50 + i), 1);
       s.tag.set(String(this.game.presses[i]));
-      s.tag.sprite.position.set(MASH_X[i], 1.2 + s.y, ROCKET_Z + 1.6);
+      s.tag.sprite.position.set(this.game.spots[i].x, 1.2 + s.y, ROCKET_Z + 1.6);
       s.button.scale.y = at(i).y > 1.03 ? 1 : 0.45;
     });
   }
@@ -118,11 +119,11 @@ export class CountAct implements Act {
       this.group.add(hedge);
     }
     for (const z of COUNT_LANES) {
-      const lane = new THREE.Mesh(new THREE.PlaneGeometry(23, 2.1).rotateX(-Math.PI / 2), flatPaint(theme.side, 0.35));
+      const lane = new THREE.Mesh(new THREE.PlaneGeometry(game.area.half * 2 - 1, 2.1).rotateX(-Math.PI / 2), flatPaint(theme.side, 0.35));
       lane.position.set(0, 0.05, z);
       this.group.add(lane);
     }
-    this.tags = RACERS.map(() => new Tag());
+    this.tags = game.balls.map(() => new Tag());
     for (const t of this.tags) this.group.add(t.sprite);
   }
 
@@ -248,7 +249,7 @@ export class CopyCatAct implements Act {
       this.group.add(o);
       return { o, top, color };
     });
-    this.tags = RACERS.map(() => new Tag());
+    this.tags = game.balls.map(() => new Tag());
     for (const t of this.tags) this.group.add(t.sprite);
   }
 
@@ -305,12 +306,13 @@ export class OwlAct implements Act {
     }
     this.owl.scale.setScalar(0.85);
     this.owl.rotation.x = -0.3;
-    const beam = new THREE.Mesh(new THREE.PlaneGeometry(23, 23).rotateX(-Math.PI / 2), this.stare);
+    const { half } = game.area;
+    const beam = new THREE.Mesh(new THREE.PlaneGeometry(half * 2 - 1, half * 2 - 1).rotateX(-Math.PI / 2), this.stare);
     beam.position.y = 0.05;
     // The end we are heading for lights up.
     this.goals = [-1, 1].map((s) => {
-      const o = new THREE.Mesh(new THREE.PlaneGeometry(23, 12 - OWL_LINE - 0.4).rotateX(-Math.PI / 2), flatPaint(RACERS[me].color, 0));
-      o.position.set(0, 0.07, s * (12 + OWL_LINE - 0.4) * 0.5);
+      const o = new THREE.Mesh(new THREE.PlaneGeometry(half * 2 - 1, half - OWL_LINE - 0.4).rotateX(-Math.PI / 2), flatPaint(RACERS[me].color, 0));
+      o.position.set(0, 0.07, s * (half + OWL_LINE - 0.4) * 0.5);
       return o;
     });
     this.snore.set('z z z');

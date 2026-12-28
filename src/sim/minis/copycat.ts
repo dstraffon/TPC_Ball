@@ -26,12 +26,12 @@ export class CopyCat extends Stand {
   readonly dances: Dance[];
   readonly limit: number;
   /** How many each racer has right this time, and whether they slipped up. */
-  right = [0, 0, 0, 0];
-  slipped = [0, 0, 0, 0];
-  private stamp = [0, 0, 0, 0];
+  right = this.balls.map(() => 0);
+  slipped = this.balls.map(() => 0);
+  private stamp = this.balls.map(() => 0);
 
-  constructor(seed: number) {
-    super(seed, { half: 12, walls: true }, [-9, -3, 3, 9].map((x) => ({ x, z: 7.5 })));
+  constructor(seed: number, players = 4) {
+    super(seed, players, 8);
     const rng = new Rng(seed ^ 0xca7ca7);
     let from = 0;
     this.dances = LENGTHS.map((n, i) => {
@@ -113,8 +113,8 @@ export class CopyCat extends Stand {
         this.since[b.id] = this.stamp[b.id];
       }
     if (d.from > 0 && was < d.from) {
-      this.right = [0, 0, 0, 0];
-      this.slipped = [0, 0, 0, 0];
+      this.right = this.right.map(() => 0);
+      this.slipped = this.slipped.map(() => 0);
     }
   }
 

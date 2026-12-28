@@ -12,7 +12,7 @@ export interface Win {
   name: string;
   mine: boolean;
   /** Their partner, when two won it together. */
-  mate?: { seat: number; name: string };
+  mates: { seat: number; name: string }[];
   /** What they won, such as "the race" or a mini game's name. */
   prize: string;
   /** Points from the Nutback Bonus, if they earned it. */
@@ -55,6 +55,9 @@ function width(text: string) {
   return ruler.measureText(text).width / 100;
 }
 
+/** Names in a row: "You, Ann & Bob". */
+export const listed = (names: readonly string[], and = '&') => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${and} ${names[names.length - 1]}`);
+
 /** A line whose letters land one after another. `most` is the tallest it may be; long names shrink to fit `room`. */
 export function line(text: string, most: number, from: number, room = 84) {
   const row = el('span', 'row');
@@ -82,10 +85,11 @@ export class WinnerBanner {
     this.box.className = aside ? 'aside' : '';
     const badge = el('div', 'badge');
     badge.style.setProperty('--who', `var(--p${w.seat})`);
-    badge.innerHTML = `<div class="rays"></div><div class="pop">${BLAST}${racer(w.seat)}${w.mate ? racer(w.mate.seat) : ''}</div>`;
-    badge.classList.toggle('duo', !!w.mate);
-    const who = (w.mine ? 'You' : w.name) + (w.mate ? ` & ${w.mate.name}` : '');
-    const many = w.mine || !!w.mate;
+    badge.innerHTML = `<div class="rays"></div><div class="pop">${BLAST}${racer(w.seat)}${w.mates.map((m) => racer(m.seat)).join('')}</div>`;
+    badge.classList.toggle('duo', w.mates.length === 1);
+    badge.classList.toggle('trio', w.mates.length > 1);
+    const who = listed([w.mine ? 'You' : w.name, ...w.mates.map((m) => m.name)]);
+    const many = w.mine || w.mates.length > 0;
     const verb = many ? 'win!' : 'wins!';
     const words = el('p', 'words');
     words.setAttribute('aria-hidden', 'true');

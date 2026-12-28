@@ -1,6 +1,6 @@
 import { Ball, Input } from '../race';
 import { v3 } from '../vec';
-import { Brain, Floor, Mini } from './base';
+import { Brain, Floor, Mini, row } from './base';
 
 /** Direction keys, as one press at a time. */
 export const UP = 1, RIGHT = 2, DOWN = 3, LEFT = 4;
@@ -9,12 +9,16 @@ export const UP = 1, RIGHT = 2, DOWN = 3, LEFT = 4;
 export abstract class Stand extends Mini {
   readonly kind = 'score';
   /** The direction each racer holds down, or 0. */
-  held = [0, 0, 0, 0];
+  held = this.balls.map(() => 0);
 
-  constructor(seed: number, floor: Floor, readonly spots: { x: number; z: number }[]) {
-    super(seed, floor);
+  /** Where everyone stands. */
+  readonly spots: { x: number; z: number }[];
+
+  constructor(seed: number, players: number, z: number, floor: Floor = { half: 13.5, walls: true }) {
+    super(seed, players, floor);
+    this.spots = row(players).map((x) => ({ x, z }));
     for (const b of this.balls) {
-      this.put(b, v3(spots[b.id].x, b.stats.radius, spots[b.id].z));
+      this.put(b, v3(this.spots[b.id].x, b.stats.radius, z));
       b.yaw = b.prevYaw = 0;
     }
   }

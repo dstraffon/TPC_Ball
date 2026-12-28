@@ -3,8 +3,8 @@ import { v3 } from '../vec';
 import { Brain, Wish } from './base';
 import { TeamMini } from './team';
 
-/** Tug of War: press on the beat of the drum. The better the two of you hit it, the harder you pull. */
-export const TUG_X = [4.2, 7.4];
+/** Tug of War: press on the beat of the drum. The better your side hits it, the harder you pull. */
+export const TUG_X = [4.2, 6.9, 9.6];
 /** How far the rope can go either way. */
 export const TUG_WIN = 3.4;
 export const TUG_ROUNDS = 3;
@@ -12,6 +12,8 @@ export const TUG_ROUNDS = 3;
 export const TUG_READY = 1.8;
 const REST = 2.2;
 const PULL = 15;
+/** Extra pull when a whole side of one, two or three is perfect on the same beat. */
+const TOGETHER = [0.15, 0.3, 0.5];
 /** How far off the beat still counts, in seconds. */
 export const PERFECT = 0.085;
 export const GOOD = 0.19;
@@ -32,11 +34,11 @@ export class Tug extends TeamMini {
   rope = 0;
   private to = 0;
   /** The last beat each racer pressed for, and how it went: 0 to 2, as in `Pull`. */
-  beat = [-1, -1, -1, -1];
-  how = [0, 0, 0, 0];
+  beat = this.balls.map(() => -1);
+  how = this.balls.map(() => 0);
 
-  constructor(seed: number) {
-    super(seed, { half: 12, walls: true });
+  constructor(seed: number, players = 4) {
+    super(seed, players, { half: 14.5, walls: true });
     for (const b of this.balls) {
       const s = this.sides[b.id];
       this.put(b, v3(this.stand(b.id), b.stats.radius, 1.5));
@@ -81,10 +83,11 @@ export class Tug extends TeamMini {
     const how = off < PERFECT ? 2 : off < GOOD ? 1 : 0;
     this.how[b.id] = how;
     const dir = this.sides[b.id] ? 1 : -1;
-    // Together it is worth more than the sum of the two.
-    const mate = this.mate(b.id);
-    const both = how === 2 && this.beat[mate] === i && this.how[mate] === 2;
-    this.to += dir * ([-0.2, 0.2, 0.42][how] + (both ? 0.3 : 0));
+    // Together it is worth more than the sum of everyone.
+    const all = how === 2 && this.mates(b.id).every((o) => this.beat[o.id] === i && this.how[o.id] === 2);
+    // A side pulls as hard as a pair, however many it has. The more there are, the harder it is to be perfect together.
+    const n = this.size(this.sides[b.id]);
+    this.to += dir * (([-0.2, 0.2, 0.42][how] * 2) / n + (all ? TOGETHER[n - 1] : 0));
     if (how) this.credit(b.id, how);
     this.events.push({ type: 'mini', what: how ? 'heave' : 'foul', ball: b.id, p: { ...b.p } });
     return true;
@@ -96,7 +99,7 @@ export class Tug extends TeamMini {
       this.start = this.time;
       this.won = -1;
       this.rope = this.to = 0;
-      this.beat = [-1, -1, -1, -1];
+      this.beat = this.beat.map(() => -1);
       return this.stay();
     }
     const was = this.into - dt;

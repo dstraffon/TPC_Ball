@@ -1,19 +1,17 @@
 import { Ball } from '../race';
 import { Rng } from '../rng';
 import { Vec3, addScaled, clamp, dot, v3 } from '../vec';
-import { Brain, Mini, Wish, flat } from './base';
+import { Brain, Mini, Wish, flat, wallAt } from './base';
 
-/** Beach Bash: four goals, one each. Knock beach balls into the others and keep them out of yours. */
+/** Beach Bash: a goal each, and any side without one is a wall. Knock beach balls into the others and keep them out of yours. */
 export const BEACH_R = 1.5;
 export const GOAL_HALF = 5;
-const HALF = 12;
+const HALF = 13.5;
 /** When each ball comes into play. */
 const ARRIVE = [0.3, 9, 22];
 const FRESH = 1.2;
 const TOP = 24;
 const START = 5;
-/** Which way each racer's goal lies from the middle. */
-export const GOALS = [v3(0, 0, -1), v3(1, 0, 0), v3(0, 0, 1), v3(-1, 0, 0)];
 
 export interface BeachBall {
   p: Vec3;
@@ -29,11 +27,26 @@ export class Beach extends Mini {
   readonly limit = 50;
   beach: BeachBall[] = ARRIVE.map((wait) => ({ p: v3(0, BEACH_R, 0), v: v3(), wait, by: -1 }));
   private served = 0;
+  /** Which way each side of the floor lies from the middle. A square, or a pentagon for five. */
+  readonly edges: Vec3[];
+  /** The side each racer's goal is on. Two racers face each other. */
+  readonly goals: number[];
 
-  constructor(seed: number) {
-    super(seed, { half: HALF, walls: true });
+  constructor(seed: number, players = 4) {
+    const sides = Math.max(4, players);
+    super(seed, players, { half: HALF, walls: true, ...(sides > 4 && { sides }) });
+    this.edges = Array.from({ length: sides }, (_, i) => wallAt(i, sides));
+    this.goals = this.balls.map((b) => (players === 2 ? b.id * 2 : b.id));
     this.tally = this.balls.map(() => START);
-    for (const b of this.balls) this.put(b, v3(GOALS[b.id].x * 8.5, b.stats.radius, GOALS[b.id].z * 8.5));
+    for (const b of this.balls) {
+      const g = this.mine(b.id);
+      this.put(b, v3(g.x * 9.6, b.stats.radius, g.z * 9.6));
+    }
+  }
+
+  /** Which way a racer's own goal lies. */
+  private mine(id: number): Vec3 {
+    return this.edges[this.goals[id]];
   }
 
   protected packGame() {
@@ -56,9 +69,10 @@ export class Beach extends Mini {
         o.wait = 0;
         // Between two goals, so it is nobody's fault.
         const rng = new Rng((this.seed ^ Math.imul(++this.served, 0x9e3779b1)) >>> 0);
-        const a = Math.PI * (0.25 + rng.int(0, 3) / 2) + rng.range(-0.25, 0.25);
+        const n = this.edges.length;
+        const a = ((rng.int(0, n - 1) + 0.5) * Math.PI * 2) / n + rng.range(-0.25, 0.25);
         o.p = v3(0, BEACH_R, 0);
-        o.v = v3(Math.sin(a) * 9, 0, Math.cos(a) * 9);
+        o.v = v3(Math.sin(a) * 9, 0, -Math.cos(a) * 9);
         o.by = -1;
       }
       const pace = Math.hypot(o.v.x, o.v.z);
@@ -85,11 +99,11 @@ export class Beach extends Mini {
   }
 
   private edge(o: BeachBall) {
-    for (const g of GOALS.keys()) {
-      const n = GOALS[g];
+    for (const [side, n] of this.edges.entries()) {
+      const g = this.goals.indexOf(side);
       const out = dot(o.p, n);
       const aside = Math.abs(o.p.x * n.z + o.p.z * n.x);
-      if (aside < GOAL_HALF - 0.4) {
+      if (g >= 0 && aside < GOAL_HALF - 0.4) {
         if (out < HALF + 0.6) continue;
         this.gain(this.balls[g], -1, v3(n.x * HALF, 1, n.z * HALF));
         if (o.by >= 0 && o.by !== g) this.gain(this.balls[o.by], 1);
@@ -107,8 +121,8 @@ export class Beach extends Mini {
   }
 
   think(b: Ball, brain: Brain): Wish {
-    const g = GOALS[b.id];
-    const home = v3(g.x * 9.5, 0, g.z * 9.5);
+    const g = this.mine(b.id);
+    const home = v3(g.x * 10.8, 0, g.z * 10.8);
     // The ball that would get here first, or the nearest one.
     let best: BeachBall | null = null;
     let worst = Infinity;
@@ -133,8 +147,9 @@ export class Beach extends Mini {
     const ahead = v3(best.p.x + best.v.x * t, 0, best.p.z + best.v.z * t);
     // Get behind it, on the goal's side, then drive through it.
     if (deep > -2 && dot(b.p, g) > deep - 0.3) return { to: v3(ahead.x + off.x * wild * 0.5, 0, ahead.z + off.z * wild * 0.5) };
-    const across = v3(g.z ? clamp(ahead.x, -GOAL_HALF, GOAL_HALF) : 0, 0, g.x ? clamp(ahead.z, -GOAL_HALF, GOAL_HALF) : 0);
-    return { to: v3(home.x + across.x * 0.8 + off.x * wild, 0, home.z + across.z * 0.8 + off.z * wild) };
+    const along = v3(-g.z, 0, g.x);
+    const across = clamp(dot(ahead, along), -GOAL_HALF, GOAL_HALF) * 0.8;
+    return { to: v3(home.x + along.x * across + off.x * wild, 0, home.z + along.z * across + off.z * wild) };
   }
 }
 

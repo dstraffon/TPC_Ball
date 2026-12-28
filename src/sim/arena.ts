@@ -29,7 +29,7 @@ export interface Arena {
   track: Track;
 }
 
-export const RINGS = [37, 29.5, 22.5, 15.5];
+export const RINGS = [41, 32.5, 25, 17];
 /** When each ring but the last drops away, in seconds. */
 export const DROPS = [32, 50, 68];
 /** How long a ring blinks before it goes. */
@@ -93,6 +93,8 @@ export const dropTime = (reach: number) => DROPS.find((_, k) => !fits(reach, RIN
 
 const polar = (r: number, a: number, y = 0) => v3(Math.sin(a) * r, y, Math.cos(a) * r);
 const TAU = Math.PI * 2;
+/** The plans below were drawn for a platform this much smaller. */
+const SPREAD = 1.1;
 
 class Builder {
   blocks: Block[] = [];
@@ -119,7 +121,7 @@ class Builder {
   }
 
   ring(n: number, r: number, turn: number, f: (p: Vec3, a: number, k: number) => void) {
-    for (let k = 0; k < n; k++) f(polar(r, turn + (k * TAU) / n), turn + (k * TAU) / n, k);
+    for (let k = 0; k < n; k++) f(polar(r * SPREAD, turn + (k * TAU) / n), turn + (k * TAU) / n, k);
   }
 
   bumpers(n: number, r: number, turn: number) {
@@ -176,7 +178,7 @@ const PLANS: { name: string; hole?: number; build: (b: Builder, turn: number) =>
     hole: 6.5,
     build(b, turn) {
       for (const side of [-1, 1]) {
-        const d = side * 15;
+        const d = side * 15 * SPREAD;
         const phase = b.rng.range(0, TAU);
         for (const lat of [-9, 9]) b.hazard('stomper', polar(d, turn), 1.7, { heading: turn, hw: Math.sqrt(RINGS[0] ** 2 - d * d), lat, phase: phase + lat });
       }

@@ -2,13 +2,13 @@ import { Style, cleanStyle } from '../racers';
 import { Best, RecordNews, isBest } from '../records';
 import { Difficulty } from '../sim/bot';
 import { themeNamed } from '../render/theme';
-import { MatchData, PLAYS, Play, TARGETS, Target } from '../sim/match';
+import { MatchData, PLAYS, Play, SIZES, TARGETS, Target } from '../sim/match';
 import { MINIS } from '../sim/mini';
 import { RaceEvent } from '../sim/race';
 import { UPGRADES } from '../sim/upgrades';
 
 /** Raise this whenever the messages or the race rules change, so mismatched copies refuse to mix. */
-export const VERSION = 32;
+export const VERSION = 33;
 export const NAME_LENGTH = 12;
 
 export type Phase = 'lobby' | 'spin' | 'race' | 'results' | 'draft' | 'champion';
@@ -29,6 +29,8 @@ export interface Sync {
   /** The rules of the next match. */
   play: Play;
   target: Target;
+  /** Whether bots take the seats that nobody sits in. If not, a match is only for whoever is there. */
+  fill: boolean;
   raceId: number;
   match: MatchData;
   /** Finishing times, or null for did not finish. */
@@ -48,21 +50,25 @@ export const cleanName = (s: unknown) =>
 
 /** Throws unless a sync only holds values the screens can safely show. */
 export function checkSync(s: Sync): Sync {
-  const seat = (i: unknown) => Number.isInteger(i) && (i as number) >= 0 && (i as number) < s.seats.length;
+  const m = s.match;
+  // In the lobby, the match is still the last one, which others may have played.
+  const n = m.loadouts.length;
+  const sized = (k: number) => SIZES.some((x) => x === k);
+  const seat = (i: unknown) => Number.isInteger(i) && (i as number) >= 0 && (i as number) < n;
   const num = (x: unknown) => typeof x === 'number' && Number.isFinite(x);
   const upgrade = (id: string) => Object.hasOwn(UPGRADES, id);
-  const everyone = (o: number[]) => o.length === 4 && o.every(seat) && new Set(o).size === 4;
-  const m = s.match;
+  const everyone = (o: number[]) => o.length === n && o.every(seat) && new Set(o).size === n;
   const ok =
-    s.seats.length === 4 && seat(s.you) && num(s.raceId) && num(s.pickLeft) && num(s.spun) && PLAYS.includes(s.play) && TARGETS.includes(s.target) &&
+    sized(n) && sized(s.seats.length) && (s.phase === 'lobby' || s.seats.length === n) && !!s.seats[s.you] && num(s.raceId) && num(s.pickLeft) && num(s.spun) && PLAYS.includes(s.play) && TARGETS.includes(s.target) &&
     num(m.seed) && num(m.round) && PLAYS.includes(m.play) && TARGETS.includes(m.target) && m.history.length <= 50 && m.history.every(everyone) &&
     m.minis.length <= (m.play === 'minis' ? 50 : m.history.length) && m.minis.every(everyone) &&
-    (!m.mini || (Object.hasOwn(MINIS, m.mini.id) && (!m.mini.order || everyone(m.mini.order)) && m.mini.tally.length <= 4 && m.mini.tally.every(num))) &&
-    s.times.every((t) => t === null || num(t)) && (s.record === null || (isBest(s.record.best) && (s.record.old === null || isBest(s.record.old)))) && m.loadouts.length === 4 &&
+    (!m.mini || (Object.hasOwn(MINIS, m.mini.id) && (!m.mini.order || everyone(m.mini.order)) && m.mini.tally.length <= n && m.mini.tally.every(num))) &&
+    s.times.every((t) => t === null || num(t)) && (s.record === null || (isBest(s.record.best) && (s.record.old === null || isBest(s.record.old)))) &&
     m.loadouts.every((l) => l.actives.length <= 5 && l.actives.every((a) => upgrade(a.id) && num(a.level)) && Object.entries(l.passives).every(([k, n]) => upgrade(k) && num(n))) &&
     (m.level === null || ('mini' in m.level ? Object.hasOwn(MINIS, m.level.mini) : !!themeNamed(m.level.place))) &&
     (!m.draft || (m.draft.options.every(upgrade) && m.draft.picks.every(upgrade) && m.draft.order.every(seat)));
   if (!ok) throw new Error('Bad message from host');
+  s.fill = !!s.fill;
   s.seats = s.seats.map((q) => ({ name: cleanName(q.name), human: !!q.human, style: cleanStyle(q.style) }));
   if (s.record) {
     const tidy = (b: Best): Best => ({ time: b.time, name: b.name && cleanName(b.name) });

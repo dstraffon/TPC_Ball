@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { RACERS } from '../racers';
-import { BALLOON_OPEN, Balloon, PUMP_X, PUMP_Z } from '../sim/minis/balloon';
-import { BEACH_R, Beach, GOALS, GOAL_HALF } from '../sim/minis/beach';
-import { AIMING, Cannons, HEADINGS, LANES, MUZZLE, SHOT_R, Shot, laneOffset, shotAt } from '../sim/minis/cannons';
+import { BALLOON_OPEN, Balloon, PUMP_Z } from '../sim/minis/balloon';
+import { BEACH_R, Beach, GOAL_HALF } from '../sim/minis/beach';
+import { AIMING, Cannons, HEADINGS, LANES, LANE_GAP, MUZZLE, SHOT_R, Shot, laneOffset, shotAt } from '../sim/minis/cannons';
 import { CROWN_POSTS, Crown } from '../sim/minis/crown';
 import { ICE_GRID, ICE_HOLDS, ICE_TILE, Ice } from '../sim/minis/ice';
 import { SNOW_POSTS, SNOW_R, Snow } from '../sim/minis/snow';
@@ -89,7 +89,7 @@ export class CannonsAct implements Act {
     const { half } = game.area;
     HEADINGS.forEach((h, side) => {
       const turn = Math.atan2(h.x, h.z);
-      const ledge = new THREE.Mesh(new THREE.BoxGeometry(LANES * 3.1 + 1, 1, 2.6), lambert(theme.side));
+      const ledge = new THREE.Mesh(new THREE.BoxGeometry(LANES * LANE_GAP + 1, 1, 2.6), lambert(theme.side));
       ledge.position.set(-h.x * (MUZZLE + 0.2), -0.6, -h.z * (MUZZLE + 0.2));
       ledge.rotation.y = turn;
       this.group.add(ledge);
@@ -165,7 +165,7 @@ export class SnowAct implements Act {
       const man = new THREE.Mesh(prop(
         part(new THREE.SphereGeometry(o.r, 24, 16), '#ffffff', { at: [0, o.r * 0.75, 0] }),
         part(new THREE.SphereGeometry(o.r * 0.7, 22, 14), '#ffffff', { at: [0, o.r * 1.95, 0] }),
-        part(new THREE.TorusGeometry(o.r * 0.62, o.r * 0.14, 8, 22).rotateX(Math.PI / 2), RACERS[i % 4].color, { at: [0, o.r * 1.5, 0] }),
+        part(new THREE.TorusGeometry(o.r * 0.62, o.r * 0.14, 8, 22).rotateX(Math.PI / 2), RACERS[i % RACERS.length].color, { at: [0, o.r * 1.5, 0] }),
         part(cone(o.r * 0.13, o.r * 0.7, 10), '#ff7a1f', { at: [0, o.r * 2, o.r * 0.95], turn: [Math.PI / 2, 0, 0] }),
         ...[-1, 1].map((s) => part(orb(o.r * 0.1), INK, { at: [s * o.r * 0.26, o.r * 2.2, o.r * 0.62] })),
         part(tube(o.r * 0.75, o.r * 0.75, o.r * 0.1, 20), INK, { at: [0, o.r * 2.5, 0] }),
@@ -262,12 +262,20 @@ export class BeachAct implements Act {
     });
     net.wrapS = net.wrapT = THREE.RepeatWrapping;
     net.repeat.set(10, 2);
-    GOALS.forEach((g, i) => {
-      const { color } = RACERS[i];
+    const wide = 2 * half * Math.tan(Math.PI / game.edges.length);
+    game.edges.forEach((g, k) => {
+      const i = game.goals.indexOf(k);
       const side = new THREE.Group();
       side.position.set(g.x * (half + 0.45), 0, g.z * (half + 0.45));
       side.rotation.y = Math.atan2(g.x, g.z);
-      const long = half - GOAL_HALF;
+      if (i < 0) {
+        // Nobody's: a wall from corner to corner.
+        side.add(new THREE.Mesh(prop(...rail(wide, theme.edge, theme.warn)), painted()));
+        this.group.add(side);
+        return;
+      }
+      const { color } = RACERS[i];
+      const long = wide / 2 - GOAL_HALF;
       const wall = (s: number) => {
         const m = new THREE.Mesh(prop(...rail(long, theme.edge, theme.warn)), painted());
         m.position.x = s * (GOAL_HALF + long / 2 + 0.3);
@@ -338,8 +346,9 @@ export class BalloonAct implements Act {
   private sets: { balloon: THREE.Group; skin: THREE.MeshPhongMaterial; top: THREE.Mesh; tag: Tag; booth: THREE.Mesh | null; size: number }[];
 
   constructor(private game: Balloon, private me: number, private calm: boolean) {
-    this.sets = RACERS.map((r, i) => {
-      const x = PUMP_X[i];
+    this.sets = game.balls.map((_, i) => {
+      const r = RACERS[i];
+      const x = game.spots[i];
       const base = new THREE.Mesh(prop(
         part(tube(1.7, 1.9, 0.12, 32), '#ffffff', { at: [0, 0.07, 0] }),
         part(tube(1.45, 1.45, 0.14, 32), r.color, { at: [0, 0.1, 0] }),
@@ -381,7 +390,7 @@ export class BalloonAct implements Act {
       // Whatever is still whole at the end of a round floats off.
       const gone = time > 0 && into > BALLOON_OPEN ? (into - BALLOON_OPEN) ** 2 * 7 : 0;
       s.balloon.visible = n >= 0;
-      s.balloon.position.set(PUMP_X[i] + shake, 0.7 + gone, PUMP_Z - 6);
+      s.balloon.position.set(this.game.spots[i] + shake, 0.7 + gone, PUMP_Z - 6);
       s.balloon.scale.setScalar(s.size);
       s.skin.emissiveIntensity = scared ? (this.calm ? 0.5 : 0.35 + 0.3 * Math.sin(time * 25)) : 0;
       if (s.booth) {
@@ -389,7 +398,7 @@ export class BalloonAct implements Act {
         s.booth.scale.y += (to - s.booth.scale.y) * Math.min(1, dt * (to === 1 ? 30 : 9));
         s.booth.visible = s.booth.scale.y > 0.03;
       }
-      s.tag.sprite.position.set(PUMP_X[i], 0.7 + s.size * 1.2, PUMP_Z - 6 + s.size);
+      s.tag.sprite.position.set(this.game.spots[i], 0.7 + s.size * 1.2, PUMP_Z - 6 + s.size);
       s.top.position.y = 0.25 + Math.min(0.9, Math.max(0, at(i).y - 1.05) * 0.8);
     });
   }

@@ -8,7 +8,7 @@ import { DOWN, Stand, fresh } from './stand';
 export const CRITTERS = ['Ducks', 'Pigs', 'Frogs'] as const;
 export const COUNT_LANES = [-9, -6.4, -3.8, -1.2];
 /** They come in at one side and leave at the other. */
-export const COUNT_EDGE = 13;
+export const COUNT_EDGE = 14.2;
 export const COUNT_ROUND = 16;
 export const COUNT_ROUNDS = 3;
 /** When the first one sets off, and when the counting has to be done. */
@@ -57,12 +57,12 @@ export class Count extends Stand {
   readonly limit = COUNT_ROUND * COUNT_ROUNDS;
   /** What passes in each round. The same for everyone, from the seed. */
   readonly parades: Parade[];
-  counts = [0, 0, 0, 0];
+  counts = this.balls.map(() => 0);
   /** When each racer last changed their number, which settles a tie. */
-  private stamp = [0, 0, 0, 0];
+  private stamp = this.balls.map(() => 0);
 
-  constructor(seed: number) {
-    super(seed, { half: 12, walls: true }, [-9, -3, 3, 9].map((x) => ({ x, z: 7.5 })));
+  constructor(seed: number, players = 4) {
+    super(seed, players, 8);
     const rng = new Rng(seed ^ 0xd0c5);
     this.parades = rng.shuffle([0, 1, 2]).map((kind, i) => parade(rng, i, kind));
   }
@@ -125,7 +125,7 @@ export class Count extends Stand {
         this.since[b.id] = this.stamp[b.id];
       }
     }
-    if (this.round > 0 && was < 0) this.counts = [0, 0, 0, 0];
+    if (this.round > 0 && was < 0) this.counts = this.counts.map(() => 0);
   }
 
   think(b: Ball, brain: Brain): Wish {

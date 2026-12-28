@@ -4,7 +4,7 @@ import { Brain, Mini, Spot, Wish, flat, passPosts } from './base';
 
 /** Crown Thief: a point for every second with the crown on. Touch whoever has it to take it. */
 const STICKY = 1.5;
-export const CROWN_POSTS = [[0, -7.5], [7.5, 0], [0, 7.5], [-7.5, 0]].map(([x, z]) => ({ x, z, r: 1.6 }));
+export const CROWN_POSTS = [[0, -8.5], [8.5, 0], [0, 8.5], [-8.5, 0]].map(([x, z]) => ({ x, z, r: 1.6 }));
 
 export class Crown extends Mini {
   readonly kind = 'score';
@@ -16,8 +16,8 @@ export class Crown extends Mini {
   /** Parts of a second not yet paid out. */
   private worn = 0;
 
-  constructor(seed: number) {
-    super(seed, { half: 15, walls: true, posts: CROWN_POSTS }, 1, 17);
+  constructor(seed: number, players = 4) {
+    super(seed, players, { half: 17, walls: true, posts: CROWN_POSTS }, 1, 19.5);
   }
 
   protected packGame() {

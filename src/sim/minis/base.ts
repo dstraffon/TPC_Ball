@@ -32,7 +32,19 @@ export interface Floor {
   walls?: boolean;
   /** Round posts in the way. */
   posts?: { x: number; z: number; r: number }[];
+  /** With walls: how many there are, when it is not a square. The first is at the top of the screen, and all are `half` away. */
+  sides?: number;
 }
+
+/** Which way wall `i` of `n` lies from the middle, going round from the top of the screen. */
+export const wallAt = (i: number, n: number) => v3(Math.sin((i * Math.PI * 2) / n), 0, -Math.cos((i * Math.PI * 2) / n));
+/** Spot `i` of `n` around the middle, `r` metres out. With four, those are the corners. Nobody is ever straight down the screen. */
+export function around(i: number, n: number, r: number): Vec3 {
+  const a = Math.PI * (1.5 + (2 * i + 3) / n);
+  return v3(-Math.cos(a) * r, 0, -Math.sin(a) * r);
+}
+/** `n` places next to each other, centred, `gap` metres apart. Five have to squeeze up a little. */
+export const row = (n: number, gap = n > 4 ? 5.4 : 6) => Array.from({ length: n }, (_, i) => (i - (n - 1) / 2) * gap);
 
 /** Something worth marking on the little radar, besides the racers. */
 export interface Spot {
@@ -79,16 +91,18 @@ export abstract class Mini extends Race {
   /** Settles what is still level after that. */
   protected luck: number[];
 
-  constructor(protected seed: number, readonly area: Floor, readonly tries = 1, start = 7) {
-    super(bareTrack(seed, area.half - 1), Array.from({ length: 4 }, emptyLoadout), seed);
+  constructor(protected seed: number, readonly players: number, readonly area: Floor, readonly tries = 1, start = 7) {
+    super(bareTrack(seed, area.half - 1), Array.from({ length: players }, emptyLoadout), seed);
     this.time = -INTRO;
     this.tally = this.balls.map(() => 0);
     this.since = this.balls.map(() => 0);
     this.luck = new Rng(seed ^ 0x1ce).shuffle(this.balls.map((b) => b.id));
     for (const b of this.balls) {
       b.lives = tries;
-      const a = Math.PI * (0.25 + b.id / 2);
-      this.put(b, v3(-Math.cos(a) * start, b.stats.radius, -Math.sin(a) * start));
+      const way = around(b.id, players, 1);
+      // Not into the wall of a square floor.
+      const room = (area.half - 2.5) / (area.round ? 1 : Math.max(Math.abs(way.x), Math.abs(way.z)));
+      this.put(b, { ...around(b.id, players, Math.min(start, room)), y: b.stats.radius });
     }
   }
 
@@ -98,7 +112,8 @@ export abstract class Mini extends Race {
   abstract think(b: Ball, brain: Brain): Wish;
   /** Is there floor under this spot? */
   solid(x: number, z: number): boolean {
-    const { half, round } = this.area;
+    const { half, round, sides } = this.area;
+    if (sides) return Array.from({ length: sides }, (_, i) => wallAt(i, sides)).every((n) => x * n.x + z * n.z < half);
     return round ? Math.hypot(x, z) < half : Math.abs(x) < half && Math.abs(z) < half;
   }
   /** Speed of a ball compared with usual. */
@@ -271,8 +286,17 @@ export abstract class Mini extends Race {
       b.v.y = 0;
       b.grounded = true;
     }
-    const { half, walls, posts } = this.area;
-    if (walls)
+    const { half, walls, posts, sides } = this.area;
+    if (walls && sides)
+      for (let i = 0; i < sides; i++) {
+        const n = wallAt(i, sides);
+        const over = dot(b.p, n) - (half - R);
+        if (over <= 0) continue;
+        addScaled(b.p, n, -over);
+        const vn = dot(b.v, n);
+        if (vn > 0) addScaled(b.v, n, -vn * 1.4);
+      }
+    else if (walls)
       for (const k of ['x', 'z'] as const) {
         const lim = half - R;
         if (Math.abs(b.p[k]) <= lim) continue;
@@ -315,8 +339,7 @@ export abstract class Mini extends Race {
 
   /** Where a ball comes back, or null while there is no good spot. */
   protected comeback(b: Ball): Vec3 | null {
-    const a = Math.PI * (0.25 + b.id / 2);
-    return v3(-Math.cos(a) * 6, 0, -Math.sin(a) * 6);
+    return around(b.id, this.players, 6);
   }
   protected respawn(b: Ball) {
     if (b.lives <= 0) {

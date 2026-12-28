@@ -1,20 +1,18 @@
 import { Ball } from '../race';
 import { Vec3, clamp, v3 } from '../vec';
-import { Brain, Mini, Spot, Wish, flat } from './base';
+import { Brain, Mini, Spot, Wish, around, flat } from './base';
 
 /** Egg Heist: bring eggs home one at a time, from the middle or from someone else's nest. */
-export const NESTS = [[-10.8, -10.8], [10.8, -10.8], [10.8, 10.8], [-10.8, 10.8]].map(([x, z]) => v3(x, 0, z));
 export const NEST_R = 2.7;
-const COUNT = 14;
 const GOLD_AT = 22;
 export const GOLD_WORTH = 3;
 /** How hard a bump knocks an egg loose. */
 const JOLT = 7;
-const HOME = 4;
+export const HOME = 10;
 
 export interface Egg {
   p: Vec3;
-  /** -2: not here yet. -1: lying about. 0 to 3: in that nest. 4 and up: carried by that ball, less 4. */
+  /** -2: not here yet. -1: lying about. Below `HOME`: in that racer's nest. From there up: carried by that racer. */
   at: number;
   gold: boolean;
 }
@@ -25,12 +23,15 @@ export class Eggs extends Mini {
   readonly behind = true;
   eggs: Egg[];
   /** Seconds until each ball can hold an egg again. */
-  private fumble = [0, 0, 0, 0];
+  private fumble = this.balls.map(() => 0);
+  /** By racer. In the corners, or around the middle when there are not four. */
+  readonly nests = this.balls.map((b) => around(b.id, this.players, this.players === 4 ? 17.2 : 13.3));
 
-  constructor(seed: number) {
-    super(seed, { half: 14.5, walls: true }, 1, 14);
-    const ring = Array.from({ length: COUNT }, (_, k) => {
-      const [a, r] = k < 4 ? [(k * Math.PI) / 2, 1.3] : [((k - 4) * Math.PI * 2) / (COUNT - 4), 3.3];
+  constructor(seed: number, players = 4) {
+    super(seed, players, { half: 16.3, walls: true }, 1, 16);
+    const count = players > 4 ? 17 : 14;
+    const ring = Array.from({ length: count }, (_, k) => {
+      const [a, r] = k < 4 ? [(k * Math.PI) / 2, 1.3] : [((k - 4) * Math.PI * 2) / (count - 4), 3.7];
       return { p: v3(Math.sin(a) * r, 0, Math.cos(a) * r), at: -1, gold: false };
     });
     this.eggs = [...ring, { p: v3(), at: -2, gold: true }];
@@ -47,6 +48,9 @@ export class Eggs extends Mini {
     }
   }
 
+  private get gold(): Egg {
+    return this.eggs[this.eggs.length - 1];
+  }
   carried(b: Ball): Egg | undefined {
     return this.eggs.find((e) => e.at === HOME + b.id);
   }
@@ -70,19 +74,19 @@ export class Eggs extends Mini {
   private count() {
     for (const b of this.balls) {
       const n = this.eggs.reduce((sum, e) => sum + (e.at === b.id ? (e.gold ? GOLD_WORTH : 1) : 0), 0);
-      if (n !== this.tally[b.id]) this.gain(b, n - this.tally[b.id], NESTS[b.id]);
+      if (n !== this.tally[b.id]) this.gain(b, n - this.tally[b.id], this.nests[b.id]);
     }
   }
 
   radar(): Spot[] {
     return [
-      ...NESTS.map((n, of) => ({ what: 'nest' as const, x: n.x, z: n.z, of })),
+      ...this.nests.map((n, of) => ({ what: 'nest' as const, x: n.x, z: n.z, of })),
       ...this.eggs.filter((e) => e.at !== -2).map((e) => ({ what: 'egg' as const, x: e.p.x, z: e.p.z, of: e.gold ? 1 : 0 })),
     ];
   }
 
   protected play(dt: number) {
-    const gold = this.eggs[COUNT];
+    const gold = this.gold;
     if (gold.at === -2 && this.time >= GOLD_AT) {
       gold.at = -1;
       gold.p = v3();
@@ -93,17 +97,17 @@ export class Eggs extends Mini {
       const mine = this.carried(b);
       if (mine) {
         mine.p = v3(b.p.x, 0, b.p.z);
-        if (flat(b.p, NESTS[b.id]) > NEST_R) continue;
+        if (flat(b.p, this.nests[b.id]) > NEST_R) continue;
         const k = this.eggs.filter((e) => e.at === b.id).length;
         const a = k * 2.4;
         const r = Math.min(1.9, 0.62 * Math.sqrt(k));
         mine.at = b.id;
-        mine.p = v3(NESTS[b.id].x + Math.sin(a) * r, 0, NESTS[b.id].z + Math.cos(a) * r);
+        mine.p = v3(this.nests[b.id].x + Math.sin(a) * r, 0, this.nests[b.id].z + Math.cos(a) * r);
         this.fumble[b.id] = 0.2;
         continue;
       }
       if (this.fumble[b.id] > 0 || b.p.y > 2.2) continue;
-      const nest = NESTS.findIndex((n, i) => i !== b.id && flat(n, b.p) < NEST_R);
+      const nest = this.nests.findIndex((n, i) => i !== b.id && flat(n, b.p) < NEST_R);
       const near = this.eggs.filter((e) => (e.at === -1 && flat(e.p, b.p) < b.stats.radius + 0.7) || (nest >= 0 && e.at === nest));
       const e = near.find((o) => o.gold) ?? near.at(-1);
       if (!e) continue;
@@ -116,11 +120,11 @@ export class Eggs extends Mini {
   think(b: Ball, brain: Brain): Wish {
     if (this.carried(b)) {
       brain.t = 0;
-      return { to: NESTS[b.id] };
+      return { to: this.nests[b.id] };
     }
     if (brain.t <= 0) {
       brain.t = brain.rng.range(0.7, 1.4) + brain.react;
-      const rate = (p: Vec3, worth: number) => (worth / (flat(p, b.p) + flat(p, NESTS[b.id]) + 5)) * brain.rng.range(0.6, 1.4);
+      const rate = (p: Vec3, worth: number) => (worth / (flat(p, b.p) + flat(p, this.nests[b.id]) + 5)) * brain.rng.range(0.6, 1.4);
       let best = 0;
       const want = (p: Vec3, s: number) => {
         if (s <= best) return;
@@ -129,9 +133,9 @@ export class Eggs extends Mini {
       };
       for (const e of this.eggs) if (e.at === -1) want(e.p, rate(e.p, e.gold ? 3 : 1.2));
       const most = Math.max(...this.tally);
-      NESTS.forEach((n, i) => {
+      this.nests.forEach((n, i) => {
         if (i === b.id || !this.tally[i]) return;
-        const gold = this.eggs[COUNT].at === i;
+        const gold = this.gold.at === i;
         want(n, rate(n, gold ? 2.6 : this.tally[i] === most ? 1.15 : 0.7));
       });
       // Go after whoever is carrying something nearby.

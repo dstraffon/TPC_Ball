@@ -32,6 +32,13 @@
     <img class="logo" alt="">
     <h2>Settings</h2>
     <div class="settings">
+      <fieldset id="size">
+        <legend>Players</legend>
+        <label><input type="radio" name="size" value="2"><span>2</span></label>
+        <label><input type="radio" name="size" value="3"><span>3</span></label>
+        <label><input type="radio" name="size" value="4" checked><span>4</span></label>
+        <label><input type="radio" name="size" value="5"><span>5</span></label>
+      </fieldset>
       <fieldset id="bots">
         <legend>Bots</legend>
         <label><input type="radio" name="difficulty" value="chill"><span>Chill</span></label>
@@ -117,7 +124,7 @@
   <div class="panel">
     <img class="logo" alt="">
     <h2>Play with friends</h2>
-    <p>Up to four players. Bots fill any empty seats.</p>
+    <p>Two to five players. Bots can fill the empty seats.</p>
     <form id="friends-form">
       <label class="field">Your name<input type="text" id="name" maxlength="12" autocomplete="off" spellcheck="false" required></label>
       <div class="choice">
@@ -146,6 +153,18 @@
           <label><input type="radio" name="lobby-kind" value="both" checked><span>Everything</span></label>
           <label><input type="radio" name="lobby-kind" value="races"><span>Races</span></label>
           <label><input type="radio" name="lobby-kind" value="minis"><span>Mini games</span></label>
+        </fieldset>
+        <fieldset id="lobby-size">
+          <legend>Players</legend>
+          <label><input type="radio" name="lobby-size" value="2"><span>2</span></label>
+          <label><input type="radio" name="lobby-size" value="3"><span>3</span></label>
+          <label><input type="radio" name="lobby-size" value="4" checked><span>4</span></label>
+          <label><input type="radio" name="lobby-size" value="5"><span>5</span></label>
+        </fieldset>
+        <fieldset id="lobby-fill">
+          <legend>Empty seats</legend>
+          <label><input type="radio" name="lobby-fill" value="bots" checked><span>Bots play</span></label>
+          <label><input type="radio" name="lobby-fill" value="open"><span>Stay empty</span></label>
         </fieldset>
         <fieldset id="lobby-bots">
           <legend>Bots</legend>

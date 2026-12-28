@@ -11,13 +11,13 @@ const SPOTS = [
   { x: -3.7, z: 0.3, height: 2.9, color: '#dfe6f5', lands: 1.9 },
   { x: 3.7, z: 0.3, height: 1.8, color: '#f0924a', lands: 1.3 },
   { x: 7.8, z: 0.9, height: 0.5, color: '#ff8ac6', lands: 0.7 },
+  { x: -7.8, z: 0.9, height: 0.5, color: '#8fdcff', lands: 0.2 },
 ];
 const WIDTH = 3.4;
 const DROP = 13;
 const FALL_TIME = 0.55;
-/** What the camera must keep in view, in metres around `CENTRE`. */
-const CENTRE = new THREE.Vector3(1.9, 3.5, 0);
-const HALF_WIDTH = 8.4;
+/** What the camera must keep in view, in metres around the middle of it. */
+const HIGH = 3.5;
 const HALF_HEIGHT = 5.6;
 
 export interface Landing {
@@ -57,23 +57,29 @@ export function ballPit(theme: Theme): THREE.InstancedMesh {
   return pit;
 }
 
-/** The champions stage: three blocks, a mat for 4th, and everyone dropping in from 4th to 1st. */
+/** The champions stage: three blocks, mats for 4th and 5th, and everyone dropping in from last to 1st. */
 export class Podium {
   group = new THREE.Group();
   private balls: BallMesh[];
   private t = 0;
   private landed: boolean[];
+  private centre: THREE.Vector3;
+  private halfWidth: number;
 
   constructor(private standings: number[], names: readonly string[], theme: Theme, private calm: boolean) {
     this.landed = standings.map(() => false);
+    const spots = SPOTS.slice(0, standings.length);
+    const [from, to] = [Math.min(...spots.map((s) => s.x)), Math.max(...spots.map((s) => s.x))];
+    this.centre = new THREE.Vector3((from + to) / 2, HIGH, 0);
+    this.halfWidth = Math.max(8.4, (to - from) / 2 + 2.6);
     const add = (geo: THREE.BufferGeometry, color: string, x: number, y: number, z: number) => {
       const m = new THREE.Mesh(geo, new THREE.MeshPhongMaterial({ color, shininess: 50, emissive: color, emissiveIntensity: 0.35 }));
       m.position.set(x, y, z);
       this.group.add(m);
     };
-    add(new THREE.CylinderGeometry(12, 11, 1.2, 64), theme.road[0], CENTRE.x, -0.6, 0);
-    add(new THREE.TorusGeometry(12, 0.35, 12, 64).rotateX(Math.PI / 2), theme.edge, CENTRE.x, 0, 0);
-    SPOTS.forEach((s, place) => {
+    add(new THREE.CylinderGeometry(12, 11, 1.2, 64), theme.road[0], this.centre.x, -0.6, 0);
+    add(new THREE.TorusGeometry(12, 0.35, 12, 64).rotateX(Math.PI / 2), theme.edge, this.centre.x, 0, 0);
+    spots.forEach((s, place) => {
       add(new THREE.BoxGeometry(WIDTH, s.height, WIDTH), s.color, s.x, s.height / 2, s.z);
       add(new THREE.BoxGeometry(WIDTH + 0.3, 0.3, WIDTH + 0.3), '#ffffff', s.x, s.height, s.z);
       if (place > 2) return;
@@ -82,7 +88,7 @@ export class Podium {
       this.group.add(n);
     });
     const logo = logoSign(14);
-    logo.position.set(CENTRE.x, 9.8, -8);
+    logo.position.set(this.centre.x, 9.8, -8);
     this.group.add(ballPit(theme), logo);
 
     this.balls = standings.map((id) => {
@@ -140,10 +146,10 @@ export class Podium {
     const free = wide ? { x: width * 0.52, y: 90, w: width * 0.48, h: height - 90 } : { x: 0, y: 90, w: width, h: Math.max(180, height * 0.42 - 90) };
     camera.fov = 38;
     const tan = Math.tan((camera.fov * Math.PI) / 360);
-    const dist = Math.max((HALF_HEIGHT / tan) * (height / free.h), (HALF_WIDTH / tan) * (height / free.w)) + 2;
+    const dist = Math.max((HALF_HEIGHT / tan) * (height / free.h), (this.halfWidth / tan) * (height / free.w)) + 2;
     const swing = this.calm ? 0 : Math.sin(this.t * 0.35) * 0.16;
-    camera.position.set(CENTRE.x + Math.sin(swing) * dist, CENTRE.y + dist * 0.13, Math.cos(swing) * dist);
-    camera.lookAt(CENTRE);
+    camera.position.set(this.centre.x + Math.sin(swing) * dist, this.centre.y + dist * 0.13, Math.cos(swing) * dist);
+    camera.lookAt(this.centre);
     camera.setViewOffset(width, height, width / 2 - (free.x + free.w / 2), height / 2 - (free.y + free.h / 2), width, height);
   }
 }

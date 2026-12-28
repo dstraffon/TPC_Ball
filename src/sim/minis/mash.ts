@@ -4,7 +4,6 @@ import { Brain, Wish } from './base';
 import { Stand, fresh } from './stand';
 
 /** Button Basher: hammer the space bar. Every press lifts your rocket. */
-export const MASH_X = [-9, -3, 3, 9];
 export const MASH_Z = 5;
 export const MASH_ROUND = 11;
 /** Seconds of hammering in each heat. */
@@ -13,10 +12,10 @@ export const MASH_ROUNDS = 3;
 
 export class Mash extends Stand {
   readonly limit = MASH_ROUND * MASH_ROUNDS;
-  presses = [0, 0, 0, 0];
+  presses = this.balls.map(() => 0);
 
-  constructor(seed: number) {
-    super(seed, { half: 12, walls: true }, MASH_X.map((x) => ({ x, z: MASH_Z })));
+  constructor(seed: number, players = 4) {
+    super(seed, players, MASH_Z);
   }
 
   protected packGame() {
@@ -58,7 +57,7 @@ export class Mash extends Stand {
     if (was < 0 && this.into >= 0) this.events.push({ type: 'mini', what: 'bell', ball: -1, p: { ...this.balls[0].p } });
     if (was < MASH_OPEN && this.into >= MASH_OPEN) for (const b of this.balls) if (this.presses[b.id]) this.gain(b, this.presses[b.id]);
     // The next heat starts from the ground.
-    if (this.round > 0 && was + 1.5 < 0.01) this.presses = [0, 0, 0, 0];
+    if (this.round > 0 && was + 1.5 < 0.01) this.presses = this.presses.map(() => 0);
   }
 
   think(b: Ball, brain: Brain): Wish {

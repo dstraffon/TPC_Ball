@@ -2,12 +2,23 @@ import { Ball } from '../race';
 import { Rng } from '../rng';
 import { Floor, Mini } from './base';
 
+/** Who is on which side, 0 or 1, by racer. The same for everyone, from the seed. */
+export function sidesFor(seed: number, players: number): number[] {
+  const rng = new Rng(seed ^ 0x7ea3);
+  const first = rng.int(0, 1);
+  const sides: number[] = [];
+  rng.shuffle(Array.from({ length: players }, (_, i) => i)).forEach((id, k) => (sides[id] = k * 2 < players ? first : 1 - first));
+  return sides;
+}
+
 /** Extra time when the sides are level, in seconds. The next goal decides it. */
 const EXTRA = 15;
+/** Extra speed for a side that has to take on twice as many. */
+const HANDICAP = 0.4;
 
 /**
- * Two against two. The side with more goals wins, so its two players draft
- * first. Within a side it goes by `tally`, which counts what each one did.
+ * Two teams, as even as they can be. The side with more goals wins, so its players
+ * draft first. Within a side it goes by `tally`, which counts what each one did.
  */
 export abstract class TeamMini extends Mini {
   readonly kind = 'score';
@@ -17,12 +28,9 @@ export abstract class TeamMini extends Mini {
   /** When each side last scored. */
   private scored = [0, 0];
 
-  constructor(seed: number, floor: Floor) {
-    super(seed, floor);
-    const rng = new Rng(seed ^ 0x7ea3);
-    const mate = rng.int(1, 3);
-    const first = rng.int(0, 1);
-    this.sides = this.balls.map((b) => (b.id === 0 || b.id === mate ? first : 1 - first));
+  constructor(seed: number, players: number, floor: Floor) {
+    super(seed, players, floor);
+    this.sides = sidesFor(seed, players);
   }
 
   /** What a goal is called, for one and for more. */
@@ -37,15 +45,24 @@ export abstract class TeamMini extends Mini {
     super.unpackMore(next);
   }
 
-  mate(id: number): number {
-    return this.sides.findIndex((s, i) => s === this.sides[id] && i !== id);
+  mates(id: number): Ball[] {
+    return this.balls.filter((b) => b.id !== id && this.sides[b.id] === this.sides[id]);
+  }
+  /** How many are on a side. */
+  protected size(side: number): number {
+    return this.sides.filter((s) => s === side).length;
+  }
+  /** A side that is a player short is faster to make up for it. */
+  protected paceOf(b: Ball): number {
+    const s = this.sides[b.id];
+    return 1 + HANDICAP * Math.max(0, this.size(1 - s) / this.size(s) - 1);
   }
   protected foes(id: number): Ball[] {
     return this.balls.filter((b) => this.sides[b.id] !== this.sides[id]);
   }
-  /** 0 for the first of a side and 1 for the other, to share out places and jobs. */
+  /** 0 for the first of a side, 1 for the next and so on, to share out places and jobs. */
   protected slot(id: number): number {
-    return id < this.mate(id) ? 0 : 1;
+    return this.mates(id).filter((b) => b.id < id).length;
   }
 
   protected goal(side: number, n = 1) {

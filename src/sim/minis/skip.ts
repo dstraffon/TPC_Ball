@@ -3,7 +3,7 @@ import { addScaled, v3, wrapAngle } from '../vec';
 import { Brain, Mini, Wish, flat } from './base';
 
 /** Bar Hop: jump the bar that sweeps the floor. It gets faster, turns back, and brings a friend. */
-export const SKIP_RADIUS = 11;
+export const SKIP_RADIUS = 12.4;
 export const BAR_Y = 0.55;
 export const BAR_R = 0.35;
 export const POST_R = 1.2;
@@ -34,8 +34,8 @@ export function barAt(t: number): { angle: number; speed: number } {
 export class Skip extends Mini {
   readonly kind = 'last';
 
-  constructor(seed: number) {
-    super(seed, { half: SKIP_RADIUS, round: true, posts: [{ x: 0, z: 0, r: POST_R }] }, 3, 7.5);
+  constructor(seed: number, players = 4) {
+    super(seed, players, { half: SKIP_RADIUS, round: true, posts: [{ x: 0, z: 0, r: POST_R }] }, 3, 8.4);
   }
 
   get bar() {
@@ -93,13 +93,13 @@ export class Skip extends Mini {
     // Keeps its distance from the post, the edge and the others.
     if (!brain.goal || brain.rng.chance(0.004)) {
       const a = here + brain.rng.range(-0.5, 0.5);
-      const r = brain.rng.range(6.5, 8.5);
+      const r = brain.rng.range(7.3, 9.7);
       brain.goal = v3(Math.sin(a) * r, 0, Math.cos(a) * r);
     }
     const near = this.balls.find((o) => o !== b && o.state === 'racing' && flat(o.p, b.p) < 3);
     if (near) brain.goal = v3(b.p.x * 1.2 - near.p.x * 0.2, 0, b.p.z * 1.2 - near.p.z * 0.2);
     const r = Math.hypot(brain.goal.x, brain.goal.z) || 1;
-    if (r > 8.8 || r < 5) brain.goal = v3((brain.goal.x / r) * 7.5, 0, (brain.goal.z / r) * 7.5);
+    if (r > 10 || r < 5.5) brain.goal = v3((brain.goal.x / r) * 8.5, 0, (brain.goal.z / r) * 8.5);
     return { to: brain.goal, jump: b.grounded && !brain.wrong && brain.key > 0 && soon < (brain.t > 0.26 ? brain.t : 0.36) };
   }
 }

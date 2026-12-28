@@ -1,19 +1,23 @@
-import { MiniId, miniFor } from './mini';
+import { MiniId, miniDef, miniFor, sidesFor } from './mini';
 import { Rng } from './rng';
 import {
   ACTIVE_IDS, DraftEffect, Loadout, PASSIVE_IDS, UpgradeId, applyUpgrade, emptyLoadout,
 } from './upgrades';
 
 /** What each finishing place earns, first place first. */
-export const POINTS = [10, 7, 4, 2];
+export const POINTS = [10, 7, 4, 2, 1];
 /** The same for a mini game between races: a little extra, never enough to outweigh a race. */
-export const MINI_POINTS = [3, 2, 1, 0];
+export const MINI_POINTS = [3, 2, 1, 0, 0];
 /** The Nutback Bonus: extra points for winning a race from this far or further behind the leader. */
 export const NUTBACK = { gap: 10, points: 5 };
 /** The match ends after the race or mini game in which someone gets this far. The host or solo player picks one. */
 export const TARGETS = [30, 50, 70, 100, 150] as const;
 export type Target = (typeof TARGETS)[number];
 export const USUAL_TARGET: Target = 70;
+/** How many can race, bots included. */
+export const SIZES = [2, 3, 4, 5] as const;
+export type Size = (typeof SIZES)[number];
+export const USUAL_SIZE: Size = 4;
 /**
  * What a match is made of. 'both': races, each followed by a mini game that decides who drafts first.
  * 'races': whoever came last drafts first. 'minis': one mini game after another, paid like races, and no drafts.
@@ -188,6 +192,21 @@ export class Match {
     if (!this.mini) return;
     Object.assign(this.mini, { order, tally });
     this.minis[this.round - 1] = order;
+  }
+
+  /** Everyone who shares the first place of the round's latest game: one racer, or a whole side of a team game. Best first. */
+  get winners(): number[] {
+    const [order, sides] = this.sided();
+    return sides ? order.filter((i) => sides[i] === sides[order[0]]) : order.slice(0, 1);
+  }
+  /** The same for last place. */
+  get losers(): number[] {
+    const [order, sides] = this.sided();
+    return sides ? order.filter((i) => sides[i] !== sides[order[0]]) : order.slice(-1);
+  }
+  private sided(): [number[], number[] | null] {
+    if (!this.mini?.order) return [this.lastOrder, null];
+    return [this.mini.order, miniDef(this.mini.id).team ? sidesFor(this.trackSeed(), this.players) : null];
   }
 
   startDraft(): Draft {

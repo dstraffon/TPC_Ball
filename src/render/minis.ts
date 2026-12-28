@@ -10,7 +10,7 @@ import { Cannons } from '../sim/minis/cannons';
 import { CopyCat } from '../sim/minis/copycat';
 import { Count } from '../sim/minis/count';
 import { Crown } from '../sim/minis/crown';
-import { Eggs, NESTS, NEST_R } from '../sim/minis/eggs';
+import { Eggs, HOME, NEST_R } from '../sim/minis/eggs';
 import { Flags } from '../sim/minis/flags';
 import { Ice } from '../sim/minis/ice';
 import { Mash } from '../sim/minis/mash';
@@ -150,7 +150,7 @@ export class MiniStage {
 
 /** The floor itself: checks in the colors of the place, with a rim and some thickness. */
 function slab(game: Mini, theme: Theme, checks: readonly string[]): THREE.Mesh {
-  const { half, round } = game.area;
+  const { half, round, sides } = game.area;
   const map = canvasTexture(1024, 1024, (c) => {
     const n = 8;
     for (let x = 0; x < n; x++)
@@ -164,11 +164,14 @@ function slab(game: Mini, theme: Theme, checks: readonly string[]): THREE.Mesh {
       c.beginPath();
       c.arc(512, 512, 488, 0, TAU);
       c.stroke();
-    } else c.strokeRect(0, 0, 1024, 1024);
+    } else if (!sides) c.strokeRect(0, 0, 1024, 1024);
   });
   const top = new THREE.MeshLambertMaterial({ map });
   const side = lambert(theme.side);
-  const o = round
+  const o = sides
+    // One flat side at the top of the screen, like `wallAt`.
+    ? new THREE.Mesh(new THREE.CylinderGeometry(half / Math.cos(Math.PI / sides), half / Math.cos(Math.PI / sides), FLOOR_THICK, sides, 1, false, Math.PI + Math.PI / sides), [side, top, side])
+    : round
     ? new THREE.Mesh(new THREE.CylinderGeometry(half, half - 0.8, FLOOR_THICK, 72), [side, top, side])
     : new THREE.Mesh(new THREE.BoxGeometry(half * 2, FLOOR_THICK, half * 2), [side, side, top, side, side, side]);
   o.position.y = -FLOOR_THICK / 2;
@@ -501,7 +504,7 @@ class EggsAct implements Act {
   private eggs: THREE.Mesh[];
 
   constructor(private game: Eggs) {
-    NESTS.forEach((n, i) => {
+    game.nests.forEach((n, i) => {
       const r = RACERS[i];
       const parts = [
         part(tube(NEST_R - 0.1, NEST_R - 0.1, 0.1, 40), r.color, { at: [0, 0.06, 0] }),
@@ -538,11 +541,11 @@ class EggsAct implements Act {
       const fresh = !o.visible;
       o.visible = e.at !== -2;
       if (!o.visible) return;
-      const to = e.at >= 4 ? at(e.at - 4).clone().add(new THREE.Vector3(0, 2.6, 0)) : new THREE.Vector3(e.p.x, 0.85, e.p.z);
+      const to = e.at >= HOME ? at(e.at - HOME).clone().add(new THREE.Vector3(0, 2.6, 0)) : new THREE.Vector3(e.p.x, 0.85, e.p.z);
       if (fresh) o.position.copy(to).setY(18);
       o.position.lerp(to, Math.min(1, dt * (fresh ? 0 : 13)));
       o.rotation.y = e.gold ? time * 2 : i;
-      o.rotation.z = e.at >= 4 ? Math.sin(time * 9 + i) * 0.18 : 0;
+      o.rotation.z = e.at >= HOME ? Math.sin(time * 9 + i) * 0.18 : 0;
     });
   }
 }
