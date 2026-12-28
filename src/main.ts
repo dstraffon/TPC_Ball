@@ -266,7 +266,12 @@ function crown() {
   }
   // A broken record waits until the winner has been heard.
   const wait = !fresh ? 0.3 : bonus ? 3 : 1.6;
-  if (ui.stamp(wait)) sound.record(wait);
+  const broken = ui.stamp(wait);
+  if (broken) sound.record(wait);
+  // Last place comes last here too.
+  const nap = wait + (broken ? 1.4 : 0.3);
+  ui.ratbed(match, me, nap);
+  sound.ratbed(nap);
 }
 
 /** Everyone still in a mini game is a bot: work out how it ends. */
