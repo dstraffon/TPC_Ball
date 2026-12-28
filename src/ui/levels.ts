@@ -1,5 +1,5 @@
 import { best } from '../records';
-import { ENVIRONMENTS, Theme } from '../render/theme';
+import { PLACES, Theme } from '../render/theme';
 import { Level } from '../sim/match';
 import { MINI_IDS, miniDef } from '../sim/mini';
 import { gameIcon, placeIcon } from './emblems';
@@ -34,7 +34,7 @@ export class Levels {
       const record = best(t.name);
       return tile(`r${t.name}`, placeIcon(t), t.name, record ? `Record ${record.time.toFixed(2)} s` : '');
     };
-    $('level-races').innerHTML = ENVIRONMENTS.flat().map(place).join('');
+    $('level-races').innerHTML = PLACES.map(place).join('');
     $('level-games').innerHTML = MINI_IDS.map((id) => {
       const def = miniDef(id);
       return tile(`g${id}`, gameIcon(id), def.name, def.team ? '2 against 2' : '');

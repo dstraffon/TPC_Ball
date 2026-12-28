@@ -139,38 +139,40 @@ export const ENVIRONMENTS: Theme[][] = [
 
 /**
  * Picks the look for one race. Everyone in a match works it out from the same
- * seed and round, so nothing has to be sent. A match visits every environment
+ * seed and round, so nothing has to be sent. A match visits every place
  * once before any comes back.
  */
 export function pickTheme(matchSeed: number, round: number): Theme {
   return comingUp(matchSeed, round)[0];
 }
 
-/** Every look that could still have come up in this round, in no telling order. */
+/** Every place the match has not been to yet, this round's included, in no telling order. */
 export function themesLeft(matchSeed: number, round: number): Theme[] {
   const left = comingUp(matchSeed, round);
-  return ENVIRONMENTS.flatMap((looks) => looks.filter((t) => left.includes(t)));
+  return PLACES.filter((t) => left.includes(t));
 }
 
-/** This round's look, then those of the rounds after it until everything has been visited. */
+/** Every racecourse by itself: each look counts, not just each environment. */
+export const PLACES = ENVIRONMENTS.flat();
+
+/** This round's place, then those of the rounds after it until everything has been visited. */
 function comingUp(matchSeed: number, round: number): Theme[] {
-  const n = ENVIRONMENTS.length;
+  const n = PLACES.length;
   const lap = Math.floor((round - 1) / n);
-  const order = (k: number) => new Rng(matchSeed + k * 7919 + 31).shuffle(ENVIRONMENTS.map((_, i) => i));
-  const now = order(lap);
-  // A new lap must not open with the environment the last one closed on.
-  if (lap > 0 && now[0] === lastOf(order, lap - 1)) now.push(now.shift()!);
-  return now.slice((round - 1) % n).map((i) => ENVIRONMENTS[i][(matchSeed + lap) % ENVIRONMENTS[i].length]);
-}
-
-function lastOf(order: (k: number) => number[], lap: number): number {
-  const o = order(lap);
-  return lap > 0 && o[0] === lastOf(order, lap - 1) ? o[0] : o[o.length - 1];
+  let order: Theme[] = [];
+  for (let k = 0; k <= lap; k++) {
+    const rng = new Rng(matchSeed + k * 7919 + 31);
+    const before = order.at(-1)?.env;
+    // Shuffles until no two candylands, or both ends of the house, follow each other.
+    do order = rng.shuffle(PLACES);
+    while (order.some((t, i) => t.env === (i ? order[i - 1].env : before)));
+  }
+  return order.slice((round - 1) % n);
 }
 
 /** The look with exactly this name. */
-export const themeNamed = (name: string): Theme | undefined => ENVIRONMENTS.flat().find((t) => t.name === name);
+export const themeNamed = (name: string): Theme | undefined => PLACES.find((t) => t.name === name);
 
 /** Finds an environment by its id or part of its name, for trying one out with `?place=`. */
 export const findTheme = (place: string): Theme | undefined =>
-  place ? ENVIRONMENTS.flat().find((t) => t.env === place.toLowerCase() || t.name.toLowerCase().includes(place.toLowerCase())) : undefined;
+  place ? PLACES.find((t) => t.env === place.toLowerCase() || t.name.toLowerCase().includes(place.toLowerCase())) : undefined;
