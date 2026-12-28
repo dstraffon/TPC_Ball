@@ -11,7 +11,10 @@ import { ArenaStage, Punch } from './arena';
 import { BallMesh } from './ballMesh';
 import { Course } from './course';
 import { discard } from './discard';
+import { effects } from './effects';
 import { Tracks } from './flames';
+import { fullRatio, Pace } from './pace';
+import { hazy, skipHazy } from './fuse';
 import { MINI_FOV, MiniStage, miniEye } from './minis';
 import { Podium } from './podium';
 import { Showroom } from './showroom';
@@ -58,6 +61,11 @@ export class View {
   private bitNext = 0;
   private rings: Ring[] = [];
   private tracks: Tracks;
+  private pace = new Pace();
+  /** The first picture of a new place is still to come. */
+  private cold = false;
+  /** Scenery that the haze may hide. */
+  private stamps: THREE.InstancedMesh[] = [];
   private camYaw = 0;
   private camPos = new THREE.Vector3();
   private camLook = new THREE.Vector3();
@@ -79,7 +87,8 @@ export class View {
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    // Asking after every shader makes the game wait for each one in turn.
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.sun.position.set(0.5, 1, -0.35);
     this.scene.add(this.sun, this.fill);
     this.bitMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 0.3), new THREE.MeshBasicMaterial(), MAX_BITS);
@@ -92,13 +101,29 @@ export class View {
     }
     this.tracks = new Tracks(this.calm);
     this.scene.add(this.bitMesh, this.tracks.mesh);
-    const fit = () => {
-      this.renderer.setSize(innerWidth, innerHeight, false);
-      this.camera.aspect = innerWidth / innerHeight;
-      this.camera.updateProjectionMatrix();
-    };
-    addEventListener('resize', fit);
-    fit();
+    addEventListener('resize', () => this.fit());
+    this.fit();
+  }
+
+  /** Fills the window, as sharp as this computer can keep up with. */
+  private fit() {
+    this.renderer.setPixelRatio(fullRatio(innerWidth, innerHeight, devicePixelRatio) * this.pace.scale);
+    this.renderer.setSize(innerWidth, innerHeight, false);
+    this.camera.aspect = innerWidth / innerHeight;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Call before each frame with the milliseconds since the last one. */
+  keepUp(ms: number) {
+    if (this.pace.note(ms)) this.fit();
+  }
+
+  /** What is doing the drawing, and how sharply. */
+  about(): string {
+    const gl = this.renderer.getContext();
+    const more = gl.getExtension('WEBGL_debug_renderer_info');
+    const { calls, triangles } = this.renderer.info.render;
+    return `${this.renderer.domElement.width} x ${this.renderer.domElement.height}, ${Math.round(this.pace.scale * 100)}% sharp\n${calls} parts, ${Math.round(triangles / 1000)}k triangles\n${more ? gl.getParameter(more.UNMASKED_RENDERER_WEBGL) : ''}`;
   }
 
   load(race: Race, theme: Theme, focus: number, names: readonly string[]) {
@@ -122,6 +147,9 @@ export class View {
     this.camera.up.copy(Y);
     this.snap = true;
     this.high = 1;
+    this.cold = true;
+    this.stamps = mini ? [] : hazy(this.course.group);
+    if (this.pace.fresh()) this.fit();
   }
 
   /** No name tags behind the menus, where nobody is playing. */
@@ -192,6 +220,7 @@ export class View {
     if (this.course) {
       this.scene.remove(this.course.group);
       this.course.dispose();
+      this.stamps = [];
       this.course = null;
     }
     if (this.dome) {
@@ -471,8 +500,36 @@ export class View {
 
     this.moveCamera(race, alpha, dt, focus, orbit, up);
     this.course?.update(this.time, race.time + (alpha - 1) * TICK, this.camera.position);
+    skipHazy(this.stamps, this.camera, this.theme.haze[1]);
     this.moveSky();
+    if (this.cold) this.warm();
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /**
+   * Draws everything in the place once, hidden things and those out of sight included, so
+   * that the graphics card has it all before the race and does not stumble over it on the
+   * way round. Only a single dot on screen is touched, and the real picture covers it.
+   */
+  private warm() {
+    this.cold = false;
+    const hidden: THREE.Object3D[] = [];
+    const culled: THREE.Object3D[] = [];
+    const kit = effects();
+    this.scene.add(kit);
+    this.scene.traverse((o) => {
+      if (!o.visible) hidden.push(o);
+      if (o.frustumCulled) culled.push(o);
+      o.visible = true;
+      o.frustumCulled = false;
+    });
+    this.renderer.setScissor(0, 0, 1, 1);
+    this.renderer.setScissorTest(true);
+    this.renderer.render(this.scene, this.camera);
+    this.renderer.setScissorTest(false);
+    for (const o of hidden) o.visible = false;
+    for (const o of culled) o.frustumCulled = true;
+    this.scene.remove(kit);
   }
 
   private fireworks(dt: number) {
@@ -618,6 +675,8 @@ export class View {
   }
 
   private drawBits(dt: number) {
+    this.bitMesh.visible = this.bits.some((b) => b.size > 0);
+    if (!this.bitMesh.visible) return;
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const e = new THREE.Euler();

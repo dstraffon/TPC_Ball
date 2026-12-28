@@ -4,6 +4,7 @@ import { LEVEL, Track, WALL_HEIGHT, holeAt } from '../sim/track';
 import { Vec3, clamp } from '../sim/vec';
 import { covers } from './covers';
 import { discard } from './discard';
+import { spread } from './fuse';
 import { logoSign } from './logo';
 import { Loot } from './loot';
 import { canvasTexture } from './scenery/kit';
@@ -202,7 +203,7 @@ export class Course {
       mesh.setMatrixAt(i, m.makeTranslation(...p));
       mesh.setColorAt(i, i % 2 ? edge : warn);
     });
-    this.group.add(mesh);
+    this.group.add(...spread(mesh));
   }
 
   /** A dashed white line down the middle. */

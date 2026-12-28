@@ -32,7 +32,7 @@ export function funfair(stage: Stage) {
   stage.pillars(prop(part(tube(0.8, 0.8, 1, 10).translate(0, 0.5, 0), '#ffffff'), ...[0.08, 0.24, 0.4, 0.56, 0.72, 0.88].map((y) => part(tube(0.86, 0.86, 0.08, 10), '#ff4d5f', { at: [0, y, 0] })), part(orb(1), '#ffd21f', { at: [0, 0.96, 0], size: [2, 0.03, 2] })));
 
   const spin = (geo: THREE.BufferGeometry, at: Stamp[], speed: number, up: number, axis: 'y' | 'z', material?: THREE.Material) => {
-    const mesh = stage.scatter(geo, at, material);
+    const mesh = stage.swarm(geo, at, material);
     const [m, r] = [new THREE.Matrix4(), new THREE.Matrix4()];
     const [p, q, v, Y] = [new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3(0, 1, 0)];
     stage.onUpdate((t) => {
@@ -56,7 +56,7 @@ export function funfair(stage: Stage) {
   stage.scatter(prop(...[-5, 5].flatMap((z) => [-1, 1].map((s) => part(box(1.6, 38, 1.6), '#4a6fe0', { at: [s * 8, 17, z], turn: [0, 0, s * 0.45] }))), part(box(30, 2.4, 18), '#ff8ae0', { at: [0, 0.6, 0] })), wheels);
   // Cabins hang straight down while the wheel turns.
   const cabins = wheels.flatMap((w, i) => Array.from({ length: 12 }, (_, k) => ({ ...w, w: i, k, tint: LIGHTS[k % 5] })));
-  const cabin = stage.scatter(prop(part(box(4.4, 3, 4.4), '#ffffff', { at: [0, -4, 0] }), part(cone(3.4, 2, 6), '#ffffff', { at: [0, 0, 0] }), part(box(0.4, 3, 4), '#ffffff', { at: [2, -1.6, 0] }), part(box(0.4, 3, 4), '#ffffff', { at: [-2, -1.6, 0] })), cabins);
+  const cabin = stage.swarm(prop(part(box(4.4, 3, 4.4), '#ffffff', { at: [0, -4, 0] }), part(cone(3.4, 2, 6), '#ffffff', { at: [0, 0, 0] }), part(box(0.4, 3, 4), '#ffffff', { at: [2, -1.6, 0] }), part(box(0.4, 3, 4), '#ffffff', { at: [-2, -1.6, 0] })), cabins);
   const [m, p, q, v, Y] = [new THREE.Matrix4(), new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3(), new THREE.Vector3(0, 1, 0)];
   stage.onUpdate((t) => {
     cabins.forEach((c, i) => {

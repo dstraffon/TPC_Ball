@@ -136,7 +136,8 @@ export function suburb(stage: Stage) {
     const lane = (Math.floor((along ? p.x : p.z) / BLOCK) + 0.5 + rng.int(-1, 1)) * BLOCK;
     return { along, lane, mid: along ? p.z : p.x, speed: rng.sign() * rng.range(9, 16), phase: rng.range(0, 360), x: 0, y: 0, z: 0, tint: rng.pick(paint) };
   });
-  const traffic = stage.scatter(car, drive);
+  const heights = drive.map((c) => stage.street((go) => (c.along ? stage.ground(c.lane - Math.sign(c.speed) * 3.2, go) : stage.ground(go, c.lane + Math.sign(c.speed) * 3.2))));
+  const traffic = stage.swarm(car, drive);
   const m = new THREE.Matrix4();
   stage.onUpdate((t) => {
     drive.forEach((c, i) => {
@@ -144,7 +145,7 @@ export function suburb(stage: Stage) {
       const side = Math.sign(c.speed) * 3.2;
       const x = c.along ? c.lane - side : go;
       const z = c.along ? go : c.lane + side;
-      traffic.setMatrixAt(i, m.makeRotationY((c.along ? 0 : Math.PI / 2) + (c.speed < 0 ? Math.PI : 0)).setPosition(x, stage.ground(x, z) + 0.3, z));
+      traffic.setMatrixAt(i, m.makeRotationY((c.along ? 0 : Math.PI / 2) + (c.speed < 0 ? Math.PI : 0)).setPosition(x, heights[i](go) + 0.3, z));
     });
     traffic.instanceMatrix.needsUpdate = true;
   });

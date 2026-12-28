@@ -130,7 +130,7 @@ export class WinnerBanner {
     if (this.left <= 0) return;
     this.left -= dt;
     if (this.left <= 0) this.clear();
-    else if (this.left < 0.2) this.box.classList.add('bye');
+    else if (this.left < 0.2 && !this.box.classList.contains('bye')) this.box.classList.add('bye');
   }
   /** Keeps it up until the next `clear`. */
   hold() {

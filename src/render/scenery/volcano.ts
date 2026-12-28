@@ -41,7 +41,7 @@ export function volcano(stage: Stage) {
   stage.scatter(mountain, vents);
   stage.scatter(streams, vents, glow);
   const puffs = vents.flatMap((v) => Array.from({ length: 9 }, (_, k) => ({ v, k })));
-  const smoke = stage.scatter(lump(1, 1), puffs.map(({ v }) => ({ x: v.x, y: v.y, z: v.z, tint: rng.pick(['#7a5568', '#94667a', '#5d4258']) })), new THREE.MeshLambertMaterial({ flatShading: true }));
+  const smoke = stage.swarm(lump(1, 1), puffs.map(({ v }) => ({ x: v.x, y: v.y, z: v.z, tint: rng.pick(['#7a5568', '#94667a', '#5d4258']) })), new THREE.MeshLambertMaterial({ flatShading: true }));
   const m = new THREE.Matrix4();
   stage.onUpdate((t) => {
     puffs.forEach(({ v, k }, i) => {
@@ -79,7 +79,7 @@ export function volcano(stage: Stage) {
     const z = s.p.z + s.r.z * lat;
     if (stage.dist(x, z) > 13) jets.push({ x, y: stage.base(x, z).y, z, phase: rng.next(), high: rng.range(22, 34), s: rng.range(1, 2), tint: rng.pick(['#ffb02a', '#ff7a1f', '#ffe25a']) });
   }
-  const bombs = stage.scatter(lump(1, 1), jets, new THREE.MeshBasicMaterial());
+  const bombs = stage.swarm(lump(1, 1), jets, new THREE.MeshBasicMaterial());
   stage.onUpdate((t) => {
     jets.forEach((j, i) => {
       const u = ((t * 0.32 + j.phase) % 1) * 1.6;

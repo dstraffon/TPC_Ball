@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { Rng } from '../../sim/rng';
 import { Track } from '../../sim/track';
 import { Vec3, clamp, lerp, smooth } from '../../sim/vec';
+import { spread } from '../fuse';
 import { Theme } from '../theme';
 
 export function canvasTexture(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
@@ -137,6 +138,22 @@ export class Stage {
     return y + this.relief(x, z, d);
   }
 
+  /** A height that is slow to work out, for things that go up and down a street: `f` is only asked every few metres. */
+  street(f: (along: number) => number): (along: number) => number {
+    const known = new Map<number, number>();
+    const at = (k: number) => {
+      const old = known.get(k);
+      if (old !== undefined) return old;
+      const y = f(k * 4);
+      known.set(k, y);
+      return y;
+    };
+    return (along) => {
+      const k = Math.floor(along / 4);
+      return lerp(at(k), at(k + 1), along / 4 - k);
+    };
+  }
+
   /** Smooth random bumps between -1 and 1, about `scale` metres across. */
   noise(x: number, z: number, scale: number, salt = 0) {
     const h = (a: number, b: number) => {
@@ -256,10 +273,19 @@ export class Stage {
     return out;
   }
 
-  /** Draws one shape at many places in a single call. */
-  scatter(geo: THREE.BufferGeometry, stamps: Stamp[], material: THREE.Material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })) {
-    const mesh = new THREE.InstancedMesh(geo, material, stamps.length);
+  /** Draws one shape at many places that never move. Those behind the camera are skipped. */
+  scatter(geo: THREE.BufferGeometry, stamps: Stamp[], material?: THREE.Material) {
+    this.group.add(...spread(this.stamp(geo, stamps, material)));
+  }
+  /** The same for stamps that move about: give them their places again with `setMatrixAt`. */
+  swarm(geo: THREE.BufferGeometry, stamps: Stamp[], material?: THREE.Material) {
+    const mesh = this.stamp(geo, stamps, material);
     mesh.frustumCulled = false;
+    this.group.add(mesh);
+    return mesh;
+  }
+  private stamp(geo: THREE.BufferGeometry, stamps: Stamp[], material: THREE.Material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })) {
+    const mesh = new THREE.InstancedMesh(geo, material, stamps.length);
     const m = new THREE.Matrix4();
     const p = new THREE.Vector3();
     const q = new THREE.Quaternion();
@@ -271,12 +297,11 @@ export class Stage {
       mesh.setMatrixAt(i, m.compose(p.set(t.x, t.y, t.z), q.setFromAxisAngle(up, t.yaw ?? 0), v.set(s, s * (t.tall ?? 1), s)));
       if (tinted) mesh.setColorAt(i, new THREE.Color(t.tint ?? '#ffffff'));
     });
-    this.group.add(mesh);
     return mesh;
   }
   /** `scatter` with random turns, sizes and tints. */
   sprinkle(geo: THREE.BufferGeometry, spots: Spot[], size: [number, number], { sink = 0, tints = [] as string[], tall = [1, 1] as [number, number], material = undefined as THREE.Material | undefined } = {}) {
-    return this.scatter(
+    this.scatter(
       geo,
       spots.map((p) => ({
         x: p.x, y: p.y - sink, z: p.z, yaw: this.rng.range(0, 6.28), s: this.rng.range(...size), tall: this.rng.range(...tall),
@@ -299,12 +324,12 @@ export class Stage {
   }
   /** Columns from the road down to the ground. */
   pillars(geo: THREE.BufferGeometry, material?: THREE.Material, every = 26) {
-    return this.scatter(geo, this.posts(every).map(({ x, z, top, foot, yaw }) => ({ x, y: foot - 3, z, yaw, tall: top - foot + 3 })), material);
+    this.scatter(geo, this.posts(every).map(({ x, z, top, foot, yaw }) => ({ x, y: foot - 3, z, yaw, tall: top - foot + 3 })), material);
   }
 
   /** Things that circle slowly beside the course: fish, birds, blimps. The shape should face +z. */
   drifters(geo: THREE.BufferGeometry, list: { x: number; y: number; z: number; r: number; speed: number; phase: number; s: number; bob?: number; tint?: string }[], material?: THREE.Material) {
-    const mesh = this.scatter(geo, list, material);
+    const mesh = this.swarm(geo, list, material);
     const m = new THREE.Matrix4();
     const p = new THREE.Vector3();
     const q = new THREE.Quaternion();
@@ -356,11 +381,12 @@ export class Stage {
     });
     const points = new THREE.Points(g, material);
     points.frustumCulled = false;
+    // The sharpness can change along the way.
+    points.onBeforeRender = (renderer) => (uniforms.px.value = renderer.domElement.height * 0.8);
     this.group.add(points);
     this.onUpdate((time, eye) => {
       uniforms.time.value = time;
       uniforms.eye.value.copy(eye);
-      uniforms.px.value = innerHeight * Math.min(devicePixelRatio, 2) * 0.8;
     });
   }
 

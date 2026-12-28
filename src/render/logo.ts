@@ -10,12 +10,15 @@ image.src = logoUrl;
 /** Wait for this before drawing anything with the logo on it. */
 export const logoReady = image.decode().catch(() => {});
 
+/** One picture for every sign, so it is only sent to the graphics card once. */
+let shared: THREE.Texture | null = null;
 function texture() {
+  if (shared) return shared;
   const map = new THREE.Texture(image);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   map.needsUpdate = true;
-  return map;
+  return (shared = map);
 }
 
 /** The TPC cloud as a flat sign facing +z, `width` metres across. */

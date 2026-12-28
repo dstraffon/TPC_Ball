@@ -27,6 +27,7 @@ import { ActiveId, UpgradeId, emptyLoadout } from './sim/upgrades';
 import { loadStyle, saveStyle, sitIn } from './style';
 import { Garage } from './ui/garage';
 import { Levels } from './ui/levels';
+import { Meter } from './ui/meter';
 import { ROLL, SPIN_TIME } from './ui/spin';
 import { Screen, UI } from './ui/ui';
 
@@ -964,9 +965,15 @@ function tick(now: number, draw = true) {
   last = now;
   frame(dt, draw);
 }
+const meter = new URLSearchParams(location.search).has('fps') ? new Meter(() => view.about()) : null;
 function loop(now: number) {
   // Background ticks may already have run past this frame's timestamp.
-  tick(Math.max(now, last));
+  const at = Math.max(now, last);
+  const gap = at - last;
+  if (screen !== 'draft' && screen !== 'spin') view.keepUp(gap);
+  const from = performance.now();
+  tick(at);
+  meter?.note(gap, performance.now() - from);
   requestAnimationFrame(loop);
 }
 
