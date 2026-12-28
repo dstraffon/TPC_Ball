@@ -31,6 +31,9 @@ export function rollDraft(rng: Rng): UpgradeId[] {
   ]);
 }
 
+/** One thing picked from the level select, to play on its own: a race in a place, by its name, or a mini game. */
+export type Level = { place: string } | { mini: MiniId };
+
 /** The mini game of a round. */
 export interface MiniRound {
   id: MiniId;
@@ -61,6 +64,7 @@ export interface MatchData {
   loadouts: Loadout[];
   draft: Draft | null;
   mini: MiniRound | null;
+  level: Level | null;
 }
 
 /** Everything that carries over between races. */
@@ -72,6 +76,8 @@ export class Match {
   draft: Draft | null = null;
   /** Set from the start of a mini game until the next round. */
   mini: MiniRound | null = null;
+  /** Set when this is no match at all, but a single race or mini game from the level select. Then there are no points. */
+  level: Level | null = null;
   private rng: Rng;
 
   constructor(public players: number, public seed: number, public play: Play = 'races', public target: Target = USUAL_TARGET) {
@@ -80,9 +86,17 @@ export class Match {
     if (play === 'minis') this.startMini();
   }
 
+  /** A single race or mini game. The same seed gives the same road. */
+  static single(players: number, seed: number, level: Level): Match {
+    const m = new Match(players, seed, 'mini' in level ? 'minis' : 'races');
+    m.level = level;
+    if (m.mini && 'mini' in level) m.mini.id = level.mini;
+    return m;
+  }
+
   save(): MatchData {
-    const { seed, round, play, target, history, minis, loadouts, draft, mini } = this;
-    return { seed, round, play, target, history, minis, loadouts, draft, mini };
+    const { seed, round, play, target, history, minis, loadouts, draft, mini, level } = this;
+    return { seed, round, play, target, history, minis, loadouts, draft, mini, level };
   }
 
   static load(d: MatchData): Match {
@@ -93,6 +107,7 @@ export class Match {
     m.loadouts = d.loadouts;
     m.draft = d.draft;
     m.mini = d.mini;
+    m.level = d.level;
     return m;
   }
 

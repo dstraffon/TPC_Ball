@@ -8,13 +8,36 @@ import { INK, eyes, lines, plain, shine, smile, spiky, svg } from './icons';
  * by 64 grid.
  */
 
+/** The colourings of candyland look so different that each has a picture of its own. */
+const CANDY = ['Bubblegum Bay', 'Tangerine Heights', 'Grape Soda Falls', 'Limeade Loop', 'TPC Clouds'] as const;
 /** [slice colour, drawing] */
-const PLACES: Record<EnvironmentId | 'kitchen', [color: string, art: string]> = {
-  candy: ['#ff8fcb', `
-    <path d="M32 40V63" fill="none" stroke-width="8"/><path d="M32 40V62" fill="none" stroke="#fff" stroke-width="3.500"/>
-    <circle cx="32" cy="24" r="21" fill="#fff"/>
-    ${plain('M32 24C30 14 36 6 43 6.500A21 21 0 0 1 52 18C46 14 38 17 32 24ZM32 24C41 20 50 25 52 31A21 21 0 0 1 43 41.500C44 35 40 27 32 24ZM32 24C38 32 34 41 29 44.500A21 21 0 0 1 15 36C22 37 30 33 32 24ZM32 24C24 30 15 28 11.500 22A21 21 0 0 1 19 8C19 15 24 23 32 24Z', '#ff3b8d')}
-    <circle cx="32" cy="24" r="21" fill="none"/>${eyes(32, 22, 5, 13)}${smile(32, 31, 9, 3)}`],
+const PLACES: Record<Exclude<EnvironmentId, 'candy'> | 'kitchen' | (typeof CANDY)[number], [color: string, art: string]> = {
+  'Bubblegum Bay': ['#ff8fcb', `
+    <path d="M22 45H42L47 62H17Z" fill="#ff3b4f"/><path d="M27 52H37V62H27Z" fill="${INK}"/>
+    <circle cx="32" cy="25" r="22" fill="#e6f8ff"/>
+    <g stroke-width="2"><circle cx="20" cy="37" r="5.500" fill="#ffd23f"/><circle cx="32" cy="40.500" r="5.500" fill="#2bb8ff"/><circle cx="44" cy="37" r="5.500" fill="#ff4f9a"/><circle cx="26" cy="31.500" r="5" fill="#5ee0b0"/><circle cx="38" cy="31.500" r="5" fill="#ff8a3d"/></g>
+    <circle cx="32" cy="25" r="22" fill="none"/><path d="M22 5C23 -1 41 -1 42 5Z" fill="#ff3b4f"/>
+    ${eyes(32, 16, 5, 13)}${smile(32, 23, 8, 2)}`],
+  'Tangerine Heights': ['#ffb03d', `
+    <circle cx="32" cy="36" r="25" fill="#ff8a1f"/>
+    <path d="M32 12V5" fill="none" stroke-width="5"/><path d="M33 10C38 -1 52 0 57 6C51 15 40 16 33 10Z" fill="#3fbf4a"/>
+    ${lines('M14 30C15 26 17 23 20 21', '#ffd08a', 4)}${plain('M18 47H20.500V49.500H18ZM25 53H27.500V55.500H25ZM43 50H45.500V52.500H43ZM50 42H52.500V44.500H50Z', '#d9660a')}
+    ${eyes(32, 33, 6, 16)}${smile(32, 43, 10, 3)}`],
+  'Grape Soda Falls': ['#c79bff', `
+    <path d="M37 13L43 1L51 3" fill="none" stroke-width="7"/><path d="M37 13L43 1L51 3" fill="none" stroke="#ff4f9a" stroke-width="2.500"/>
+    <path d="M12 15H52L47 62H17Z" fill="#8a3ff0"/><path d="M12 15H52L51 24C46 28 42 21 37 25S28 28 24 24S16 27 13 24Z" fill="#fff"/>
+    <rect x="8" y="10" width="48" height="8" rx="4" fill="#ffe14d"/>
+    ${eyes(32, 36, 5.5, 15)}${smile(32, 45, 9, 3)}
+    <circle cx="22" cy="54" r="2.500" fill="#e3ccff" stroke="none"/><circle cx="42" cy="55" r="2" fill="#e3ccff" stroke="none"/><circle cx="44" cy="48" r="1.500" fill="#e3ccff" stroke="none"/>`],
+  'Limeade Loop': ['#7fe04a', `
+    <circle cx="32" cy="32" r="28" fill="#2fa83a"/><circle cx="32" cy="32" r="22" fill="#f3ffd0" stroke="none"/>
+    ${[0, 60, 120, 180, 240, 300].map((a) => `<path d="M32 28L25 15.500Q32 11.500 39 15.500Z" fill="#a4e635" stroke="#a4e635" stroke-width="2" transform="rotate(${a} 32 32)"/>`).join('')}
+    ${eyes(32, 29, 6, 16)}<path d="M24 38H40C39 49 25 49 24 38Z" fill="${INK}" stroke-width="2"/><path d="M28.500 44Q32 41 35.500 44Q32 47 28.500 44Z" fill="#ff7aa8" stroke="none"/>`],
+  'TPC Clouds': ['#f05cf0', `
+    <path d="M15 53C2 53 -1 37 10 33C8 19 22 13 29 20C34 8 53 11 51 27C64 28 65 50 50 53Z" fill="#fff"/>
+    ${lines('M16 47C11 47 8 44 8 40', '#d9d4e6', 3.5)}
+    ${eyes(32, 33, 6, 16)}${smile(32, 42, 10, 3)}
+    <ellipse cx="17" cy="42" rx="4" ry="2.500" fill="#f782f7" stroke="none"/><ellipse cx="47" cy="42" rx="4" ry="2.500" fill="#f782f7" stroke="none"/>`],
   jungle: ['#37b84f', `
     <circle cx="10" cy="31" r="8" fill="#e8b27a"/><circle cx="54" cy="31" r="8" fill="#e8b27a"/>
     <path d="M32 8L27 2M32 8L36 1" fill="none"/>
@@ -84,9 +107,17 @@ const PLACES: Record<EnvironmentId | 'kitchen', [color: string, art: string]> = 
     <path d="M32 11C36 21 48 26 61 30L58 37H6L3 30C16 26 28 21 32 11Z" fill="none"/>
     <path d="M24 61C24 47 28 42 32 40C36 42 40 47 40 61Z" fill="${INK}"/>${eyes(32, 52, 3.6, 8)}`],
 };
-const placeKey = (t: Theme) => (t.name.startsWith('Kitchen') ? 'kitchen' : t.env);
+const placeKey = (t: Theme) => (t.env === 'candy' ? CANDY.find((n) => n === t.name) ?? CANDY[0] : t.name.startsWith('Kitchen') ? 'kitchen' : t.env);
 export const placeColor = (t: Theme) => PLACES[placeKey(t)][0];
 export const placeArt = (t: Theme) => PLACES[placeKey(t)][1];
+
+/** The same picture on a tile, over the sky and the road of that place. */
+export const placeIcon = (t: Theme) => {
+  const sky = `sky-${t.name.replace(/\W/g, '')}`;
+  return svg('icon', `<linearGradient id="${sky}" x2="0" y2="1"><stop stop-color="${t.skyTop}"/><stop offset=".75" stop-color="${t.skyLow}"/></linearGradient>
+    <clipPath id="${sky}-c"><rect width="64" height="64" rx="15"/></clipPath><g clip-path="url(#${sky}-c)" stroke="none"><rect width="64" height="64" fill="url(#${sky})"/><path d="M0 50H64V64H0Z" fill="${t.road[0]}"/><path d="M0 48H64V51H0Z" fill="${t.edge}"/></g>
+    <g transform="translate(8.300 6) scale(.74)">${placeArt(t)}</g>`);
+};
 
 /** [background, drawing] */
 const GAMES: Record<MiniId, [tint: string, art: string]> = {

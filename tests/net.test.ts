@@ -5,7 +5,7 @@ import { makeArena } from '../src/sim/arena';
 import { Battle } from '../src/sim/battle';
 import { BattleBot } from '../src/sim/battleBot';
 import { Bot } from '../src/sim/bot';
-import { Match } from '../src/sim/match';
+import { Level, Match } from '../src/sim/match';
 import { Input, Race, TICK, noInput } from '../src/sim/race';
 import { Rng } from '../src/sim/rng';
 import { generateTrack } from '../src/sim/track';
@@ -147,6 +147,10 @@ describe('messages from other players', () => {
     scores.match.history = [[0, 1, 1, 3]];
     expect(() => checkSync(scores)).toThrow();
     expect(() => checkSync({ ...sync(), play: 'naps' as 'both' })).toThrow();
+    const picked = (level: Level) => checkSync({ ...sync(), match: Match.single(4, 5, level).save() }).match.level;
+    expect(picked({ place: 'Neon City' })).toEqual({ place: 'Neon City' });
+    expect(picked({ mini: 'eggs' })).toEqual({ mini: 'eggs' });
+    expect(() => picked({ place: '<img>' })).toThrow();
   });
   it('have tidy names', () => {
     expect(cleanName('  Sam \n the   Great and Powerful')).toBe('Sam the Grea');

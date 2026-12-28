@@ -7,7 +7,7 @@ import { Sound } from './audio';
 import { Keys } from './keys';
 import { ColorId, RACERS, Style, USUAL, cleanStyle, dress, painted, settle } from './racers';
 import { logoReady, logoUrl } from './render/logo';
-import { CLOUDS, findTheme, pickTheme } from './render/theme';
+import { CLOUDS, findTheme, pickTheme, themeNamed } from './render/theme';
 import { View } from './render/view';
 import { FromGuest, FromHost, Phase, Seat, Sync, VERSION, checkSync, cleanName } from './net/protocol';
 import { Link, Room, cleanCode, hostRoom, joinRoom } from './net/room';
@@ -17,7 +17,7 @@ import { RecordNews, enter } from './records';
 import { isBattle } from './sim/battle';
 import { BattleBot } from './sim/battleBot';
 import { Bot, Difficulty, botDraft } from './sim/bot';
-import { Match, PLAYS, Play, TARGETS, Target, USUAL_TARGET } from './sim/match';
+import { Level, Match, PLAYS, Play, TARGETS, Target, USUAL_TARGET } from './sim/match';
 import { MiniBot, TeamMini, isMini, miniDef } from './sim/mini';
 import { Race, RaceEvent, TICK, WEAPON_SLOT, noInput } from './sim/race';
 import { Rng } from './sim/rng';
@@ -26,6 +26,7 @@ import { twistFor } from './sim/twist';
 import { ActiveId, UpgradeId, emptyLoadout } from './sim/upgrades';
 import { loadStyle, saveStyle, sitIn } from './style';
 import { Garage } from './ui/garage';
+import { Levels } from './ui/levels';
 import { ROLL, SPIN_TIME } from './ui/spin';
 import { Screen, UI } from './ui/ui';
 
@@ -39,6 +40,7 @@ Object.assign(document.head.appendChild(document.createElement('link')), { rel: 
 
 const ui = new UI();
 const garage = new Garage();
+const levels = new Levels();
 const sound = new Sound();
 const view = new View(document.getElementById('view') as HTMLCanvasElement);
 
@@ -104,7 +106,7 @@ function loadSettings() {
 }
 
 /** Screens with bots racing behind them. */
-const inMenus = () => ['title', 'settings', 'help', 'friends', 'lobby'].includes(screen);
+const inMenus = () => ['title', 'settings', 'help', 'levels', 'friends', 'lobby'].includes(screen);
 
 function show(s: Screen) {
   // The results are about us again.
@@ -142,6 +144,9 @@ function startDemo() {
 const inMini = () => !!match.mini && !match.mini.order;
 const newBot = (seat: number) => !inMini() ? new Bot(seat, match.trackSeed(), difficulty, humans) : new (isBattle(race) ? BattleBot : MiniBot)(seat, match.trackSeed(), difficulty);
 
+/** Where the round on now takes place. */
+const placeNow = () => (match.level && 'place' in match.level && themeNamed(match.level.place)) || (!online && fixedPlace) || pickTheme(match.seed, match.round);
+
 /** Gets the next round ready behind the wheel or the slot machine, or goes straight to it. */
 function startRace(spin = true) {
   dressUp();
@@ -150,18 +155,18 @@ function startRace(spin = true) {
   race = mini ? mini.make(seed, match.loadouts) : new Race(generateTrack(seed), match.loadouts, seed, twistFor(seed, match.round));
   bots = RACERS.map((_, i) => (online?.role === 'guest' || humans.includes(i) ? null : newBot(i)));
   focus = me;
-  const theme = (!online && fixedPlace) || pickTheme(match.seed, match.round);
+  const theme = placeNow();
   course = theme.name;
   view.load(race, theme, focus, ui.names);
   if (mini) ui.intro(mini, match, isBattle(race) ? race.arena.name : '', race instanceof TeamMini ? race : null, me);
-  else ui.where(theme.name, race.twist, match.round, match.trailing(me));
+  else ui.where(theme.name, race.twist, match.level ? 0 : match.round, match.trailing(me));
   ui.newRace();
   if (online?.role === 'host') {
     online.raceId++;
     for (const g of online.guests) g.input = new RemoteInput();
   }
-  // There is nothing to pick when the address says where to go.
-  if (!spin || (!mini && !online && fixedPlace)) return beginRace();
+  // There is nothing to pick when a player or the address already has.
+  if (!spin || match.level || (!mini && !online && fixedPlace)) return beginRace();
   if (mini) ui.slots(match);
   else ui.wheel(match, theme, race.twist);
   // The first picture of a new place takes a moment, so get it over with now.
@@ -203,6 +208,22 @@ function startMatch() {
   match = new Match(PLAYERS, freshSeed(), play, target);
   draftRng = new Rng(match.seed + 1);
   openRace();
+}
+
+/** One race or mini game on its own. The same seed gives the same road again. */
+function playLevel(level: Level, seed = freshSeed()) {
+  if (online?.role === 'guest') return;
+  match = Match.single(PLAYERS, seed, level);
+  openRace();
+}
+
+/** The level select, from the title screen or the host's lobby. */
+function openLevels() {
+  show('levels');
+  levels.open();
+}
+function closeLevels() {
+  if (screen === 'levels') show(online ? 'lobby' : 'title');
 }
 
 function toTitle() {
@@ -289,7 +310,10 @@ function showChampion() {
 
 function next() {
   if (online?.role === 'guest') return;
-  if (screen === 'results') {
+  if (screen === 'results' && match.level) {
+    // A road is worth another try, but a mini game would be the very same puzzle.
+    playLevel(match.level, 'place' in match.level ? match.seed : undefined);
+  } else if (screen === 'results') {
     const champ = match.champion();
     if (match.miniDue) {
       match.startMini();
@@ -549,7 +573,7 @@ function follow(s: Sync) {
     if (s.phase === 'results') {
       record = s.record;
       // We may not have been here for the race.
-      course = pickTheme(match.seed, match.round).name;
+      course = placeNow().name;
       if (fresh && record?.fresh) enter(course, [record.best]);
       showResults(times);
     }
@@ -579,6 +603,11 @@ const keys = new Keys((code) => {
   sound.unlock();
   if (code === 'KeyM') {
     toggleMute();
+    return true;
+  }
+  if (screen === 'levels') {
+    if (code === 'Escape') closeLevels();
+    else return levels.key(code);
     return true;
   }
   if (code === 'Escape' && screen === 'garage') {
@@ -705,6 +734,17 @@ garage.onChange = (s: Style) => {
     online.seats[0].style = s;
     syncAll('lobby');
   } else if (online) online.link.send({ t: 'style', style: s } satisfies FromGuest);
+};
+ui.onLevels = () => {
+  if (online?.role === 'guest') return;
+  // From the results, everyone goes back to the menu behind it first.
+  if (screen === 'results') online ? toLobby() : toTitle();
+  openLevels();
+};
+levels.onBack = closeLevels;
+levels.onPick = (level) => {
+  sound.unlock();
+  playLevel(level);
 };
 ui.onNext = next;
 ui.onSkip = skipSpin;
