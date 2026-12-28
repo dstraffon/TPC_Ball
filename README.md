@@ -26,7 +26,7 @@ npm run build    # one self-contained file: dist/index.html
 | M | Sound on or off |
 | A and D, or left and right | Once you have finished: watch someone else |
 | Enter | Skip ahead once you have finished |
-| W A S D or arrows, then Space or Enter | Choose an upgrade in the draft (1 to 5 picks one directly) |
+| W A S D or arrows, then Space or Enter | Choose an upgrade in the draft (1 to 4 picks one directly) |
 | Space or Enter | Skip the wheel or the slot machine |
 
 ## Rules
@@ -49,7 +49,7 @@ npm run build    # one self-contained file: dist/index.html
 - Hits from rivals and abilities cost health. At zero you pop, then return with full health.
 - 1st to 4th place earn 10, 7, 4 and 2 points. The match ends as soon as a round takes someone to the target, and the most points wins. That is 70 unless you pick 30, 50, 100 or 150 under **Points to win** in the settings or the lobby. Reaching 70 takes 7 to 13 rounds. Level on points, the most wins counts, then the most 2nd places, and so on.
 - **Nutback Bonus:** win a race while 10 or more points behind the leader and you get 5 extra.
-- After each race, five upgrades go up for draft. The better you did in the mini game, the sooner you pick (or last place picks first, in a match of just races), and a taken upgrade is gone for that round.
+- After each race, four upgrades go up for draft, one for each player. The better you did in the mini game, the sooner you pick (or last place picks first, in a match of just races), and a taken upgrade is gone for that round, so whoever picks last gets the one left over.
 - Rows of yellow boxes stand on the road. Drive into one for a weapon and fire it with E: three rockets, two punches from a boxing glove that knocks rivals off the side, two cherry bombs, six seconds of being enormous, or a turbo. The further back you are, the better the odds of something that helps you catch up. In front, a bomb drops behind you. A box is back after 4 seconds.
 - Picking an upgrade again makes it stronger. A sixth ability replaces your lowest-level one.
 - The dots above each ability are the rivals it would reach now, in their colours. An arrow means they are behind you. On the road, the same rivals have a ring around them, which turns red while your missile is after them.

@@ -14,7 +14,6 @@ export const NUTBACK = { gap: 10, points: 5 };
 export const TARGETS = [30, 50, 70, 100, 150] as const;
 export type Target = (typeof TARGETS)[number];
 export const USUAL_TARGET: Target = 70;
-export const DRAFT_SIZE = 5;
 /**
  * What a match is made of. 'both': races, each followed by a mini game that decides who drafts first.
  * 'races': whoever came last drafts first. 'minis': one mini game after another, paid like races, and no drafts.
@@ -22,12 +21,12 @@ export const DRAFT_SIZE = 5;
 export const PLAYS = ['both', 'races', 'minis'] as const;
 export type Play = (typeof PLAYS)[number];
 
-/** Five different upgrades with at least two of each type. */
-export function rollDraft(rng: Rng): UpgradeId[] {
-  const actives = rng.chance(0.5) ? 3 : 2;
+/** Different upgrades, about half of each type: one for each player, so whoever picks last gets what is left. */
+export function rollDraft(rng: Rng, players: number): UpgradeId[] {
+  const actives = rng.chance(0.5) ? Math.ceil(players / 2) : Math.floor(players / 2);
   return rng.shuffle<UpgradeId>([
     ...rng.shuffle(ACTIVE_IDS).slice(0, actives),
-    ...rng.shuffle(PASSIVE_IDS).slice(0, DRAFT_SIZE - actives),
+    ...rng.shuffle(PASSIVE_IDS).slice(0, players - actives),
   ]);
 }
 
@@ -192,7 +191,7 @@ export class Match {
   }
 
   startDraft(): Draft {
-    this.draft = { options: rollDraft(this.rng), order: this.mini?.order?.slice() ?? this.lastOrder.slice().reverse(), picks: [] };
+    this.draft = { options: rollDraft(this.rng, this.players), order: this.mini?.order?.slice() ?? this.lastOrder.slice().reverse(), picks: [] };
     return this.draft;
   }
 

@@ -126,6 +126,18 @@ const ART: Record<UpgradeId | WeaponId, [tint: string, art: string]> = {
     ${eyes(17, 37, 3.6, 8.5, [0.8, -0.8])}<circle cx="17" cy="44" r="2.200" fill="${INK}" stroke="none"/>
     ${eyes(47, 23, 3.6, 8.5, [-0.8, 0.8])}${smile(47, 28.5, 8, 3)}`],
 
+  // A pig that flies after all.
+  wings: ['#5fd0ff', `
+    ${lines('M6 56H16M48 58H58', '#fff')}
+    <path d="M20 40C10 42 4 36 2 28C4 29 6 29 7 28C3 24 1 18 2 11C5 14 7 14 9 13C8 9 9 6 11 3C16 14 24 18 28 28Z" fill="#fff"/>
+    <path d="M44 40C54 42 60 36 62 28C60 29 58 29 57 28C61 24 63 18 62 11C59 14 57 14 55 13C56 9 55 6 53 3C48 14 40 18 36 28Z" fill="#fff"/>
+    <path d="M24 53V61H30V53M34 53V61H40V53" fill="#ff6fae"/>
+    <path d="M18 27L17 16L27 21ZM46 27L47 16L37 21Z" fill="#ff6fae"/>
+    <circle cx="32" cy="38" r="18" fill="#ffa3cb"/>
+    ${eyes(32, 32, 5, 14, [0, -1.5])}
+    <ellipse cx="32" cy="43" rx="8.500" ry="6" fill="#ff6fae" stroke-width="2.500"/>
+    <path d="M29 42V44M35 42V44" fill="none" stroke-width="3"/>
+    ${shine('M18 38C18 34 20 30 22 28', 3)}`],
   // A winged sneaker.
   speed: ['#1fa2ff', `
     ${lines('M3 37H10M2 46H8M5 55H11', '#fff')}

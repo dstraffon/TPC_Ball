@@ -53,6 +53,8 @@ export interface Ball {
   /** Bubble Shield: still solid, but hits and abilities do nothing. */
   bubbleT: number;
   slowT: number;
+  /** Wings are out: glides, and flaps on each jump. */
+  wingT: number;
   /** Mid-air jumps left before landing. */
   airJumps: number;
   respawnT: number;
@@ -184,6 +186,10 @@ const SLOWED = 0.18;
 const BLAST_OFF = 0.45;
 /** Jumps in mid-air push off this much harder. */
 const AIR_JUMP = 1.25;
+/** Upward speed of the beat that starts a flight and of each flap after it, and how fast a glide sinks. */
+const TAKE_OFF = 17;
+const FLAP = 13;
+const GLIDE = 3;
 export const GOO_RADIUS = 3.6;
 const GOO_LIFE = 25;
 /** Puddles one ball can have out at once. */
@@ -198,7 +204,7 @@ const ROAD_SIZE = 2.9;
 const STATES: readonly BallState[] = ['racing', 'falling', 'popped', 'finished', 'out'];
 type NumberKey = { [K in keyof Ball]: Ball[K] extends number ? K : never }[keyof Ball];
 const PACKED = [
-  'yaw', 'coyote', 'health', 'boostT', 'boostPower', 'pullT', 'pullPower', 'reversedT', 'shieldT', 'bubbleT', 'slowT', 'airJumps', 'respawnT',
+  'yaw', 'coyote', 'health', 'boostT', 'boostPower', 'pullT', 'pullPower', 'reversedT', 'shieldT', 'bubbleT', 'slowT', 'wingT', 'airJumps', 'respawnT',
   'finishTime', 'lastHitBy', 'lastHitT', 'lastHitWith', 'pulled',
 ] as const satisfies readonly NumberKey[];
 /** What only means something on a road, and what only means something in a battle. Leaving the other out keeps packets small. */
@@ -246,7 +252,7 @@ export class Race {
         id, stats, loadout, state: 'racing', p, prev: { ...p }, v: v3(), yaw: smp.heading, prevYaw: smp.heading,
         grounded: true, coyote: 0, jumpHeld: false, health: stats.maxHealth,
         cooldowns: loadout.actives.map(() => 0),
-        boostT: 0, boostPower: 0, pullT: 0, pullPower: 0, reversedT: 0, shieldT: 0, bubbleT: 0, slowT: 0, airJumps: stats.airJumps, respawnT: 0,
+        boostT: 0, boostPower: 0, pullT: 0, pullPower: 0, reversedT: 0, shieldT: 0, bubbleT: 0, slowT: 0, wingT: 0, airJumps: stats.airJumps, respawnT: 0,
         ride: -1, rideT: 0, rideLat: 0, rideFwd: 0, idx: track.startIdx, s: track.startIdx, lat, safeIdx: track.startIdx,
         finishTime: Infinity, lastHitBy: -1, lastHitT: -99, lastHitWith: 0, pulled: 0, falls: 0, marks: 0, tries: 0,
         lives: 0, kos: 0, weapon: -1, ammo: 0, reelT: 0, megaT: 0,
@@ -492,6 +498,7 @@ export class Race {
     b.shieldT = Math.max(0, b.shieldT - dt);
     b.bubbleT = Math.max(0, b.bubbleT - dt);
     b.slowT = Math.max(0, b.slowT - dt);
+    b.wingT = Math.max(0, b.wingT - dt);
     b.reelT = Math.max(0, b.reelT - dt);
     if (b.state === 'racing') b.health = Math.min(b.stats.maxHealth, b.health + b.stats.regen * dt);
 
@@ -519,8 +526,9 @@ export class Race {
 
     if (input.use >= 0) this.useAbility(b, input.use);
 
-    // Heading and drive.
-    b.yaw -= steer * b.stats.turn * (b.grounded ? 1 : 0.75) * dt;
+    // Heading and drive. Wings give as much hold on the air as wheels do on the road.
+    const flying = b.wingT > 0 && !b.grounded && b.state === 'racing';
+    b.yaw -= steer * b.stats.turn * (b.grounded || flying ? 1 : 0.75) * dt;
     const n = b.grounded ? this.slope(b) : v3(0, 1, 0);
     const f = v3(Math.sin(b.yaw), 0, Math.cos(b.yaw));
     addScaled(f, n, -dot(f, n));
@@ -534,13 +542,13 @@ export class Race {
     const vn = dot(b.v, n);
 
     const top = this.topSpeedOf(b);
-    const accel = b.stats.accel * (b.boostT > 0 ? 3 : 1) * (b.grounded ? 1 : 0.35) * (b.reelT > 0 ? 0.35 : 1);
+    const accel = b.stats.accel * (b.boostT > 0 ? 3 : 1) * (b.grounded || flying ? 1 : 0.35) * (b.reelT > 0 ? 0.35 : 1);
     if (throttle > 0 && along < top) along += accel * throttle * clamp(((top - along) / top) * 3, 0.05, 1) * dt;
     else if (throttle < 0) along = along > 0 ? along - 32 * dt * (b.grounded ? 1 : 0.4) : Math.max(along - 12 * dt, Math.min(along, -9));
     // Coasting drag, stronger once finished; overspeed bleeds off gently.
     const drag = b.state === 'finished' ? 1.6 : throttle === 0 && b.grounded ? 0.5 : along > top ? (b.slowT > 0 ? 2.5 : 0.7) : 0;
     along -= along * drag * dt;
-    const keep = Math.exp(-(b.grounded ? (b.reelT > 0 ? 1.1 : b.stats.grip) : 1.1) * dt);
+    const keep = Math.exp(-(b.grounded ? (b.reelT > 0 ? 1.1 : b.stats.grip) : flying && b.reelT <= 0 ? 4 : 1.1) * dt);
     b.v.x = f.x * along + side.x * slide * keep + n.x * vn;
     b.v.y = f.y * along + side.y * slide * keep + n.y * vn;
     b.v.z = f.z * along + side.z * slide * keep + n.z * vn;
@@ -548,7 +556,14 @@ export class Race {
     // Jump, with a little grace after rolling off an edge.
     b.coyote = b.grounded ? 0.12 : Math.max(0, b.coyote - dt);
     if (b.grounded) b.airJumps = b.stats.airJumps;
-    if (input.jump && !b.jumpHeld && (b.coyote > 0 || b.airJumps > 0)) {
+    if (input.jump && !b.jumpHeld && flying && b.coyote <= 0) {
+      // Any number of flaps, but beating faster does not climb faster.
+      if (b.v.y < FLAP * 0.5) {
+        b.v.y = FLAP;
+        this.events.push({ type: 'jump', ball: b.id });
+      }
+      b.jumpHeld = true;
+    } else if (input.jump && !b.jumpHeld && (b.coyote > 0 || b.airJumps > 0)) {
       const inAir = b.coyote <= 0;
       if (inAir) b.airJumps--;
       b.v.y = Math.max(b.v.y, 0) + b.stats.jump * (inAir ? AIR_JUMP : 1);
@@ -565,6 +580,7 @@ export class Race {
     if (wind) addScaled(b.v, this.track.samples[b.idx].r, (wind.push * (b.grounded ? 1 : 0.4) * dt) / (b.bubbleT > 0 ? 2 : Math.sqrt(Math.max(0.7, b.stats.mass))));
 
     b.v.y -= GRAVITY * dt;
+    if (flying && b.v.y < -GLIDE) b.v.y += GRAVITY * dt + (-GLIDE - b.v.y) * Math.min(1, 10 * dt);
     const from = { ...b.p };
     addScaled(b.p, b.v, dt);
 
@@ -1000,7 +1016,7 @@ export class Race {
     if (b.state === 'popped') b.health = b.stats.maxHealth;
     b.state = 'racing';
     b.shieldT = 2;
-    b.boostT = b.pullT = b.reversedT = b.slowT = b.bubbleT = 0;
+    b.boostT = b.pullT = b.reversedT = b.slowT = b.wingT = b.bubbleT = 0;
     this.events.push({ type: 'respawn', ball: b.id });
   }
 
@@ -1172,6 +1188,13 @@ export class Race {
       case 'swap':
         if (target < 0) return;
         if (this.hit(this.balls[target], b.id, 'swap')) this.swap(b, this.balls[target]);
+        break;
+      case 'wings':
+        // Like Super Jump, this can save a fall.
+        b.wingT = 5 * power;
+        b.v.y = Math.max(b.v.y, 0) * 0.3 + TAKE_OFF;
+        b.grounded = false;
+        b.coyote = 0;
         break;
     }
     b.cooldowns[slot] = this.cooldownOf(b, slot);

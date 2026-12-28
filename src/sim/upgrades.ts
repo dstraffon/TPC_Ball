@@ -1,4 +1,4 @@
-export type ActiveId = 'boost' | 'superjump' | 'missile' | 'pull' | 'pulse' | 'reverse' | 'shield' | 'freeze' | 'goo' | 'swap';
+export type ActiveId = 'boost' | 'superjump' | 'missile' | 'pull' | 'pulse' | 'reverse' | 'shield' | 'freeze' | 'goo' | 'swap' | 'wings';
 export type PassiveId = 'speed' | 'size' | 'jump' | 'cooldown' | 'accel' | 'turn' | 'health' | 'armor' | 'spikes' | 'regen' | 'slipstream' | 'airjump';
 export type UpgradeId = ActiveId | PassiveId;
 
@@ -25,6 +25,7 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
   freeze: active('freeze', 'Freeze Ray', 9, 'Freezes the nearest rival almost to a stop for three seconds.'),
   goo: active('goo', 'Goo Puddle', 5, 'Covers the road behind you. The next rival through it gets stuck fast.'),
   swap: active('swap', 'Swap Places', 14, 'Trade places with the next ball ahead, even a very long way off.'),
+  wings: active('wings', 'Wings', 14, 'Five seconds of flight. Flap with Space, glide, and steer as well as on the road.'),
   speed: passive('speed', 'Top Speed', '+22% top speed.'),
   size: passive('size', 'Ball Size', '+50% size, and almost three times the weight.'),
   jump: passive('jump', 'Jump Height', 'Jump twice as high.'),
@@ -38,7 +39,7 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
   slipstream: passive('slipstream', 'Slipstream', '+40% top speed while close behind a rival.'),
   airjump: passive('airjump', 'Air Jumps', 'Two more jumps in mid-air, higher than the first.'),
 };
-export const ACTIVE_IDS = ['boost', 'superjump', 'missile', 'pull', 'pulse', 'reverse', 'shield', 'freeze', 'goo', 'swap'] as const satisfies readonly ActiveId[];
+export const ACTIVE_IDS = ['boost', 'superjump', 'missile', 'pull', 'pulse', 'reverse', 'shield', 'freeze', 'goo', 'swap', 'wings'] as const satisfies readonly ActiveId[];
 export const PASSIVE_IDS = ['speed', 'size', 'jump', 'cooldown', 'accel', 'turn', 'health', 'armor', 'spikes', 'regen', 'slipstream', 'airjump'] as const satisfies readonly PassiveId[];
 export const MAX_SLOTS = 5;
 

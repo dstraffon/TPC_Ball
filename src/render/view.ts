@@ -324,6 +324,7 @@ export class View {
           if (e.ball === focus) this.shake = 0.35;
         }
         if (e.ability === 'superjump') this.burst(race.balls[e.ball].p, 24, 9, ['#5ee0b0', '#ffffff']);
+        if (e.ability === 'wings') this.burst(race.balls[e.ball].p, 30, 8, ['#ffffff', '#7fdcff'], 0.5);
         if (e.ability === 'shield') this.ring(e.ball, '#3fd4ff', 3, 1.4, 0.3);
         break;
       case 'box':
