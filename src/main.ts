@@ -873,7 +873,7 @@ function onEvent(e: RaceEvent) {
     case 'use': {
       const near = e.ball === me || e.target === me;
       if (!near && e.ability !== 'pulse' && e.ability !== 'pull') break;
-      ({ boost: () => sound.boost(), superjump: () => sound.bounce(), missile: () => sound.missile(), pull: () => sound.pull(), pulse: () => sound.pulse(), shield: () => sound.shield(), goo: () => sound.goo() } as Partial<Record<ActiveId, () => void>>)[e.ability]?.(); // The rest are heard when they land.
+      ({ boost: () => sound.boost(), superjump: () => sound.bounce(), wings: () => sound.bounce(), missile: () => sound.missile(), pull: () => sound.pull(), pulse: () => sound.pulse(), shield: () => sound.shield(), goo: () => sound.goo() } as Partial<Record<ActiveId, () => void>>)[e.ability]?.(); // The rest are heard when they land.
       break;
     }
     case 'finish':

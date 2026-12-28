@@ -805,12 +805,16 @@ describe('drafting', () => {
     const m = new Match(4, 3);
     m.finishRace([2, 0, 3, 1]);
     const d = m.startDraft();
-    expect(new Set(d.options).size).toBe(5);
+    expect(new Set(d.options).size).toBe(4);
     expect(m.picker()).toBe(1);
     expect(m.pick(d.options[0])).not.toBeNull();
     expect(m.picker()).toBe(3);
     expect(m.pick(d.options[0])).toBeNull();
-    for (const o of d.options.slice(1, 4)) m.pick(o);
+    m.pick(d.options[1]);
+    m.pick(d.options[2]);
+    // Whoever picks last gets the one left over.
+    expect(m.available()).toEqual([d.options[3]]);
+    m.pick(d.options[3]);
     expect(m.picker()).toBe(-1);
   });
 
@@ -828,7 +832,7 @@ describe('drafting', () => {
   it('plays a full match to the points target with upgraded bots', () => {
     const m = new Match(4, 77);
     const rng = new Rng(5);
-    expect(rollDraft(rng)).toHaveLength(5);
+    expect(rollDraft(rng, 4)).toHaveLength(4);
     let champ = -1;
     while (champ < 0) {
       const race = runRace(m.trackSeed(), m.loadouts);
@@ -984,6 +988,30 @@ describe('abilities', () => {
     d.wait(5);
     expect(d.foe.reversedT).toBe(0);
     expect(d.me.cooldowns[0]).toBeGreaterThan(20);
+  });
+
+  it('wings fly over a long gap, but not for ever or ever faster', () => {
+    const flight = (press: (tick: number) => boolean) => {
+      const d = duel('wings');
+      const y = d.me.p.y;
+      d.race.balls[0].shieldT = 0;
+      d.fire();
+      expect(d.me.wingT).toBeGreaterThan(4.9);
+      let top = 0;
+      for (let i = 0; i < 4 * 120; i++) {
+        d.race.step([{ ...noInput(), jump: press(i) }, noInput()]);
+        top = Math.max(top, d.me.p.y - y);
+        if (i > 240 && !d.me.grounded) expect(d.me.v.y).toBeGreaterThan(-6);
+      }
+      d.wait(1);
+      expect(d.me.wingT).toBe(0);
+      return top;
+    };
+    const glide = flight(() => false);
+    const steady = flight((i) => i % 48 < 6);
+    const mashing = flight((i) => i % 4 < 2);
+    expect(steady).toBeGreaterThan(glide + 5);
+    expect(mashing).toBeLessThan(45);
   });
 
   it('goo catches a rival but not its owner', () => {

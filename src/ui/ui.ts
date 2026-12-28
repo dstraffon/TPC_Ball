@@ -546,6 +546,7 @@ export class UI {
       : this.said && (this.saidT > 0 || helpless) ? this.said
       : watching !== me && !race.over ? `Watching ${this.name(watching)}<span>A and D switch${this.role === 'solo' ? ', Enter skips ahead' : ''}</span>`
       : b.state === 'finished' && !race.over ? (this.role === 'solo' ? 'Press Enter to skip ahead' : 'Waiting for the others')
+      : b.state === 'racing' && b.wingT > 3 ? 'Flap with Space'
       : battle ? this.battleLine(battle, b)
       : race.closing < 10 && !race.over && b.state !== 'finished' ? `${Math.ceil(race.closing)} s left to finish`
       : b.weapon >= 0 && !this.armed ? 'Fire it with E'
@@ -684,8 +685,8 @@ export class UI {
     const mine = who === me;
     const done = who < 0;
     const latest = d.picks.length - 1;
-    $('draft-title').textContent = done ? 'All picked!' : mine ? 'Your pick!' : `${this.names[who]} is choosing`;
-    $('draft-sub').textContent = done ? 'Upgrades last for the rest of the match.' : mine ? 'Choose with A and D or the arrow keys, then press Space. Clicking or pressing its number works too.' : match.mini ? `The winner of ${miniDef(match.mini.id).name} picks first.` : 'Last place picks first.';
+    $('draft-title').textContent = done ? 'All picked!' : mine ? (d.options.length - d.picks.length > 1 ? 'Your pick!' : 'Last one is yours!') : `${this.names[who]} is choosing`;
+    $('draft-sub').textContent = done ? 'Upgrades last for the rest of the match.' : mine && d.options.length - d.picks.length === 1 ? 'You pick last, so you get what is left. Press Space to take it.' : mine ? 'Choose with A and D or the arrow keys, then press Space. Clicking or pressing its number works too.' : match.mini ? `The winner of ${miniDef(match.mini.id).name} picks first.` : 'Last place picks first.';
     $('draft').classList.toggle('mine', mine);
     html('draft-order', d.order.map((i, k) => {
       const got = d.picks[k];
