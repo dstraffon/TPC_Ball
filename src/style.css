@@ -112,6 +112,16 @@ fieldset input:disabled { cursor: default; }
 fieldset span { display: block; white-space: nowrap; padding: 11px 12px 9px; border-radius: 99px; text-align: center; }
 fieldset input:checked + span { background: var(--ink); color: #fff; }
 fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-offset: 2px; }
+/* A setting on a sliding scale. The part up to the knob is filled in. */
+.volume { display: flex; align-items: center; gap: 12px; font-weight: 700; }
+.settings .volume { gap: 0; }
+.settings .volume span { width: 104px; flex: none; }
+.volume input { appearance: none; -webkit-appearance: none; flex: 1; height: 44px; margin: 0; background: none; cursor: pointer; border-radius: 99px; }
+.volume input::-webkit-slider-runnable-track { height: 14px; border-radius: 99px; background: linear-gradient(90deg, var(--ink) var(--at), #1a103024 var(--at)); }
+.volume input::-moz-range-track { height: 14px; border-radius: 99px; background: linear-gradient(90deg, var(--ink) var(--at), #1a103024 var(--at)); }
+.volume input::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; margin-top: -8px; border-radius: 50%; background: #f02bf0; border: 4px solid var(--ink); }
+.volume input::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #f02bf0; border: 4px solid var(--ink); }
+.volume output { width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
 #help .keys { display: grid; gap: 8px; margin: 20px 0 24px; }
 #help .keys li { gap: 7px; padding: 0; background: none; font-size: 17px; }
 #help .keys li > span { flex: none; display: flex; align-items: center; gap: 6px; width: 150px; }
@@ -261,6 +271,13 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
   #spin { --unit: min(92vw, 56vh); grid-template-columns: 1fr; align-content: center; justify-items: center; }
   #spin-text { order: 1; justify-items: center; text-align: center; min-height: 230px; align-content: start; }
 }
+
+/* The name of the song that just came on. On the right in the menus, and on the left in a round, where the speedometer has the right. */
+#song { position: fixed; right: 16px; bottom: 16px; z-index: 2; display: flex; align-items: center; gap: 9px; max-width: min(340px, calc(100vw - 32px)); padding: 8px 18px 6px 13px; border-radius: 99px; background: #1a1030e0; color: #fff; font-weight: 700; pointer-events: none; opacity: 0; visibility: hidden; transform: translateY(14px); transition: opacity .35s, transform .35s, visibility 0s .35s; }
+#song.up { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+#song svg { width: 18px; height: 18px; flex: none; margin-top: -2px; fill: #ff7dff; }
+#song span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-screen=hud] #song { right: auto; left: 16px; bottom: 96px; }
 
 /* HUD: small, still and out of the way, so the road gets the attention. */
 #hud { pointer-events: none; color: #fff; text-shadow: 0 1px 3px #1a1030cc; }
@@ -534,6 +551,9 @@ body:not(.mini) #call, body:not(.mini, .battle) #intro { display: none; }
   #champ-title { position: fixed; top: 20px; left: 16px; right: 16px; text-align: center; width: auto; }
 }
 #pause { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: #6d0f9ae6; color: #fff; }
+#pause .volume { width: min(320px, 90vw); }
+#pause .volume input::-webkit-slider-runnable-track { background: linear-gradient(90deg, #fff var(--at), #ffffff40 var(--at)); }
+#pause .volume input::-moz-range-track { background: linear-gradient(90deg, #fff var(--at), #ffffff40 var(--at)); }
 #pause .logo { width: 260px; }
 #pause h2 { font-size: 64px; }
 #pause .keys { max-width: 520px; justify-content: center; margin-bottom: 10px; }

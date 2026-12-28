@@ -46,6 +46,12 @@
         <label><input type="radio" name="target" value="100"><span>100</span></label>
         <label><input type="radio" name="target" value="150"><span>150</span></label>
       </fieldset>
+      <label class="volume"><span>Music</span><input type="range" id="music" min="0" max="100" step="5"><output for="music"></output></label>
+      <fieldset id="song-names">
+        <legend>Song names</legend>
+        <label><input type="radio" name="songs" value="on" checked><span>Show</span></label>
+        <label><input type="radio" name="songs" value="off"><span>Hide</span></label>
+      </fieldset>
     </div>
     <button class="go" id="settings-done">Done</button>
   </form>
@@ -101,7 +107,7 @@
       <li><span><kbd>E</kbd></span> Box weapon</li>
       <li><span><kbd>Tab</kbd></span> Hold for stats</li>
       <li><span><kbd>Esc</kbd></span> Pause</li>
-      <li><span><kbd>M</kbd></span> Sound on or off</li>
+      <li><span><kbd>M</kbd></span> Sound and music on or off</li>
     </ul>
     <button class="go" id="help-done" type="button">Got it</button>
   </div>
@@ -198,6 +204,7 @@
 </section>
 
 <div id="win" role="status"></div>
+<p id="song" role="status"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3l12-2v15.500a3.500 3.500 0 1 1-3-3.460V6.500l-6 1v11a3.500 3.500 0 1 1-3-3.460z"/></svg><span></span></p>
 
 <section id="results" class="screen">
   <div class="panel"><p class="round"></p><h2 id="results-title"></h2><p id="results-sub"></p><ol id="results-list"></ol><div id="record"></div><div class="choice"><button class="go" id="results-next">Go to the draft</button><button class="go alt" id="results-pick" type="button" hidden>Pick another</button></div></div>
@@ -222,6 +229,7 @@
     <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrow keys</li><li><kbd>Space</kbd> Jump</li><li><kbd>1</kbd>to<kbd>5</kbd> Abilities</li><li><kbd>E</kbd> Box weapon</li><li><kbd>Tab</kbd> Hold for stats</li>
   </ul>
   <button class="go" id="resume">Keep playing</button>
+  <label class="volume"><span>Music</span><input type="range" id="pause-music" min="0" max="100" step="5"><output for="pause-music"></output></label>
   <button class="plain" id="mute">Sound is on</button>
   <button class="plain" id="quit">Quit to title</button>
 </div>

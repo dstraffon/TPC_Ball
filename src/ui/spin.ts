@@ -80,13 +80,15 @@ export class Spinner {
     const step = 360 / slices.length;
     const win = slices.indexOf(to);
     const edge = `M0 0L${point(-step / 2, 96)}A96 96 0 0 1 ${point(step / 2, 96)}Z`;
+    // Many slices are narrow ones, so what is on them has to shrink.
+    const size = Math.min(1, 12.5 / slices.length);
     const slice = (t: Theme, i: number) => {
       const words = t.name.split(' ');
       // Two lines, as even as they can be.
       const [a, b] = words.length > 2 ? [`${words[0]} ${words[1]}`, words.slice(2).join(' ')] : [words[0], words[1] ?? ''];
       return `<g class="slice ${i === win ? 'won' : ''}" transform="rotate(${i * step})"><path d="${edge}" fill="${placeColor(t)}"/>
-        <g transform="translate(-91 -12.500) scale(.39)" stroke-width="3"><g class="emblem">${placeArt(t)}</g></g>
-        <text x="-62" y="${b ? -1 : 2.5}">${a}</text><text x="-62" y="7">${b}</text></g>`;
+        <g transform="translate(-91 0) scale(${(0.39 * Math.max(size, 0.86)).toFixed(3)}) translate(0 -32)" stroke-width="3"><g class="emblem">${placeArt(t)}</g></g>
+        <g transform="translate(${(-91 + 29 * Math.max(size, 0.86)).toFixed(1)} 0) scale(${size.toFixed(3)})"><text y="${b ? -1 : 2.5}">${a}</text><text y="7">${b}</text></g></g>`;
     };
     this.stage.innerHTML = `<svg class="wheel" viewBox="-116 -108 224 216" aria-hidden="true" stroke="${INK}" stroke-width="1.500" stroke-linejoin="round" stroke-linecap="round">
       <circle r="105" fill="var(--red)" stroke-width="2.500"/>

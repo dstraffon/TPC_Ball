@@ -10,7 +10,7 @@ This is a browser prototype. Play alone against three bots, or with up to three 
 npm install
 npm run dev      # play at the address it prints
 npm test         # rules, tracks and full simulated matches
-npm run build    # one self-contained file: dist/index.html
+npm run build    # dist/index.html, with the songs beside it in dist/music
 ```
 
 ## Controls
@@ -23,7 +23,7 @@ npm run build    # one self-contained file: dist/index.html
 | E | Fire the weapon from a yellow box |
 | Tab (hold) | Compare everyone's stats and upgrades |
 | Esc or P | Pause (online, the menu opens but the race goes on) |
-| M | Sound on or off |
+| M | Sound and music on or off |
 | A and D, or left and right | Once you have finished: watch someone else |
 | Enter | Skip ahead once you have finished |
 | W A S D or arrows, then Space or Enter | Choose an upgrade in the draft (1 to 4 picks one directly) |
@@ -43,9 +43,9 @@ npm run build    # one self-contained file: dist/index.html
 - Shortcuts are hidden and nothing points to them. Up to three pipes and cannons hang beside the road: a small gold star on the edge marks where to jump out to one, or roll off and drop to one below. They are always open. Each saves a second or two. There is also a thin bridge above a detour (a tiny purple pad throws you up), a thin road below a bend, and a spiral with a gap in its rail or another tiny pad. Thin roads have a hole to jump and a wrecking ball on guard. They are a gamble: fall off one and you are back at your last checkpoint.
 - Every course has at least one big contraption: a row of three lifts that take turns (a green lamp means the doors are open), or a plinko wall you clatter down behind glass, with five slots at the bottom. The slot with the gold star gives the biggest boost. Every course also has a moving floor: conveyor belts (green carries you forwards, red backwards) or giant turntables.
 - Green hoops are checkpoints, about every 150 m, and one only counts if you go through it. The finish works the same way: jump over it, and you have to go back through. Fall off or pop, and you go back to the furthest one you have been through, or to the start. A small line above your abilities says which one you just passed. Only the wrong mystery pipe can undo one. Fall three times without reaching the next one and you are carried on to it.
-- Before each round a wheel spins to pick the environment, and before each mini game a slot machine picks the game. Only places and games that have not come up yet are on them. Space, Enter or **Skip** stops them at once, and a second press starts the round. Online, only the host can skip.
+- Before each round a wheel spins to pick the racecourse, and before each mini game a slot machine picks the game. Only places and games that have not come up yet are on them. Space, Enter or **Skip** stops them at once, and a second press starts the round. Online, only the host can skip.
 - From the second race on, each race has a twist, such as giant balls, slippery roads or turbo speed.
-- A match visits every environment before one comes back: candyland, jungle, desert, neon city, Atlantis, snowy peaks, a volcano, the suburbs, a house where the cars are toy size (living room or kitchen), a haunted hollow, a moon base and a funfair. To stay in one, add its name to the address, such as `?place=house`. This does nothing online.
+- The wheel holds every racecourse in the level select, and a match visits them all before one comes back. Two of the same kind, such as two candylands, never follow each other. The kinds are candyland (five looks), jungle, desert, neon city, Atlantis, snowy peaks, a volcano, the suburbs, a house where the cars are toy size (living room or kitchen), a haunted hollow, a moon base and a funfair. To stay in one, add its name to the address, such as `?place=house`. This does nothing online.
 - Hits from rivals and abilities cost health. At zero you pop, then return with full health.
 - 1st to 4th place earn 10, 7, 4 and 2 points. The match ends as soon as a round takes someone to the target, and the most points wins. That is 70 unless you pick 30, 50, 100 or 150 under **Points to win** in the settings or the lobby. Reaching 70 takes 7 to 13 rounds. Level on points, the most wins counts, then the most 2nd places, and so on.
 - **Nutback Bonus:** win a race while 10 or more points behind the leader and you get 5 extra.
@@ -120,6 +120,16 @@ Snowball Fight, Hot Potato, Crown Thief, Egg Heist, Soccer and Flag Heist are se
 
 Colors tell racers apart, so no two are the same. If two friends want the same one, the earlier seat keeps it. Bots wear whatever is left, and they are balls if you are.
 
+## Music
+
+Every racecourse and every mini game has its own song, and the menus shuffle through five. A song that ends before its round does comes around again. Songs cross-fade, and it goes quiet while the wheel or the slot machine spins. The name of each new song shows in the corner for a few seconds.
+
+**Settings** has the music volume and a switch for the song names. The volume is in the pause menu too.
+
+What plays where is in `src/songs.ts`. To give a place or a game another song, change its line there. To add a song, put an mp3 in `public/music`, named after the id you give it in `SONGS`. The ones there are all levelled to -18 LUFS, with the silence at both ends cut off, so do the same to a new one or it will stand out.
+
+The page works without its `music` folder, only without music.
+
 ## Play with friends
 
 1. Choose **Play with friends**, type a name and press **Host a lobby**.
@@ -152,6 +162,8 @@ Add `?fps` to the address to see frames a second, how long the game itself works
 | `src/sim/mini.ts` | The list of mini games, their names and rules text, and which comes up when |
 | `src/sim/minis` | Rules and bots of each mini game. `base.ts` has what they share |
 | `src/render/minis.ts` | What each mini game looks like, with `minisMore.ts` and `minisStand.ts` for the newer ones and `miniKit.ts` for what they share |
+| `src/songs.ts` | The songs, and which place or mini game each one is for |
+| `src/music.ts` | Playing, fading and looping songs. `score` in `src/main.ts` says what is on when |
 | `src/sim/upgrades.ts` | Upgrades, base speed, jump, health and cooldowns |
 | `src/sim/track.ts` | Course pieces and how they are mixed |
 | `src/sim/toys.ts` | Loops, walls, dives, cannons and pipes, and the things that swing, spin, stomp and roll |
