@@ -10,7 +10,7 @@ This is a browser prototype. Play alone against three bots, or with up to three 
 npm install
 npm run dev      # play at the address it prints
 npm test         # rules, tracks and full simulated matches
-npm run build    # one self-contained file: dist/index.html
+npm run build    # dist/index.html, with the songs beside it in dist/music
 ```
 
 ## Controls
@@ -23,7 +23,7 @@ npm run build    # one self-contained file: dist/index.html
 | E | Fire the weapon from a yellow box |
 | Tab (hold) | Compare everyone's stats and upgrades |
 | Esc or P | Pause (online, the menu opens but the race goes on) |
-| M | Sound on or off |
+| M | Sound and music on or off |
 | A and D, or left and right | Once you have finished: watch someone else |
 | Enter | Skip ahead once you have finished |
 | W A S D or arrows, then Space or Enter | Choose an upgrade in the draft (1 to 5 picks one directly) |
@@ -120,6 +120,16 @@ Snowball Fight, Hot Potato, Crown Thief, Egg Heist, Soccer and Flag Heist are se
 
 Colors tell racers apart, so no two are the same. If two friends want the same one, the earlier seat keeps it. Bots wear whatever is left, and they are balls if you are.
 
+## Music
+
+Every racecourse and every mini game has its own song, and the menus shuffle through five. A song that ends before its round does comes around again. Songs cross-fade, and it goes quiet while the wheel or the slot machine spins. The name of each new song shows in the corner for a few seconds.
+
+**Settings** has the music volume and a switch for the song names. The volume is in the pause menu too.
+
+What plays where is in `src/songs.ts`. To give a place or a game another song, change its line there. To add a song, put an mp3 in `public/music`, named after the id you give it in `SONGS`. The ones there are all levelled to -18 LUFS, with the silence at both ends cut off, so do the same to a new one or it will stand out.
+
+The page works without its `music` folder, only without music.
+
 ## Play with friends
 
 1. Choose **Play with friends**, type a name and press **Host a lobby**.
@@ -152,6 +162,8 @@ Add `?fps` to the address to see frames a second, how long the game itself works
 | `src/sim/mini.ts` | The list of mini games, their names and rules text, and which comes up when |
 | `src/sim/minis` | Rules and bots of each mini game. `base.ts` has what they share |
 | `src/render/minis.ts` | What each mini game looks like, with `minisMore.ts` and `minisStand.ts` for the newer ones and `miniKit.ts` for what they share |
+| `src/songs.ts` | The songs, and which place or mini game each one is for |
+| `src/music.ts` | Playing, fading and looping songs. `score` in `src/main.ts` says what is on when |
 | `src/sim/upgrades.ts` | Upgrades, base speed, jump, health and cooldowns |
 | `src/sim/track.ts` | Course pieces and how they are mixed |
 | `src/sim/toys.ts` | Loops, walls, dives, cannons and pipes, and the things that swing, spin, stomp and roll |
