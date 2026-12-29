@@ -25,6 +25,8 @@ export class Pace {
   /** How long frames took before the latest step down, while that is being judged. */
   private before = 0;
   private useless = 0;
+  /** The step to go back to if the latest one down turns out useless. */
+  private from = 0;
   /** Steps that turned out to be too sharp, and how often. */
   private failed = STEPS.map(() => 0);
 
@@ -47,14 +49,16 @@ export class Pace {
     if (this.before && usual > this.before * HELPED) {
       this.before = 0;
       this.useless++;
-      this.step--;
+      this.step = this.from;
       return true;
     }
     this.before = 0;
     if (usual <= SLOW || this.useless >= TRIES || this.step === STEPS.length - 1) return false;
     this.before = usual;
     this.failed[this.step]++;
-    this.step++;
+    this.from = this.step;
+    // Screens show a frame at every beat or every other one, so a small gain may not show at all. Then only a big one tells.
+    this.step = this.useless ? STEPS.length - 1 : this.step + 1;
     return true;
   }
 

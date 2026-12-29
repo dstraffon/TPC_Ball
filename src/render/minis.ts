@@ -35,6 +35,7 @@ import { scenery } from './scenery';
 import { paintSkin } from './skins';
 import { box, canvasTexture, orb, part, prop, tube } from './scenery/kit';
 import { Theme } from './theme';
+import { Face, Tiles } from './tiles';
 
 /** Where the camera hangs: high, tilted, and far enough back for the whole floor to fit. */
 export const MINI_FOV = 38;
@@ -194,12 +195,11 @@ function fence(half: number, theme: Theme): THREE.Mesh {
 
 class PanicAct implements Act {
   group = new THREE.Group();
-  private tiles: THREE.Mesh[] = [];
-  private faces: THREE.Material[][];
+  private floor: Tiles;
 
   constructor(private game: Panic, theme: Theme, private calm: boolean) {
     const side = lambert(theme.side);
-    this.faces = CALLS.map((k) => {
+    const faces = CALLS.map((k): Face => {
       const top = new THREE.MeshLambertMaterial({
         map: canvasTexture(128, 128, (c) => {
           c.fillStyle = k.color;
@@ -213,23 +213,17 @@ class PanicAct implements Act {
           c.fill(new Path2D(k.shape));
         }),
       });
-      return [side, side, top, side, side, side];
+      return [top, side];
     });
-    const g = new THREE.BoxGeometry(PANIC_TILE - 0.1, 1, PANIC_TILE - 0.1).translate(0, -0.5, 0);
-    for (let i = 0; i < PANIC_GRID ** 2; i++) {
-      const o = new THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>(g, this.faces[0]);
-      const p = game.middle(i);
-      o.position.set(p.x, 0, p.z);
-      this.tiles.push(o);
-      this.group.add(o);
-    }
+    this.floor = new Tiles(faces, PANIC_TILE - 0.1, 1, Array.from({ length: PANIC_GRID ** 2 }, (_, i) => game.middle(i)));
+    this.group.add(this.floor.group);
   }
 
   update(time: number) {
     const c = this.game.now;
     const t = time - c.drop;
-    this.tiles.forEach((o, i) => {
-      o.material = this.faces[c.tiles[i]];
+    this.floor.tiles.forEach((o, i) => {
+      o.face = c.tiles[i];
       const safe = c.tiles[i] === c.color;
       // They shiver before they go, and pop back up after.
       const nervous = !this.calm && !safe && time > c.call && t < 0 && t > -0.5;
@@ -238,6 +232,7 @@ class PanicAct implements Act {
       const pop = Math.min(1, (time - c.show) / 0.3);
       o.scale.setScalar(c.show > 0 ? Math.max(0.01, 0.6 + 0.4 * pop) : 1);
     });
+    this.floor.lay();
   }
 }
 
@@ -366,37 +361,32 @@ function paintFace(i: number) {
 
 class PaintAct implements Act {
   group = new THREE.Group();
-  private tiles: { o: THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>; owner: number; t: number }[] = [];
-  private faces: THREE.Material[][];
+  private floor: Tiles;
+  /** How far each tile has settled since it was last painted. */
+  private settled: number[];
   private buckets = new Map<number, THREE.Object3D>();
 
   constructor(private game: Paint, theme: Theme) {
-    const face = (top: THREE.Material, side: THREE.Material) => [side, side, top, side, side, side];
-    this.faces = [face(lambert('#fffaf0'), lambert(theme.side)), ...RACERS.map((r, i) => face(new THREE.MeshPhongMaterial({ map: paintFace(i), shininess: 60 }), lambert(r.color)))];
-    const g = new THREE.BoxGeometry(PAINT_TILE - 0.08, 0.8, PAINT_TILE - 0.08).translate(0, -0.4, 0);
-    for (let i = 0; i < PAINT_GRID ** 2; i++) {
-      const o = new THREE.Mesh(g, this.faces[0]);
-      const p = game.middle(i);
-      o.position.set(p.x, 0, p.z);
-      this.tiles.push({ o, owner: -1, t: 1 });
-      this.group.add(o);
-    }
+    const faces: Face[] = [[lambert('#fffaf0'), lambert(theme.side)], ...RACERS.map((r, i): Face => [new THREE.MeshPhongMaterial({ map: paintFace(i), shininess: 60 }), lambert(r.color)])];
+    this.floor = new Tiles(faces, PAINT_TILE - 0.08, 0.8, Array.from({ length: PAINT_GRID ** 2 }, (_, i) => game.middle(i)));
+    this.settled = this.floor.tiles.map(() => 1);
+    this.group.add(this.floor.group);
     const bed = new THREE.Mesh(new THREE.BoxGeometry(PAINT_GRID * PAINT_TILE, 0.8, PAINT_GRID * PAINT_TILE), lambert(theme.side));
     bed.position.y = -0.9;
     this.group.add(bed);
   }
 
   update(time: number, dt: number) {
-    this.tiles.forEach((t, i) => {
-      const owner = this.game.owner[i];
-      if (owner !== t.owner) {
-        t.owner = owner;
-        t.t = 0;
-        t.o.material = this.faces[owner + 1];
+    this.floor.tiles.forEach((o, i) => {
+      const face = this.game.owner[i] + 1;
+      if (face !== o.face) {
+        o.face = face;
+        this.settled[i] = 0;
       }
-      t.t = Math.min(1, t.t + dt / 0.25);
-      t.o.position.y = 0.06 + 0.2 * Math.sin(t.t * Math.PI);
+      this.settled[i] = Math.min(1, this.settled[i] + dt / 0.25);
+      o.position.y = 0.06 + 0.2 * Math.sin(this.settled[i] * Math.PI);
     });
+    this.floor.lay();
     const live = new Set(this.game.buckets.map((b) => b.id));
     for (const [id, o] of this.buckets)
       if (!live.has(id)) {

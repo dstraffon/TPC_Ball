@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { Theme } from './theme';
 
-/** A dome that follows the camera. Set `uniforms.time` to move the northern lights. */
-export const sky = (theme: Theme) =>
-  new THREE.Mesh(
+/** A dome that follows the camera. It is drawn after everything solid and behind it all, so that only the sky one can see costs anything.
+ * Set `uniforms.time` to move the northern lights. */
+export function sky(theme: Theme) {
+  const dome = new THREE.Mesh(
     new THREE.SphereGeometry(600, 32, 20),
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
@@ -13,7 +14,7 @@ export const sky = (theme: Theme) =>
         top: { value: new THREE.Color(theme.skyTop) }, low: { value: new THREE.Color(theme.skyLow) }, glow: { value: new THREE.Color(theme.glow) },
         stars: { value: theme.stars ? 1 : 0 }, aurora: { value: theme.aurora ? 1 : 0 }, time: { value: 0 },
       },
-      vertexShader: 'varying vec3 dir; void main(){ dir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      vertexShader: 'varying vec3 dir; void main(){ dir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w * 0.999999; }',
       fragmentShader: `
         uniform vec3 top, low, glow; uniform float stars, aurora, time; varying vec3 dir;
         float hash(vec3 p) { p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -35,3 +36,6 @@ export const sky = (theme: Theme) =>
         }`,
     }),
   );
+  dome.renderOrder = 1;
+  return dome;
+}

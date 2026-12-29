@@ -10,6 +10,7 @@ import { Music, shuffled } from './music';
 import { ColorId, RACERS, Style, USUAL, cleanStyle, dress, painted, settle } from './racers';
 import { logoReady, logoUrl } from './render/logo';
 import { CLOUDS, findTheme, pickTheme, themeNamed } from './render/theme';
+import { QUALITIES } from './render/quality';
 import { View } from './render/view';
 import { FromGuest, FromHost, Phase, Seat, Sync, VERSION, checkSync, cleanName } from './net/protocol';
 import { Link, Room, cleanCode, hostRoom, joinRoom } from './net/room';
@@ -48,7 +49,19 @@ const levels = new Levels();
 const courses = new Courses();
 const sound = new Sound();
 const music = new Music((id) => `music/${id}.mp3`);
-const view = new View(document.getElementById('view') as HTMLCanvasElement);
+type Saved = 'name' | 'bots' | 'play' | 'target' | 'players' | 'fill' | 'maps' | 'music' | 'songs' | 'quality';
+const store = {
+  get(key: Saved) {
+    try { return localStorage.getItem(`tpc-ball-${key}`) ?? ''; } catch { return ''; }
+  },
+  set(key: Saved, v: string) {
+    try { localStorage.setItem(`tpc-ball-${key}`, v); } catch { /* Private windows may refuse. */ }
+  },
+};
+
+/** How good the picture looks. Everyone picks this for their own computer. */
+const savedQuality = QUALITIES.find((q) => q === store.get('quality')) ?? 'auto';
+const view = new View(document.getElementById('view') as HTMLCanvasElement, savedQuality);
 
 let screen: Screen = 'title';
 let difficulty: Difficulty = 'normal';
@@ -95,16 +108,6 @@ let online:
 let stopTicker = () => {};
 /** Counts attempts to get online, so an abandoned one cannot finish later. */
 let attempt = 0;
-
-type Saved = 'name' | 'bots' | 'play' | 'target' | 'players' | 'fill' | 'maps' | 'music' | 'songs';
-const store = {
-  get(key: Saved) {
-    try { return localStorage.getItem(`tpc-ball-${key}`) ?? ''; } catch { return ''; }
-  },
-  set(key: Saved, v: string) {
-    try { localStorage.setItem(`tpc-ball-${key}`, v); } catch { /* Private windows may refuse. */ }
-  },
-};
 
 /** Our own settings, from last time or from before a host's took over. */
 function loadSettings() {
@@ -822,6 +825,12 @@ courses.onDone = (names) => {
   maps = names;
   keep('maps', names.join('|'));
   show('rules');
+};
+ui.quality(savedQuality);
+ui.onQuality = (q) => {
+  store.set('quality', q);
+  ui.quality(q);
+  view.setQuality(q);
 };
 ui.onMusic = (percent) => {
   store.set('music', String(percent));

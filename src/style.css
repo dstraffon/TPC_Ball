@@ -123,6 +123,7 @@ fieldset input:disabled { cursor: default; }
 fieldset span { display: block; white-space: nowrap; padding: 11px 12px 9px; border-radius: 99px; text-align: center; }
 fieldset input:checked + span { background: var(--ink); color: #fff; }
 fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-offset: 2px; }
+#quality-note { margin: -6px 0 0 104px; font-size: 15px; }
 /* A setting on a sliding scale. The part up to the knob is filled in. */
 .volume { display: flex; align-items: center; gap: 12px; font-weight: 700; }
 .settings .volume { gap: 0; }
@@ -644,10 +645,14 @@ body:not(.mini) #call, body:not(.mini, .battle) #intro { display: none; }
 }
 /* In a short window the table covers the podium, so it goes beside the button instead of over the scores. */
 @media (max-width: 1000px) and (max-height: 700px) { #champion #ki { right: 18%; top: auto; bottom: 26px; } }
-#pause { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px; background: #6d0f9ae6; color: #fff; }
+#pause { position: fixed; inset: 0; overflow: auto; display: grid; place-content: safe center center; justify-items: center; gap: 14px; background: #6d0f9ae6; color: #fff; }
 #pause .volume { width: min(320px, 90vw); }
 #pause .volume input::-webkit-slider-runnable-track { background: linear-gradient(90deg, #fff var(--at), #ffffff40 var(--at)); }
 #pause .volume input::-moz-range-track { background: linear-gradient(90deg, #fff var(--at), #ffffff40 var(--at)); }
+#pause fieldset { width: min(440px, 92vw); }
+#pause fieldset label { background: #ffffff26; }
+#pause legend { width: auto; margin-right: 12px; }
+#pause fieldset input:checked + span { background: #fff; color: var(--ink); }
 #pause .logo { width: 260px; }
 #pause h2 { font-size: 64px; }
 #pause .keys { max-width: 520px; justify-content: center; margin-bottom: 10px; }

@@ -10,6 +10,7 @@ import { discard } from './discard';
 import { Act, INK, TAU, Tag, flatPaint, lambert, painted, pillar, rail, shiny } from './miniKit';
 import { box, canvasTexture, cone, orb, part, prop, tube } from './scenery/kit';
 import { Theme } from './theme';
+import { Face, Tiles } from './tiles';
 
 /* ---- Thin Ice ---- */
 
@@ -46,34 +47,28 @@ function iceFace(cracks: number) {
 
 export class IceAct implements Act {
   group = new THREE.Group();
-  private tiles: THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>[] = [];
-  private faces: THREE.Material[][];
+  private floor: Tiles;
 
   constructor(private game: Ice, private calm: boolean) {
     const side = shiny('#5fb9e6');
-    this.faces = [0, 1, 2].map((n) => [side, side, new THREE.MeshPhongMaterial({ map: iceFace(n), shininess: 140 }), side, side, side]);
-    const g = new THREE.BoxGeometry(ICE_TILE - 0.1, 0.9, ICE_TILE - 0.1).translate(0, -0.45, 0);
-    for (let i = 0; i < ICE_GRID ** 2; i++) {
-      const o = new THREE.Mesh(g, this.faces[0]);
-      const p = game.middle(i);
-      o.position.set(p.x, 0, p.z);
-      this.tiles.push(o);
-      this.group.add(o);
-    }
+    const faces = [0, 1, 2].map((n): Face => [new THREE.MeshPhongMaterial({ map: iceFace(n), shininess: 140 }), side]);
+    this.floor = new Tiles(faces, ICE_TILE - 0.1, 0.9, Array.from({ length: ICE_GRID ** 2 }, (_, i) => game.middle(i)));
+    this.group.add(this.floor.group);
   }
 
   update(time: number) {
-    this.tiles.forEach((o, i) => {
+    this.floor.tiles.forEach((o, i) => {
       const t = this.game.broken(i);
       const holds = t === null || t < 0;
       // Comes back small first, a sign that it will soon hold again.
       const back = holds ? 1 : t - this.game.thaw + 0.7;
       o.visible = holds || t < 0.8 || back > 0;
-      o.material = this.faces[t === null || back < 1 && back > 0 ? 0 : t < -ICE_HOLDS / 2 ? 1 : 2];
+      o.face = t === null || back < 1 && back > 0 ? 0 : t < -ICE_HOLDS / 2 ? 1 : 2;
       o.scale.setScalar(!holds && back > 0 ? 0.15 + 0.7 * back : 1);
       o.position.y = t === null || back > 0 && !holds ? 0 : t < 0 ? (this.calm ? 0 : Math.sin(time * 60 + i) * 0.05) - 0.05 : -30 * t * t;
       o.rotation.x = holds || back > 0 ? 0 : t * ((i % 3) - 1);
     });
+    this.floor.lay();
   }
 }
 

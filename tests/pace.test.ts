@@ -28,6 +28,13 @@ describe('sharpness', () => {
     expect(p.scale).toBe(1);
   });
 
+  it('finds out on a screen that only shows every other frame that far fewer pixels would do', () => {
+    const p = new Pace();
+    // Drawing takes 28 ms when sharp, and what misses a beat waits for the next.
+    play(p, 600, (s) => (28 * s * s > 16 ? 33.3 : 16.7));
+    expect(p.scale).toBe(0.5);
+  });
+
   it('tries being sharper again in a new round, but not for ever', () => {
     const p = new Pace();
     let ups = 0;
