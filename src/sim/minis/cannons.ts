@@ -4,13 +4,13 @@ import { Vec3, addScaled, v3 } from '../vec';
 import { Brain, Mini, Wish } from './base';
 
 /** Cannon Alley: cannons all around take aim, then fire straight across. */
-export const LANES = 7;
+export const LANES = 8;
 export const LANE_GAP = 3.1;
 export const SHOT_R = 0.95;
 /** How long a cannon glows before it fires. */
 export const AIMING = 1.05;
-export const MUZZLE = 14.5;
-const HALF = 11;
+export const MUZZLE = 16;
+const HALF = 12.5;
 
 export interface Shot {
   /** Which side it stands on: 0 to 3, going round. */
@@ -34,8 +34,8 @@ export class Cannons extends Mini {
   /** Everything that will be fired, in order. The same for everyone, from the seed. */
   readonly shots: Shot[] = [];
 
-  constructor(seed: number) {
-    super(seed, { half: HALF }, 3, 6);
+  constructor(seed: number, players = 4) {
+    super(seed, players, { half: HALF }, 3, 7);
     const rng = new Rng(seed ^ 0xca9707);
     let side = rng.int(0, 3);
     for (let t = 1.6, n = 0; t < 95; n++, t += Math.max(0.3, 1.5 - t * 0.03)) {

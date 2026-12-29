@@ -4,7 +4,7 @@ import { Vec3, v3 } from '../vec';
 import { Brain, Mini, Wish, flat } from './base';
 
 /** Color Panic: a color is called, and every other tile drops away. */
-export const PANIC_GRID = 8;
+export const PANIC_GRID = 9;
 export const PANIC_TILE = 3;
 /** How many colors there are. Each has a shape too, so they can be told apart without color. */
 export const PANIC_COLORS = 4;
@@ -27,8 +27,8 @@ export class Panic extends Mini {
   readonly kind = 'last';
   private calls: Call[] = [];
 
-  constructor(seed: number) {
-    super(seed, { half: (PANIC_GRID * PANIC_TILE) / 2 }, 3);
+  constructor(seed: number, players = 4) {
+    super(seed, players, { half: (PANIC_GRID * PANIC_TILE) / 2 }, 3);
   }
 
   /** The n-th call. Everyone works out the same ones from the seed. */
@@ -40,7 +40,7 @@ export class Panic extends Mini {
       const drop = call + Math.max(0.8, 3.4 * 0.89 ** k);
       let color = rng.int(0, PANIC_COLORS - 1);
       if (k && color === this.calls[k - 1].color) color = (color + 1) % PANIC_COLORS;
-      const safe = Math.max(1, Math.round(15 * 0.8 ** k));
+      const safe = Math.max(1, Math.round(19 * 0.8 ** k));
       const spots = rng.shuffle(Array.from({ length: PANIC_GRID ** 2 }, (_, i) => i));
       const tiles: number[] = [];
       spots.forEach((s, i) => (tiles[s] = i < safe ? color : (color + 1 + (i % (PANIC_COLORS - 1))) % PANIC_COLORS));

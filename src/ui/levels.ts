@@ -37,7 +37,7 @@ export class Levels {
     $('level-races').innerHTML = PLACES.map(place).join('');
     $('level-games').innerHTML = MINI_IDS.map((id) => {
       const def = miniDef(id);
-      return tile(`g${id}`, gameIcon(id), def.name, def.team ? '2 against 2' : '');
+      return tile(`g${id}`, gameIcon(id), def.name, def.team ? 'Two teams' : '');
     }).join('');
     this.tab();
     (this.tiles().find((t) => t.dataset.id === this.last) ?? this.tiles()[0]).focus();

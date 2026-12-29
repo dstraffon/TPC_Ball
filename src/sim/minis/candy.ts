@@ -27,14 +27,14 @@ export class Candy extends Mini {
   readonly falling: Falling[] = [];
   readonly taken: boolean[] = [];
 
-  constructor(seed: number) {
-    super(seed, { half: 12, walls: true });
+  constructor(seed: number, players = 4) {
+    super(seed, players, { half: 13.5, walls: true });
     const rng = new Rng(seed ^ 0xca4d1);
     // Comes down ever thicker.
-    for (let t = CANDY_FALL + 0.3; t < this.limit - 0.6; t += 0.52 - 0.3 * (t / this.limit)) {
+    for (let t = CANDY_FALL + 0.3; t < this.limit - 0.6; t += 0.44 - 0.25 * (t / this.limit)) {
       const roll = rng.next();
       const kind = roll < 0.09 ? 'star' : roll < 0.09 + (t < 6 ? 0.1 : 0.27) ? 'bomb' : 'candy';
-      this.falling.push({ kind, x: rng.range(-10.6, 10.6), z: rng.range(-10.6, 10.6), at: t });
+      this.falling.push({ kind, x: rng.range(-12, 12), z: rng.range(-12, 12), at: t });
     }
   }
 
@@ -103,7 +103,7 @@ export class Candy extends Mini {
       const over = bombs.find((f) => flat(f, b.p) < CANDY_BLAST + 0.9);
       if (over && !heedless) {
         const d = flat(over, b.p) || 1;
-        const lim = 10.5;
+        const lim = this.area.half - 1.5;
         const to = v3(over.x + ((b.p.x - over.x) / d) * 6, 0, over.z + ((b.p.z - over.z) / d) * 6);
         // Backed into a wall: along it instead.
         if (Math.abs(to.x) > lim) to.z += (over.z > 0 ? -1 : 1) * 4;

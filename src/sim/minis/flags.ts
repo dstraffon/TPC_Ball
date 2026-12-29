@@ -5,9 +5,9 @@ import { TEAMS } from '../../teams';
 import { TeamMini } from './team';
 
 /** Flag Heist: carry the other side's flag home. Touch a thief to send the flag back. */
-export const BASE_X = 11.5;
+export const BASE_X = 13.2;
 export const BASE_R = 2.5;
-export const FLAG_POSTS = [[0, -8.5, 1.5], [0, 8.5, 1.5], [-5, -3, 1.2], [5, 3, 1.2], [-5, 6, 1.2], [5, -6, 1.2]].map(([x, z, r]) => ({ x, z, r }));
+export const FLAG_POSTS = [[0, -9.6, 1.5], [0, 9.6, 1.5], [-5.7, -3.4, 1.2], [5.7, 3.4, 1.2], [-5.7, 6.8, 1.2], [5.7, -6.8, 1.2]].map(([x, z, r]) => ({ x, z, r }));
 export const FLAGS_ENOUGH = 5;
 /** A flag that just came home cannot be taken for a moment. */
 const RESTS = 1.6;
@@ -20,8 +20,8 @@ export class Flags extends TeamMini {
   carrier = [-1, -1];
   rest = [0, 0];
 
-  constructor(seed: number) {
-    super(seed, { half: 15, walls: true, posts: FLAG_POSTS });
+  constructor(seed: number, players = 4) {
+    super(seed, players, { half: 17, walls: true, posts: FLAG_POSTS });
     for (const b of this.balls) this.line(b);
   }
 
@@ -33,7 +33,7 @@ export class Flags extends TeamMini {
     this.rest = this.rest.map(next);
   }
   protected paceOf(b: Ball) {
-    return this.carrier.includes(b.id) ? 0.97 : 1;
+    return super.paceOf(b) * (this.carrier.includes(b.id) ? 0.97 : 1);
   }
 
   base(side: number) {
@@ -41,7 +41,7 @@ export class Flags extends TeamMini {
   }
   private line(b: Ball) {
     const s = this.sides[b.id];
-    this.put(b, v3(this.base(s).x, b.stats.radius, this.slot(b.id) ? 8 : -8));
+    this.put(b, v3(this.base(s).x, b.stats.radius, [-9, 9, 0][this.slot(b.id)]));
     b.yaw = b.prevYaw = ((s ? -1 : 1) * Math.PI) / 2;
   }
 

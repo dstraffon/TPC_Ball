@@ -6,7 +6,8 @@ const person = (s: Partial<Style> | null) => ({ human: true, style: s && { ...US
 
 describe('who wears what', () => {
   it('leaves everyone in their usual look until they choose', () => {
-    expect(settle([person(null), bot, bot, bot])).toEqual(USUAL);
+    expect(settle([person(null), bot, bot, bot])).toEqual(USUAL.slice(0, 4));
+    expect(settle([person(null), bot, bot, bot, bot])).toEqual(USUAL);
   });
 
   it('gives a person their pick and moves the bot that had it', () => {

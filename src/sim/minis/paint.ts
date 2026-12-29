@@ -4,13 +4,13 @@ import { Vec3, v3 } from '../vec';
 import { Brain, Mini, Wish, flat } from './base';
 
 /** Paint Party: tiles take the color of whoever rolled over them last. */
-export const PAINT_GRID = 10;
+export const PAINT_GRID = 11;
 export const PAINT_TILE = 2.4;
 const BUCKET_EVERY = 5;
 const BUCKETS = 3;
 const SPLASH = 4.4;
-/** Tiles sent in one number: base 5 fits this many in a 32-bit float. */
-const PER = 10;
+/** Tiles sent in one number: base 6 fits this many in a 32-bit float. */
+const PER = 9;
 
 export interface Bucket {
   id: number;
@@ -25,13 +25,13 @@ export class Paint extends Mini {
   buckets: Bucket[] = [];
   private poured = 0;
 
-  constructor(seed: number) {
-    super(seed, { half: (PAINT_GRID * PAINT_TILE) / 2, walls: true }, 1, 12);
+  constructor(seed: number, players = 4) {
+    super(seed, players, { half: (PAINT_GRID * PAINT_TILE) / 2, walls: true }, 1, 13.5);
   }
 
   protected packGame() {
     const out = [this.poured, this.buckets.length, ...this.buckets.flatMap((b) => [b.id, b.p.x, b.p.z])];
-    for (let i = 0; i < this.owner.length; i += PER) out.push(this.owner.slice(i, i + PER).reduceRight((n, o) => n * 5 + o + 1, 0));
+    for (let i = 0; i < this.owner.length; i += PER) out.push(this.owner.slice(i, i + PER).reduceRight((n, o) => n * 6 + o + 1, 0));
     return out;
   }
   protected unpackGame(next: () => number) {
@@ -39,7 +39,7 @@ export class Paint extends Mini {
     this.buckets = Array.from({ length: next() }, () => ({ id: next(), p: v3(next(), 0, next()) }));
     for (let i = 0; i < this.owner.length; i += PER) {
       let n = next();
-      for (let k = 0; k < PER; k++, n = Math.floor(n / 5)) this.owner[i + k] = (n % 5) - 1;
+      for (let k = 0; k < PER && i + k < this.owner.length; k++, n = Math.floor(n / 6)) this.owner[i + k] = (n % 6) - 1;
     }
   }
 
@@ -55,7 +55,7 @@ export class Paint extends Mini {
   protected play(dt: number) {
     if (this.time >= (this.poured + 1) * BUCKET_EVERY && this.poured < 8) {
       const rng = new Rng((this.seed ^ Math.imul(this.poured + 3, 0x9e3779b1)) >>> 0);
-      if (this.buckets.length < BUCKETS) this.buckets.push({ id: this.poured, p: v3(rng.range(-9.5, 9.5), 0, rng.range(-9.5, 9.5)) });
+      if (this.buckets.length < BUCKETS) this.buckets.push({ id: this.poured, p: v3(rng.range(-10.7, 10.7), 0, rng.range(-10.7, 10.7)) });
       this.poured++;
     }
     for (const b of this.balls) {

@@ -3,7 +3,7 @@ import { Vec3, v3 } from '../vec';
 import { Brain, Mini, Wish, flat } from './base';
 
 /** Thin Ice: every tile you touch breaks a moment later. They freeze over again, but ever more slowly. */
-export const ICE_GRID = 8;
+export const ICE_GRID = 9;
 export const ICE_TILE = 3;
 /** From the first touch to the break. */
 export const ICE_HOLDS = 0.75;
@@ -13,8 +13,8 @@ export class Ice extends Mini {
   /** When each tile was first touched, or -1 while it is whole. */
   touched: number[] = Array(ICE_GRID ** 2).fill(-1);
 
-  constructor(seed: number) {
-    super(seed, { half: (ICE_GRID * ICE_TILE) / 2 }, 3);
+  constructor(seed: number, players = 4) {
+    super(seed, players, { half: (ICE_GRID * ICE_TILE) / 2 }, 3);
   }
 
   protected packGame() {

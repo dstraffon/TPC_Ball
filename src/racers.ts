@@ -36,7 +36,7 @@ export const SKINS = {
   camo: 'Camo',
   plain: 'Plain',
 } as const;
-/** Far enough apart to tell four racers from each other at a glance. The accent paints the skin. */
+/** Far enough apart to tell five racers from each other at a glance. The accent paints the skin. */
 export const COLORS = {
   red: { name: 'Red', color: '#ff3b2f', accent: '#ffffff' },
   amber: { name: 'Amber', color: '#ffb300', accent: '#7a2e00' },
@@ -79,9 +79,10 @@ export const USUAL: Style[] = [
   { car: 'van', hat: 'top', skin: 'stripes', color: 'amber' },
   { car: 'bubble', hat: 'propeller', skin: 'dots', color: 'violet' },
   { car: 'truck', hat: 'crown', skin: 'zigzag', color: 'teal' },
+  { car: 'shark', hat: 'cowboy', skin: 'checks', color: 'sky' },
 ];
-/** Looks by seat, as they are right now: `dress` changes them. A human in a seat brings their own name; the names here are for bots. */
-export const RACERS: Racer[] = ['You', 'Biscuit', 'Gumdrop', 'Wobbles'].map((name, i) => painted(name, USUAL[i]));
+/** Looks by seat for as many as can ever play, as they are right now: `dress` changes them. A human in a seat brings their own name; the names here are for bots. */
+export const RACERS: Racer[] = ['You', 'Biscuit', 'Gumdrop', 'Wobbles', 'Noodle'].map((name, i) => painted(name, USUAL[i]));
 
 /** A style from storage or another player, or null if it is not one. */
 export function cleanStyle(s: unknown): Style | null {

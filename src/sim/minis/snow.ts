@@ -9,7 +9,7 @@ const RELOAD = 0.5;
 const FLIES = 0.85;
 /** Throws bend this far towards whoever is nearly in front, in radians. */
 const HELP = 0.4;
-export const SNOW_POSTS = [[0, 0, 1.7], [-8.5, -4, 1.2], [8.5, 4, 1.2], [4, -8.5, 1.2], [-4, 8.5, 1.2]].map(([x, z, r]) => ({ x, z, r }));
+export const SNOW_POSTS = [[0, 0, 1.7], [-9.6, -4.5, 1.2], [9.6, 4.5, 1.2], [4.5, -9.6, 1.2], [-4.5, 9.6, 1.2]].map(([x, z, r]) => ({ x, z, r }));
 
 export interface Snowball {
   id: number;
@@ -25,11 +25,11 @@ export class Snow extends Mini {
   readonly behind = true;
   flying: Snowball[] = [];
   /** Seconds until each ball can throw again. */
-  reload = [0, 0, 0, 0];
+  reload = this.balls.map(() => 0);
   private thrown = 0;
 
-  constructor(seed: number) {
-    super(seed, { half: 15.5, walls: true, posts: SNOW_POSTS }, 1, 17.5);
+  constructor(seed: number, players = 4) {
+    super(seed, players, { half: 17.5, walls: true, posts: SNOW_POSTS }, 1, 20);
   }
 
   protected packGame() {

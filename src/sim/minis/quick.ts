@@ -25,10 +25,10 @@ export class Quick extends Stand {
   readonly limit = QUICK_ROUND * QUICK_ROUNDS;
   private readonly calls: Call[];
   /** Seconds from the signal to each racer's press. */
-  react = [WAITING, WAITING, WAITING, WAITING];
+  react = this.balls.map(() => WAITING);
 
-  constructor(seed: number) {
-    super(seed, { half: 12, walls: true }, [-7.5, -2.5, 2.5, 7.5].map((x) => ({ x, z: 5 })));
+  constructor(seed: number, players = 4) {
+    super(seed, players, 6);
     const rng = new Rng(seed ^ 0x9d1c);
     this.calls = Array.from({ length: QUICK_ROUNDS }, (_, i) => {
       const green = rng.range(1.8, 4.3);

@@ -7,7 +7,7 @@ import { BALLOON_ROUND, Balloon } from '../src/sim/minis/balloon';
 import { Beach } from '../src/sim/minis/beach';
 import { Cannons, HEADINGS, laneOffset } from '../src/sim/minis/cannons';
 import { Crown } from '../src/sim/minis/crown';
-import { Eggs, NESTS } from '../src/sim/minis/eggs';
+import { Eggs } from '../src/sim/minis/eggs';
 import { ICE_HOLDS, Ice } from '../src/sim/minis/ice';
 import { Paint } from '../src/sim/minis/paint';
 import { Panic } from '../src/sim/minis/panic';
@@ -24,6 +24,8 @@ import { TeamMini } from '../src/sim/minis/team';
 import { TUG_BEATS, Tug } from '../src/sim/minis/tug';
 import { Snow } from '../src/sim/minis/snow';
 import { Input, TICK, noInput } from '../src/sim/race';
+import { SIZES } from '../src/sim/match';
+import { emptyLoadout } from '../src/sim/upgrades';
 import { v3 } from '../src/sim/vec';
 
 const idle = () => [0, 1, 2, 3].map(noInput);
@@ -33,7 +35,7 @@ const run = (m: Mini, until: number, inputs: () => Input[] = idle) => {
 
 /** All but the battle, which has its own rules, bots and tests. */
 const GAMES = MINI_IDS.filter((id) => id !== 'battle');
-const make = (id: (typeof GAMES)[number], seed: number) => MINIS[id].make(seed);
+const make = (id: (typeof GAMES)[number], seed: number, players = 4) => MINIS[id].make(seed, Array.from({ length: players }, emptyLoadout)) as Mini;
 
 describe('mini games', () => {
   it.each(GAMES)('%s ends in about a minute with a full order', (id) => {
@@ -49,7 +51,7 @@ describe('mini games', () => {
       if (m instanceof TeamMini) {
         // The winning side takes the first two places, the busier one ahead.
         const [a, b, c, d] = m.order();
-        expect(m.mate(a)).toBe(b);
+        expect(m.mates(a).map((o) => o.id)).toEqual([b]);
         expect(m.goals[m.sides[a]]).toBeGreaterThanOrEqual(m.goals[m.sides[c]]);
         expect(m.tally[a]).toBeGreaterThanOrEqual(m.tally[b]);
         expect(m.tally[c]).toBeGreaterThanOrEqual(m.tally[d]);
@@ -62,6 +64,29 @@ describe('mini games', () => {
     const m = make(id, 9);
     run(m, 200);
     expect(m.over).toBe(true);
+  });
+
+  it.each(GAMES)('%s works for two, three and five', (id) => {
+    for (const n of SIZES.filter((k) => k !== 4)) {
+      const m = make(id, 6, n);
+      expect(m.balls).toHaveLength(n);
+      // Everyone starts on the floor, clear of each other and of the posts.
+      for (const b of m.balls) {
+        expect(m.solid(b.p.x, b.p.z)).toBe(true);
+        for (const o of m.balls) if (o !== b) expect(Math.hypot(o.p.x - b.p.x, o.p.z - b.p.z)).toBeGreaterThan(2.1);
+        for (const o of m.area.posts ?? []) expect(Math.hypot(o.x - b.p.x, o.z - b.p.z)).toBeGreaterThan(o.r + 1);
+      }
+      const bots = m.balls.map((_, i) => new MiniBot(i, 6, 'normal'));
+      const think = () => bots.map((b) => b.think(m, TICK));
+      run(m, 20, think);
+      const copy = make(id, 6, n);
+      copy.unpack(m.pack());
+      expect(copy.pack()).toEqual(m.pack());
+      run(m, 200, think);
+      expect(m.over).toBe(true);
+      expect(m.time).toBeLessThan(95);
+      expect(m.order().slice().sort()).toEqual(m.balls.map((b) => b.id));
+    }
   });
 
   it.each(GAMES)('%s survives a trip through a snapshot and stays in step', (id) => {
@@ -155,7 +180,7 @@ describe('mini games', () => {
     for (let seed = 1; seed < 30; seed++) {
       const m = new Soccer(seed);
       expect(m.sides.filter((s) => s === 0)).toHaveLength(2);
-      mates.add(m.mate(0));
+      mates.add(m.mates(0)[0].id);
     }
     expect([...mates].sort()).toEqual([1, 2, 3]);
   });
@@ -165,7 +190,7 @@ describe('mini games', () => {
     run(m, 0.5);
     for (const side of [0, 1]) {
       m.balls.forEach((b, i) => Object.assign(b, { p: v3(i * 3 - 5, 1, 11), v: v3() }));
-      Object.assign(m, { p: v3(m.way(side) * 11, 2, 0), v: v3(m.way(side) * 20, 0, 0) });
+      Object.assign(m, { p: v3(m.way(side) * 13, 2, 0), v: v3(m.way(side) * 20, 0, 0) });
       run(m, m.time + 0.3);
       expect(m.goals[side]).toBe(1);
       run(m, m.time + 2);
@@ -257,11 +282,11 @@ describe('mini games', () => {
     b.p = v3(0, 1, 0);
     e.step(idle());
     expect(e.carried(b)).toBeTruthy();
-    b.p = { ...NESTS[2], y: 1 };
+    b.p = { ...e.nests[2], y: 1 };
     e.step(idle());
     expect(e.tally).toEqual([0, 0, 1, 0]);
     // A rival who drives in walks off with it.
-    e.balls[0].p = { ...NESTS[2], y: 1 };
+    e.balls[0].p = { ...e.nests[2], y: 1 };
     b.p = v3(0, 1, 9);
     e.step(idle());
     expect(e.tally[2]).toBe(0);
@@ -464,7 +489,7 @@ describe('draft order', () => {
   it('from a host is checked', () => {
     const m = new Match(4, 1, 'both');
     m.startMini();
-    const sync = () => ({ t: 'sync', phase: 'race', you: 1, difficulty: 'normal', play: 'both', target: 70, raceId: 1, times: [], pickLeft: 0, spun: 0, record: null, seats: Array.from({ length: 4 }, () => ({ name: 'A', human: true })), match: structuredClone(m.save()) }) as Parameters<typeof checkSync>[0];
+    const sync = () => ({ t: 'sync', phase: 'race', you: 1, difficulty: 'normal', play: 'both', target: 70, fill: true, raceId: 1, times: [], pickLeft: 0, spun: 0, record: null, seats: Array.from({ length: 4 }, () => ({ name: 'A', human: true })), match: structuredClone(m.save()) }) as Parameters<typeof checkSync>[0];
     expect(checkSync(sync()).match.mini!.id).toBe(m.mini!.id);
     const bad = sync();
     bad.match.mini!.id = 'toString' as 'eggs';

@@ -710,7 +710,7 @@ export class View {
 
   /** Mini games: the whole floor, from a spot that never moves. Some come down to follow our own ball once the rules have been read. */
   private overlook(game: Mini, dt: number, focus: number) {
-    const { eye, look } = miniEye(this.camera.aspect, game.area.half);
+    const { eye, look } = miniEye(this.camera.aspect, (game.area.sides ?? 4) > 4 ? game.area.half * 1.13 : game.area.half);
     // Swoops in while the rules are up.
     const k = this.calm ? 0 : clamp(-(game.time + 4) / 3, 0, 1) ** 2;
     eye.multiplyScalar(1 + k * 0.7);

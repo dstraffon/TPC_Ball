@@ -18,7 +18,7 @@ import { RecordNews, enter } from './records';
 import { isBattle } from './sim/battle';
 import { BattleBot } from './sim/battleBot';
 import { Bot, Difficulty, botDraft } from './sim/bot';
-import { Level, Match, PLAYS, Play, TARGETS, Target, USUAL_TARGET } from './sim/match';
+import { Level, Match, PLAYS, Play, SIZES, Size, TARGETS, Target, USUAL_SIZE, USUAL_TARGET } from './sim/match';
 import { MiniBot, TeamMini, isMini, miniDef } from './sim/mini';
 import { Race, RaceEvent, TICK, WEAPON_SLOT, noInput } from './sim/race';
 import { Rng } from './sim/rng';
@@ -33,7 +33,6 @@ import { Meter } from './ui/meter';
 import { ROLL, SPIN_TIME } from './ui/spin';
 import { Screen, UI } from './ui/ui';
 
-const PLAYERS = RACERS.length;
 const BOT_PICK_DELAY = 1.1;
 /** Online, a player who takes longer than this gets a pick made for them. */
 const PICK_LIMIT = 30;
@@ -53,7 +52,11 @@ let difficulty: Difficulty = 'normal';
 let play: Play = 'both';
 /** Points that win the next match. */
 let target: Target = USUAL_TARGET;
-let match = new Match(PLAYERS, 1);
+/** How many race in the next match, bots included. */
+let size: Size = USUAL_SIZE;
+/** Whether bots take the empty seats of a lobby. */
+let fill = true;
+let match = new Match(size, 1);
 let race: Race;
 let bots: (Bot | BattleBot | MiniBot | null)[] = [];
 let focus = 1;
@@ -88,7 +91,7 @@ let stopTicker = () => {};
 /** Counts attempts to get online, so an abandoned one cannot finish later. */
 let attempt = 0;
 
-type Saved = 'name' | 'bots' | 'play' | 'target' | 'music' | 'songs';
+type Saved = 'name' | 'bots' | 'play' | 'target' | 'players' | 'fill' | 'music' | 'songs';
 const store = {
   get(key: Saved) {
     try { return localStorage.getItem(`tpc-ball-${key}`) ?? ''; } catch { return ''; }
@@ -107,6 +110,9 @@ function loadSettings() {
   target = TARGETS.find((t) => String(t) === store.get('target')) ?? target;
   ui.target(target);
   ui.difficulty(difficulty);
+  size = SIZES.find((n) => String(n) === store.get('players')) ?? size;
+  ui.size(size);
+  fill = store.get('fill') !== 'off';
 }
 /** Music settings are ours alone, whoever hosts. */
 let songNames = store.get('songs') !== 'off';
@@ -154,7 +160,7 @@ const dimMusic = () => music.dim(paused ? 0.35 : screen === 'results' || screen 
 
 const botSeat = (i: number): Seat => ({ name: i ? RACERS[i].name : 'Host', human: false });
 /** Who sits where, and what they picked. */
-const alone = (): Seat[] => RACERS.map((_, i) => (i ? botSeat(i) : { name: 'You', human: true, style: chosen }));
+const alone = (): Seat[] => Array.from({ length: size }, (_, i) => (i ? botSeat(i) : { name: 'You', human: true, style: chosen }));
 let cast: Seat[] = alone();
 /** Puts everyone in what they picked. Not in the middle of a round, when people know each other by color. */
 function dressUp() {
@@ -170,10 +176,10 @@ const fixedPlace = findTheme(new URLSearchParams(location.search).get('place') ?
 function startDemo() {
   dressUp();
   const seed = freshSeed();
-  race = new Race(generateTrack(seed), RACERS.map(emptyLoadout), seed);
+  race = new Race(generateTrack(seed), cast.map(emptyLoadout), seed);
   race.time = -0.01; // No countdown.
-  bots = RACERS.map((_, i) => new Bot(i, seed, difficulty));
-  focus = 1 + (seed % (PLAYERS - 1));
+  bots = cast.map((_, i) => new Bot(i, seed, difficulty));
+  focus = 1 + (seed % (cast.length - 1));
   view.load(race, fixedPlace ?? CLOUDS, -1, demoNames);
 }
 
@@ -190,7 +196,7 @@ function startRace(spin = true) {
   const seed = match.trackSeed();
   const mini = inMini() ? miniDef(match.mini!.id) : null;
   race = mini ? mini.make(seed, match.loadouts) : new Race(generateTrack(seed), match.loadouts, seed, twistFor(seed, match.round));
-  bots = RACERS.map((_, i) => (online?.role === 'guest' || humans.includes(i) ? null : newBot(i)));
+  bots = race.balls.map((_, i) => (online?.role === 'guest' || humans.includes(i) ? null : newBot(i)));
   focus = me;
   const theme = placeNow();
   course = theme.name;
@@ -242,7 +248,8 @@ function skipSpin() {
 }
 
 function startMatch() {
-  match = new Match(PLAYERS, freshSeed(), play, target);
+  seatPeople();
+  match = new Match(cast.length, freshSeed(), play, target);
   draftRng = new Rng(match.seed + 1);
   openRace();
 }
@@ -250,7 +257,8 @@ function startMatch() {
 /** One race or mini game on its own. The same seed gives the same road again. */
 function playLevel(level: Level, seed = freshSeed()) {
   if (online?.role === 'guest') return;
-  match = Match.single(PLAYERS, seed, level);
+  seatPeople();
+  match = Match.single(cast.length, seed, level);
   openRace();
 }
 
@@ -266,6 +274,7 @@ function closeLevels() {
 function toTitle() {
   leaveOnline();
   loadSettings();
+  cast = alone();
   setPaused(false);
   startDemo();
   show('title');
@@ -431,16 +440,33 @@ async function host(name: string) {
   try {
     const room = await hostRoom(greet);
     if (mine !== attempt) return room.close();
-    goOnline({ role: 'host', room, guests: [], seats: RACERS.map((_, i) => (i ? botSeat(i) : { name, human: true, style: chosen })), phase: 'lobby', raceId: 0 });
+    goOnline({ role: 'host', room, guests: [], seats: [{ name, human: true, style: chosen }], phase: 'lobby', raceId: 0 });
     toLobby();
   } catch (e) {
     if (mine === attempt) ui.status((e as Error).message);
   }
 }
 
+/** People first, in the order they came, and then as many free seats as it takes to make `n`. */
+function arrange(n: number) {
+  if (online?.role !== 'host') return;
+  const people = online.seats.flatMap((s, i) => (s.human ? [i] : []));
+  const seats = people.map((i) => (online as { seats: Seat[] }).seats[i]);
+  for (const g of online.guests) g.seat = people.indexOf(g.seat);
+  while (seats.length < n) seats.push(botSeat(seats.length));
+  online.seats = seats;
+  applySeats(seats);
+}
+/** Just before a round from the lobby: without bots, the free seats go. */
+function seatPeople() {
+  if (online?.role === 'host' && online.phase === 'lobby') arrange(fill ? size : 0);
+}
+/** A lobby without bots takes two people. */
+const enough = () => fill || humans.length > 1;
+
 function toLobby() {
   if (online?.role !== 'host') return;
-  applySeats(online.seats);
+  arrange(size);
   startDemo();
   show('lobby');
   syncAll('lobby');
@@ -451,7 +477,7 @@ function showLobby() {
   if (!online) return;
   dressUp();
   garage.reserve(reserved());
-  ui.lobby(online.room.code, cast, me, difficulty, play, target);
+  ui.lobby(online.room.code, cast, me, difficulty, play, target, fill);
 }
 
 /** Colors that the other people in the lobby wear. */
@@ -470,7 +496,7 @@ function syncAll(phase: Phase) {
 function syncTo(g: Guest) {
   if (online?.role !== 'host') return;
   g.link.send({
-    t: 'sync', phase: online.phase, you: g.seat, seats: online.seats, difficulty, play, target, raceId: online.raceId,
+    t: 'sync', phase: online.phase, you: g.seat, seats: online.seats, difficulty, play, target, fill, raceId: online.raceId,
     match: match.save(), times: finishTimes().map((t) => (t < Infinity ? t : null)), pickLeft: pickT, spun: spinT, record,
   } satisfies Sync);
 }
@@ -491,7 +517,7 @@ function greet(link: Link) {
       if (m.version !== VERSION) return refuse('You and the host have different versions of the game. Get the same one and try again.');
       const name = cleanName(m.name);
       const seat = online.seats.findIndex((s) => !s.human);
-      if (seat < 0) return refuse('That lobby is full.');
+      if (seat < 0) return refuse(online.phase === 'lobby' ? 'That lobby is full. The host can make room for up to five.' : 'They are playing and have no free seat. Try again after the match.');
       guest = { link, seat, input: new RemoteInput() };
       online.guests.push(guest);
       takeSeat(seat, { name, human: true, style: cleanStyle(m.style) }, `${name} joined`);
@@ -507,7 +533,7 @@ function greet(link: Link) {
     if (!guest || online?.role !== 'host') return;
     online.guests = online.guests.filter((g) => g !== guest);
     const { name } = online.seats[guest.seat];
-    takeSeat(guest.seat, botSeat(guest.seat), `${name} left, ${RACERS[guest.seat].name} takes over`);
+    takeSeat(guest.seat, botSeat(guest.seat), online.phase === 'lobby' && !fill ? `${name} left` : `${name} left, ${RACERS[guest.seat].name} takes over`);
   };
 }
 
@@ -585,6 +611,7 @@ function follow(s: Sync) {
   difficulty = s.difficulty;
   play = s.play;
   target = s.target;
+  fill = s.fill;
   applySeats(s.seats);
   if (online.raceId < 0) dressUp();
   match = Match.load(s.match);
@@ -750,6 +777,21 @@ ui.onTarget = (t) => {
   ui.target(t);
   syncAll('lobby');
 };
+ui.onSize = (n) => {
+  size = n;
+  store.set('players', String(n));
+  ui.size(n);
+  // The race behind the menu shows the difference.
+  if (online) arrange(n);
+  else cast = alone();
+  startDemo();
+  syncAll('lobby');
+};
+ui.onFill = (on) => {
+  fill = on;
+  store.set('fill', on ? 'on' : 'off');
+  syncAll('lobby');
+};
 ui.onMusic = (percent) => {
   store.set('music', String(percent));
   setMusic(percent);
@@ -758,7 +800,7 @@ ui.onSongNames = (on) => {
   songNames = on;
   store.set('songs', on ? 'on' : 'off');
 };
-ui.onStart = () => online?.role === 'host' && startMatch();
+ui.onStart = () => online?.role === 'host' && enough() && startMatch();
 /** What we would wear with nobody else around. */
 const outfit = () => chosen ?? USUAL[me];
 function openGarage() {
@@ -797,6 +839,8 @@ ui.onLevels = () => {
 levels.onBack = closeLevels;
 levels.onPick = (level) => {
   sound.unlock();
+  // The last friend may have left in the meantime.
+  if (online && !enough()) return closeLevels();
   playLevel(level);
 };
 ui.onNext = next;
@@ -886,13 +930,13 @@ function onEvent(e: RaceEvent) {
       if (e.place === 1) {
         // Rivals can win a race while we are still driving. A mini game ends with its winner.
         const driving = e.ball !== me && !inMini();
-        const bonus = ui.won(e.ball, match, me, driving, race instanceof TeamMini ? race.mate(e.ball) : -1);
+        const bonus = ui.won(e.ball, match, me, driving, race instanceof TeamMini ? race.mates(e.ball).map((b) => b.id) : []);
         if (!driving) {
           sound.win();
           if (bonus) sound.nutback();
         }
       } else if (e.ball === me) {
-        ui.big(['2nd!', '3rd', '4th'][e.place - 2], 2.5);
+        ui.big(['2nd!', '3rd', '4th', '5th'][e.place - 2], 2.5);
         sound.fanfare();
       }
       break;

@@ -1,16 +1,15 @@
 import { Ball, Input } from '../race';
 import { Rng } from '../rng';
 import { v3 } from '../vec';
-import { Brain, Mini, Wish, passPosts } from './base';
+import { Brain, Mini, Wish, passPosts, row } from './base';
 
 /** Night Owl: sneak across and back while the owl sleeps. Hands off the keys when it looks. */
-export const OWL_LINE = 8.6;
+export const OWL_LINE = 10;
 /** The owl itself sits in the middle, and the rest are posts. */
-export const OWL_POSTS = [[0, 0, 2.3], [-5.5, -4.5, 1], [5.5, -4.5, 1], [-5.5, 4.5, 1], [5.5, 4.5, 1]].map(([x, z, r]) => ({ x, z, r }));
+export const OWL_POSTS = [[0, 0, 2.3], [-6.2, -5, 1], [6.2, -5, 1], [-6.2, 5, 1], [6.2, 5, 1]].map(([x, z, r]) => ({ x, z, r }));
 /** From the first blink to wide awake. */
 export const OWL_STIRS = 0.65;
-const START_Z = 10;
-const START_X = [-7.5, -2.5, 2.5, 7.5];
+const START_Z = 11.4;
 
 export interface Look {
   /** When it stirs, and when it nods off again. */
@@ -23,10 +22,12 @@ export class Owl extends Mini {
   readonly limit = 45;
   readonly looks: Look[] = [];
   /** Which end each racer is heading for: -1 is the far one. */
-  heading = [-1, -1, -1, -1];
+  heading = this.balls.map(() => -1);
+  /** How far to the side each racer starts. */
+  private readonly lanes = row(this.players, 5);
 
-  constructor(seed: number) {
-    super(seed, { half: 12, walls: true, posts: OWL_POSTS });
+  constructor(seed: number, players = 4) {
+    super(seed, players, { half: 13.5, walls: true, posts: OWL_POSTS });
     const rng = new Rng(seed ^ 0x0317);
     for (let t = rng.range(2, 3.5); t < 45; ) {
       const to = t + OWL_STIRS + rng.range(0.9, 1.9);
@@ -47,7 +48,7 @@ export class Owl extends Mini {
   }
 
   private home(b: Ball) {
-    this.put(b, v3(START_X[b.id], b.stats.radius, -this.heading[b.id] * START_Z));
+    this.put(b, v3(this.lanes[b.id], b.stats.radius, -this.heading[b.id] * START_Z));
     b.yaw = b.prevYaw = this.heading[b.id] > 0 ? 0 : Math.PI;
   }
 
@@ -92,7 +93,7 @@ export class Owl extends Mini {
     const l = this.look;
     if (l && this.time - l.at > brain.goal!.x + (brain.wrong ? OWL_STIRS : 0)) return { to: null };
     const h = this.heading[b.id];
-    const x = Math.max(-10, Math.min(10, START_X[b.id] + brain.goal!.z));
-    return { to: passPosts(b, v3(x, 0, h * 11), OWL_POSTS) };
+    const x = Math.max(-11.5, Math.min(11.5, this.lanes[b.id] + brain.goal!.z));
+    return { to: passPosts(b, v3(x, 0, h * 12.4), OWL_POSTS) };
   }
 }

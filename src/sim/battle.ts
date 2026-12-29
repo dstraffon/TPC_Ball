@@ -23,7 +23,7 @@ const FALL_DEPTH = 6;
 const PUNCH = 1;
 
 const BOX_EVERY = 3.5;
-const BOX_LIMIT = 5;
+const BOX_LIMIT = 6;
 /** A box spends this long floating down. Until it lands, nobody can have it. */
 export const BOX_FALL = 1.1;
 
@@ -52,10 +52,10 @@ export class Battle extends Race {
       b.idx = b.safeIdx = 0;
       b.s = b.lat = 0;
       const a = turn + (i * Math.PI * 2) / this.balls.length;
-      this.put(b, v3(Math.sin(a) * 21, b.stats.radius, Math.cos(a) * 21));
+      this.put(b, v3(Math.sin(a) * 23, b.stats.radius, Math.cos(a) * 23));
       b.grounded = true;
     });
-    for (let i = 0; i < 4; i++) this.dropBox(i);
+    for (let i = 0; i < Math.max(4, this.balls.length); i++) this.dropBox(i);
   }
 
   /** How far out the floor still reaches. */

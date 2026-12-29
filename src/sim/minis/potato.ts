@@ -11,7 +11,7 @@ const LULL = 1.8;
 const STICKY = 0.8;
 /** And it cannot go back to whoever handed it over until this much later. */
 export const NO_RETURNS = 3;
-export const POTATO_POSTS = [[-6.5, -6.5], [6.5, -6.5], [-6.5, 6.5], [6.5, 6.5]].map(([x, z]) => ({ x, z, r: 1.5 }));
+export const POTATO_POSTS = [[-7.4, -7.4], [7.4, -7.4], [-7.4, 7.4], [7.4, 7.4]].map(([x, z]) => ({ x, z, r: 1.5 }));
 
 export class Potato extends Mini {
   readonly kind = 'last';
@@ -28,8 +28,8 @@ export class Potato extends Mini {
   private giver = -1;
   private safeT = 0;
 
-  constructor(seed: number) {
-    super(seed, { half: 15, walls: true, posts: POTATO_POSTS }, 1, 14);
+  constructor(seed: number, players = 4) {
+    super(seed, players, { half: 17, walls: true, posts: POTATO_POSTS }, 1, 16);
   }
 
   protected packGame() {

@@ -1,9 +1,9 @@
-import { el, line } from './winner';
+import { el, line, listed } from './winner';
 
 /** The other end of the results: whoever came last gets a sign with a rat fast asleep in bed. */
 
 export interface Last {
-  /** Seats of whoever came last: one, or both of a losing team. The blanket is in their colours. */
+  /** Seats of whoever came last: one, or all of a losing team. The blanket is in the colours of the first two. */
   seats: number[];
   names: string[];
   mine: boolean;
@@ -50,7 +50,7 @@ export function ratbed(last: Last, wait: number): HTMLElement {
   const art = el('div', 'nap');
   art.setAttribute('aria-hidden', 'true');
   art.innerHTML = `${BED}<i>z</i><i>z</i><i>Z</i>`;
-  const who = `${last.names.join(' & ')} came last`;
+  const who = `${listed(last.names)} came last`;
   const words = el('p', 'alarm');
   words.setAttribute('aria-hidden', 'true');
   words.append(line('Ratbed', 11, 0, 42), line('Alert', 11, 6, 42), el('span', 'who', who));

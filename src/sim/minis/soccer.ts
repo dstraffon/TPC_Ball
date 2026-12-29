@@ -6,8 +6,8 @@ import { TEAMS } from '../../teams';
 import { TeamMini } from './team';
 
 /** Soccer: one big ball and two goals, at the left and at the right. */
-export const SOCCER_HALF = 15;
-export const SOCCER_GOAL = 6.6;
+export const SOCCER_HALF = 17;
+export const SOCCER_GOAL = 7.2;
 /** The first side to get this many wins at once. */
 export const SOCCER_ENOUGH = 5;
 /** From a goal to the next kick-off. */
@@ -15,6 +15,8 @@ const PAUSE = 1.8;
 const REACH = 1.1;
 const RELOAD = 0.45;
 const TOP = 30;
+/** Where the first, second and third of a side kick off: how far from the middle, and how far to the side. */
+const LINE_UP = [[6.5, 2.5], [13, -2.5], [9.5, -8]];
 
 export class Soccer extends TeamMini {
   readonly limit = 55;
@@ -25,15 +27,15 @@ export class Soccer extends TeamMini {
   wait = 0;
   /** Who touched it last, or -1. */
   by = -1;
-  /** For each side, who of them touched it last, and whether their mate did before that. */
+  /** For each side, who of them touched it last, and which mate did before that, or -1. */
   private last = [-1, -1];
-  private helped = [0, 0];
+  private helped = [-1, -1];
   /** Only for the noise: seconds since the last thud. */
   private hush = 0;
-  private reload = [0, 0, 0, 0];
+  private reload = this.balls.map(() => 0);
 
-  constructor(seed: number) {
-    super(seed, { half: SOCCER_HALF, walls: true });
+  constructor(seed: number, players = 4) {
+    super(seed, players, { half: SOCCER_HALF, walls: true });
     this.lineUp();
   }
 
@@ -57,8 +59,8 @@ export class Soccer extends TeamMini {
   private lineUp() {
     for (const b of this.balls) {
       const w = this.way(this.sides[b.id]);
-      const front = this.slot(b.id) === 0;
-      this.put(b, v3(-w * (front ? 6 : 11.5), b.stats.radius, front ? 2.5 : -2.5));
+      const [back, z] = LINE_UP[this.slot(b.id)];
+      this.put(b, v3(-w * back, b.stats.radius, z));
       b.v = v3();
       b.yaw = b.prevYaw = (w * Math.PI) / 2;
     }
@@ -85,7 +87,7 @@ export class Soccer extends TeamMini {
     this.by = id;
     const s = this.sides[id];
     if (this.last[s] === id) return;
-    this.helped[s] = this.last[s] < 0 ? 0 : 1;
+    this.helped[s] = this.last[s];
     this.last[s] = id;
   }
 
@@ -135,12 +137,12 @@ export class Soccer extends TeamMini {
     const scorer = this.last[side];
     if (scorer >= 0) {
       this.gain(this.balls[scorer], 3);
-      if (this.helped[side]) this.gain(this.balls[this.mate(scorer)], 1);
+      if (this.helped[side] >= 0) this.gain(this.balls[this.helped[side]], 1);
     }
     this.wait = PAUSE;
     this.by = -1;
     this.last = [-1, -1];
-    this.helped = [0, 0];
+    this.helped = [-1, -1];
     this.p = v3(0, BEACH_R, 0);
     this.v = v3();
     if (this.goals[side] >= SOCCER_ENOUGH || this.time > this.limit) this.end();
@@ -153,7 +155,7 @@ export class Soccer extends TeamMini {
   think(b: Ball, brain: Brain): Wish {
     if (this.wait > 0) return { to: null };
     const w = this.way(this.sides[b.id]);
-    const mate = this.balls[this.mate(b.id)];
+    const mates = this.mates(b.id);
     if (brain.t <= 0 || !brain.goal) {
       brain.t = brain.react * brain.rng.range(0.6, 1.4);
       const off = () => brain.rng.range(-1, 1) * (0.35 + brain.slip * 6);
@@ -161,11 +163,15 @@ export class Soccer extends TeamMini {
       brain.wrong = brain.rng.chance(brain.slip * 2);
       // Whoever is closer to a shot goes for it, and the other minds the goal.
       const cost = (o: Ball) => flat(o.p, this.p) + ((o.p.x - this.p.x) * w > 0 ? 5 : 0);
-      brain.key = cost(b) < cost(mate) + (brain.key === 1 ? 1 : -1) ? 1 : 0;
+      const attacks = mates.every((o) => cost(b) < cost(o) + (brain.key === 1 ? 1 : -1));
+      // A third one waits in the middle for a loose ball.
+      const deeper = mates.some((o) => (o.p.x - b.p.x) * w < 0 && mates.some((q) => q !== o && cost(q) < cost(o)));
+      brain.key = attacks ? 1 : deeper ? 2 : 0;
     }
     const off = brain.goal;
     const t = clamp(flat(this.p, b.p) / 22, 0, 0.5);
     const at: Vec3 = v3(this.p.x + this.v.x * t, 0, this.p.z + this.v.z * t);
+    if (brain.key === 2) return { to: v3(clamp(at.x - w * 7, -SOCCER_HALF + 4, SOCCER_HALF - 4) + off.x, 0, (at.z > 0 ? -1 : 1) * 5 + off.z * 2) };
     if (brain.key === 0) return { to: v3(-w * (SOCCER_HALF - 3) + off.x, 0, at.z * 0.3 + off.z * 2) };
     // Behind the ball as seen from their goal, then straight through it.
     // Away from whoever minds that goal.

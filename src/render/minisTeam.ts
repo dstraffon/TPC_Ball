@@ -147,9 +147,10 @@ export class TugAct implements Act {
   private rope = new THREE.Group();
   private drum: THREE.Mesh;
   private rings: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>[];
-  private tags = [0, 1, 2, 3].map(() => new Tag());
+  private tags: Tag[];
 
   constructor(private game: Tug) {
+    this.tags = game.balls.map(() => new Tag());
     const twist = canvasTexture(256, 32, (c) => {
       c.fillStyle = '#e8b86a';
       c.fillRect(0, 0, 256, 32);
@@ -163,8 +164,8 @@ export class TugAct implements Act {
       }
     });
     twist.wrapS = twist.wrapT = THREE.RepeatWrapping;
-    twist.repeat.set(6, 1);
-    const line = new THREE.Mesh(new THREE.PlaneGeometry(20, 0.6).rotateX(-0.6), new THREE.MeshLambertMaterial({ map: twist, side: THREE.DoubleSide }));
+    twist.repeat.set(7, 1);
+    const line = new THREE.Mesh(new THREE.PlaneGeometry(24, 0.6).rotateX(-0.6), new THREE.MeshLambertMaterial({ map: twist, side: THREE.DoubleSide }));
     line.position.y = 1.25;
     const flag = new THREE.Mesh(prop(part(tube(0.45, 0.45, 0.9, 16), '#ff2b1f', { turn: [0, 0, Math.PI / 2] }), part(new THREE.ConeGeometry(0.6, 1.3, 4), '#ff2b1f', { at: [0, -0.7, 0.3], turn: [Math.PI, 0, 0] })), painted());
     flag.position.y = 1.35;

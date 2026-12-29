@@ -1,8 +1,8 @@
 # TPC Ball
 
-A party racing game. Four balls race along thin roads in the sky, and play a mini game to decide who drafts an upgrade first between races. Every finishing place scores points, and the first to 70 takes the match.
+A party racing game. Two to five balls race along thin roads in the sky, and play a mini game to decide who drafts an upgrade first between races. Every finishing place scores points, and the first to 70 takes the match.
 
-This is a browser prototype. Play alone against three bots, or with up to three friends using a lobby code.
+This is a browser prototype. Play alone against one to four bots, or with up to four friends using a lobby code. Pick how many race under **Players** in the settings or the lobby. It is four unless you change it.
 
 ## Run it
 
@@ -47,10 +47,10 @@ npm run build    # dist/index.html, with the songs beside it in dist/music
 - From the second race on, each race has a twist, such as giant balls, slippery roads or turbo speed.
 - The wheel holds every racecourse in the level select, and a match visits them all before one comes back. Two of the same kind, such as two candylands, never follow each other. The kinds are candyland (five looks), jungle, desert, neon city, Atlantis, snowy peaks, a volcano, the suburbs, a house where the cars are toy size (living room or kitchen), a haunted hollow, a moon base and a funfair. To stay in one, add its name to the address, such as `?place=house`. This does nothing online.
 - Hits from rivals and abilities cost health. At zero you pop, then return with full health.
-- 1st to 4th place earn 10, 7, 4 and 2 points. The match ends as soon as a round takes someone to the target, and the most points wins. That is 70 unless you pick 30, 50, 100 or 150 under **Points to win** in the settings or the lobby. Reaching 70 takes 7 to 13 rounds. Level on points, the most wins counts, then the most 2nd places, and so on.
+- 1st to 5th place earn 10, 7, 4, 2 and 1 points. The match ends as soon as a round takes someone to the target, and the most points wins. That is 70 unless you pick 30, 50, 100 or 150 under **Points to win** in the settings or the lobby. Reaching 70 takes 7 to 13 rounds. Level on points, the most wins counts, then the most 2nd places, and so on.
 - **Nutback Bonus:** win a race while 10 or more points behind the leader and you get 5 extra.
 - **Ratbed Alert:** whoever comes last in a race or a mini game gets a hazard sign on the results, with a rat asleep in bed. The losing pair of a team game shares it. It costs nothing but pride.
-- After each race, four upgrades go up for draft, one for each player. The better you did in the mini game, the sooner you pick (or last place picks first, in a match of just races), and a taken upgrade is gone for that round, so whoever picks last gets the one left over.
+- After each race, as many upgrades go up for draft as there are players. The better you did in the mini game, the sooner you pick (or last place picks first, in a match of just races), and a taken upgrade is gone for that round, so whoever picks last gets the one left over.
 - Rows of yellow boxes stand on the road. Drive into one for a weapon and fire it with E: three rockets, two punches from a boxing glove that knocks rivals off the side, two cherry bombs, six seconds of being enormous, or a turbo. The further back you are, the better the odds of something that helps you catch up. In front, a bomb drops behind you. A box is back after 4 seconds.
 - Picking an upgrade again makes it stronger. A sixth ability replaces your lowest-level one.
 - The dots above each ability are the rivals it would reach now, in their colours. An arrow means they are behind you. On the road, the same rivals have a ring around them, which turns red while your missile is after them.
@@ -66,7 +66,7 @@ Pick one under **Play** on the main menu, or in the lobby.
 
 - **Everything:** races, each followed by a mini game that decides who drafts first.
 - **Just races:** no mini games or battles. Last place drafts first.
-- **Just mini games:** one after another, with no races and no drafts. Each scores 10, 7, 4 and 2 points, like a race.
+- **Just mini games:** one after another, with no races and no drafts. Each scores 10, 7, 4, 2 and 1 points, like a race.
 
 ## Level select
 
@@ -106,12 +106,14 @@ Everyone plays a short game after each race, and the better you do, the sooner y
 | Critter Count | Count the ducks, pigs or frogs that rush past |
 | Quick Draw | Press Space when the lamp turns green, and not before |
 | Copy Cat | Watch a row of arrows, then repeat it |
-| Soccer | Two against two. Push or kick the ball into their goal |
-| Flag Heist | Two against two. Bring their flag home and catch whoever takes yours |
-| Tug of War | Two against two. Press Space on the beat to pull |
+| Soccer | Two teams. Push or kick the ball into their goal |
+| Flag Heist | Two teams. Bring their flag home and catch whoever takes yours |
+| Tug of War | Two teams. Press Space on the beat to pull |
 | Night Owl | Sneak across while the owl sleeps, and freeze when it looks |
 
-Each takes between half a minute and a minute, and no game comes up twice until all of them have been played. Level scores go to whoever got there first. In the team games, the winning pair drafts first, and whoever did more for their side goes ahead of their partner. Pairs change from game to game.
+With three or five players the teams are uneven, and the smaller one is a little faster (or pulls a little harder) to make up for it.
+
+Each takes between half a minute and a minute, and no game comes up twice until all of them have been played. Level scores go to whoever got there first. In the team games, the winning team drafts first, and whoever did more for their side goes ahead of their teammates. Teams change from game to game.
 
 Snowball Fight, Hot Potato, Crown Thief, Egg Heist, Soccer and Flag Heist are seen from behind your own ball or car and steer like a race. A small map in the corner turns with you and shows where everyone is. The other games are seen from above, where the keys are directions on screen.
 
@@ -135,7 +137,7 @@ The page works without its `music` folder, only without music.
 
 1. Choose **Play with friends**, type a name and press **Host a lobby**.
 2. Send the four letter code, or the invite link, to your friends.
-3. Press **Start the match**. Bots fill empty seats.
+3. Press **Start the match**. Bots fill empty seats, unless you set **Empty seats** to **Stay empty**. Then it takes two people to start. If someone leaves during a match, a bot always takes over.
 
 Anyone who joins mid-match takes over a bot, and a bot takes over for anyone who leaves. The host's browser runs the match, so it ends if the host leaves. Everyone needs the same version of the game.
 

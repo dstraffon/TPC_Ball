@@ -243,8 +243,11 @@ export class Race {
     this.balls = loadouts.map((loadout, id) => {
       const stats = twisted(statsFor(loadout), twist);
       const lane = lanes[id];
-      const smp = track.samples[track.startIdx];
-      const lat = (lane - (loadouts.length - 1) / 2) * 2.6;
+      // Five do not fit side by side, so every other one starts a little ahead.
+      const five = loadouts.length > 4;
+      const at = track.startIdx + (five && lane % 2 ? 4 : 0);
+      const smp = track.samples[at];
+      const lat = (lane - (loadouts.length - 1) / 2) * (five ? 2 : 2.6);
       const p = v3(smp.p.x, smp.p.y, smp.p.z);
       addScaled(p, smp.r, lat);
       addScaled(p, smp.n, stats.radius);
@@ -253,7 +256,7 @@ export class Race {
         grounded: true, coyote: 0, jumpHeld: false, health: stats.maxHealth,
         cooldowns: loadout.actives.map(() => 0),
         boostT: 0, boostPower: 0, pullT: 0, pullPower: 0, reversedT: 0, shieldT: 0, bubbleT: 0, slowT: 0, wingT: 0, airJumps: stats.airJumps, respawnT: 0,
-        ride: -1, rideT: 0, rideLat: 0, rideFwd: 0, idx: track.startIdx, s: track.startIdx, lat, safeIdx: track.startIdx,
+        ride: -1, rideT: 0, rideLat: 0, rideFwd: 0, idx: at, s: at, lat, safeIdx: at,
         finishTime: Infinity, lastHitBy: -1, lastHitT: -99, lastHitWith: 0, pulled: 0, falls: 0, marks: 0, tries: 0,
         lives: 0, kos: 0, weapon: -1, ammo: 0, reelT: 0, megaT: 0,
       } satisfies Ball;
