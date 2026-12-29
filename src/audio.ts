@@ -1,9 +1,35 @@
-/** Tiny synth: every sound is generated, so there are no audio files to load. */
+/** Tiny synth: every sound is generated, except for the sound bites of some players. */
 export class Sound {
   muted = false;
   private ctx: AudioContext | null = null;
   private out!: GainNode;
   private noise!: AudioBuffer;
+
+  /** Sound bites that have been decoded, by data address, and the one that is on. */
+  private clips = new Map<string, Promise<AudioBuffer>>();
+  private clip: AudioBufferSourceNode | null = null;
+
+  /** Plays a sound bite from a base64 data address. A new one cuts off the one before it. */
+  async play(url: string) {
+    const { ctx } = this;
+    if (!ctx || this.muted) return;
+    let clip = this.clips.get(url);
+    if (!clip) {
+      const bytes = Uint8Array.from(atob(url.slice(url.indexOf(',') + 1)), (c) => c.charCodeAt(0));
+      this.clips.set(url, (clip = ctx.decodeAudioData(bytes.buffer)));
+    }
+    try {
+      const buffer = await clip;
+      if (this.muted) return;
+      this.clip?.stop();
+      const s = (this.clip = ctx.createBufferSource());
+      s.buffer = buffer;
+      s.connect(ctx.destination);
+      s.start();
+    } catch {
+      // The game goes on without it.
+    }
+  }
 
   /** Browsers only allow sound after a click or key press. */
   unlock() {

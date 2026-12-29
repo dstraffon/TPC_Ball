@@ -4,6 +4,7 @@ import '@fontsource/baloo-2/latin-700.css';
 import '@fontsource/baloo-2/latin-800.css';
 import './style.css';
 import { Sound } from './audio';
+import { cryOf } from './cries';
 import { Keys } from './keys';
 import { Music, shuffled } from './music';
 import { ColorId, RACERS, Style, USUAL, cleanStyle, dress, painted, settle } from './racers';
@@ -875,6 +876,12 @@ function credit(e: Extract<RaceEvent, { type: 'pop' | 'fall' }>) {
   if (isBattle(race) && e.by === me && e.ball !== me) ui.scored(e.ball, race.balls[e.ball].lives <= 0);
 }
 
+/** Some players have a sound bite of their own for when they are Squee'd. Playing alone, our name is the one we use with friends. */
+function cry(ball: number) {
+  const bite = cryOf(!online && ball === me ? store.get('name') : ui.names[ball]);
+  if (bite) void sound.play(bite);
+}
+
 function onEvent(e: RaceEvent) {
   if (isMini(race) && race.secret(e, focus)) return;
   view.onEvent(e, race, focus);
@@ -912,12 +919,14 @@ function onEvent(e: RaceEvent) {
       ui.out(e, me);
       credit(e);
       ui.kill(e, me);
+      cry(e.ball);
       sound.boom();
       break;
     case 'fall':
       ui.out(e, me);
       credit(e);
       ui.kill(e, me);
+      cry(e.ball);
       if (e.ball === me) sound.fall();
       break;
     case 'use': {
