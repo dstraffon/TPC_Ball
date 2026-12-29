@@ -329,16 +329,28 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 #feed .kill .ball { width: 12px; height: 12px; margin-top: -2px; }
 #feed .kill b { font-weight: 800; }
 #place { left: 24px; bottom: 20px; font-size: clamp(36px, 4.6vw, 58px); text-shadow: 0 .06em 0 var(--ink); }
-#dash { left: 50%; bottom: 20px; transform: translateX(-50%); display: grid; gap: 10px; justify-items: center; }
+#dash { left: 50%; bottom: 12px; transform: translateX(-50%); display: grid; gap: 7px; justify-items: center; }
 #line { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 28px; font-size: 17px; font-weight: 700; white-space: nowrap; }
 #line:not(:empty) { background: #1a1030b3; border-radius: 99px; padding: 3px 16px 1px 12px; text-shadow: none; }
 #line svg { width: 20px; height: 20px; margin-top: -2px; }
 #line .ball { width: 13px; height: 13px; margin-top: -2px; }
 #line b { font-weight: 800; }
 #line .reached { color: #3dffb0; }
-#health { width: min(260px, 40vw); height: 8px; background: #1a103099; border-radius: 99px; overflow: hidden; }
-#health-fill { height: 100%; background: #35d06a; border-radius: 99px; transition: width .15s; }
-#health-fill.low { background: var(--red); }
+/* Your own health: a first-aid cross on the end of a thick bar. */
+#health { display: flex; align-items: center; width: min(330px, 56vw); }
+#health svg { position: relative; z-index: 1; flex: none; width: 46px; height: 46px; margin-right: -12px; }
+#health rect { fill: #fff; stroke: var(--ink); stroke-width: 5; }
+#health path { fill: #e3141e; }
+#health .bar { position: relative; flex: 1; height: 28px; background: #1a1030d9; border: 4px solid var(--ink); border-left: 0; border-radius: 0 12px 12px 0; overflow: hidden; }
+/* The bar's first 12 pixels are behind the cross. */
+#health .bar i { position: absolute; inset: 0 auto 0 12px; max-width: calc(100% - 12px); }
+#health-fill { background: #2fc963; box-shadow: inset 0 5px 0 #ffffff40; transition: width .15s; }
+/* What a hit took stays white for a moment. */
+#health-lost { background: #fff; transition: width .4s .35s; }
+#health b { position: absolute; inset: 0 0 0 12px; text-align: center; font: 400 16px/21px Chango, sans-serif; font-variant-numeric: tabular-nums; text-shadow: 0 0 3px var(--ink), 0 1px 0 var(--ink), 0 0 2px var(--ink); }
+#health.low #health-fill { background: var(--red); }
+#health.low svg { animation: throb-cross .45s infinite alternate ease-in-out; }
+@keyframes throb-cross { to { transform: scale(1.18); } }
 #slots { display: flex; gap: 12px; }
 #slots li { position: relative; width: 52px; display: grid; justify-items: center; gap: 4px; }
 #slots .key { position: relative; width: 52px; height: 52px; border-radius: 15px; background: #1a103099; display: grid; place-items: center; }
@@ -434,7 +446,7 @@ body:not(.mini) #call, body:not(.mini, .battle) #intro { display: none; }
 #intro { left: 50%; bottom: 24px; transform: translateX(-50%); width: min(560px, 92vw); padding: 20px 28px 18px; border-radius: 32px; border: 5px solid var(--ink); background: #f7f6fa; color: var(--ink); text-shadow: none; text-align: center; }
 #intro .logo { position: absolute; left: -46px; top: -44px; width: 136px; rotate: -7deg; }
 /* Clear of the abilities and the health bar. */
-.battle #intro { bottom: 176px; }
+.battle #intro { bottom: 200px; }
 @media (max-width: 700px) { #intro .logo { left: 8px; top: -58px; } }
 #intro h2 { font-size: clamp(30px, 4vw, 44px); }
 #intro p { margin: 8px 0 12px; font-size: 20px; line-height: 1.25; font-weight: 700; text-wrap: balance; }

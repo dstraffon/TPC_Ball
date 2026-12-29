@@ -217,7 +217,10 @@
   <div id="dash">
     <p id="line" role="status"></p>
     <ul id="slots"></ul>
-    <div id="health" role="img"><div id="health-fill"></div></div>
+    <div id="health" role="img">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="2.5" y="2.5" width="43" height="43" rx="11"/><path d="M18.5 9h11v9.5H39v11h-9.5V39h-11v-9.5H9v-11h9.5z"/></svg>
+      <div class="bar"><i id="health-lost"></i><i id="health-fill"></i><b id="health-num"></b></div>
+    </div>
   </div>
   <div id="compare" hidden></div>
 </section>

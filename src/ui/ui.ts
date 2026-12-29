@@ -528,9 +528,12 @@ export class UI {
     html('board', (battle ? race.balls.map((o) => o.id) : order).map((i) => `<li class="${i === me ? 'me' : ''}${battle && race.balls[i].lives <= 0 ? ' gone' : ''}">${ball(i)}<span>${esc(this.names[i])}</span>${battle ? hearts(race.balls[i].lives) : match.level ? '' : `<b>${scores[i]}</b>`}</li>`).join(''));
     if (!battle) this.map.draw(race, me);
     const frac = Math.max(0, b.health / b.stats.maxHealth);
-    const bar = $('health-fill');
-    css(bar, 'width', `${(frac * 100).toFixed(1)}%`);
-    bar.classList.toggle('low', frac < 0.35);
+    // The bar's first 12 pixels are behind the cross.
+    const width = `calc((100% - 12px) * ${frac.toFixed(3)})`;
+    css($('health-fill'), 'width', width);
+    css($('health-lost'), 'width', width);
+    text($('health-num'), String(Math.ceil(b.health)));
+    $('health').classList.toggle('low', frac < 0.35);
     attr($('health'), 'aria-label', `Health ${Math.ceil(b.health)} of ${b.stats.maxHealth}`);
 
     const acts = b.loadout.actives;
