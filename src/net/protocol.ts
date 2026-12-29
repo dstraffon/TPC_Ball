@@ -8,7 +8,7 @@ import { RaceEvent } from '../sim/race';
 import { UPGRADES } from '../sim/upgrades';
 
 /** Raise this whenever the messages or the race rules change, so mismatched copies refuse to mix. */
-export const VERSION = 33;
+export const VERSION = 34;
 export const NAME_LENGTH = 12;
 
 export type Phase = 'lobby' | 'spin' | 'race' | 'results' | 'draft' | 'champion';
@@ -29,6 +29,7 @@ export interface Sync {
   /** The rules of the next match. */
   play: Play;
   target: Target;
+  maps: string[];
   /** Whether bots take the seats that nobody sits in. If not, a match is only for whoever is there. */
   fill: boolean;
   raceId: number;
@@ -58,9 +59,10 @@ export function checkSync(s: Sync): Sync {
   const num = (x: unknown) => typeof x === 'number' && Number.isFinite(x);
   const upgrade = (id: string) => Object.hasOwn(UPGRADES, id);
   const everyone = (o: number[]) => o.length === n && o.every(seat) && new Set(o).size === n;
+  const places = (names: string[]) => new Set(names).size === names.length && names.every(themeNamed);
   const ok =
-    sized(n) && sized(s.seats.length) && (s.phase === 'lobby' || s.seats.length === n) && !!s.seats[s.you] && num(s.raceId) && num(s.pickLeft) && num(s.spun) && PLAYS.includes(s.play) && TARGETS.includes(s.target) &&
-    num(m.seed) && num(m.round) && PLAYS.includes(m.play) && TARGETS.includes(m.target) && m.history.length <= 50 && m.history.every(everyone) &&
+    sized(n) && sized(s.seats.length) && (s.phase === 'lobby' || s.seats.length === n) && !!s.seats[s.you] && num(s.raceId) && num(s.pickLeft) && num(s.spun) && PLAYS.includes(s.play) && TARGETS.includes(s.target) && places(s.maps) &&
+    num(m.seed) && num(m.round) && PLAYS.includes(m.play) && TARGETS.includes(m.target) && places(m.maps) && m.history.length <= 50 && m.history.every(everyone) &&
     m.minis.length <= (m.play === 'minis' ? 50 : m.history.length) && m.minis.every(everyone) &&
     (!m.mini || (Object.hasOwn(MINIS, m.mini.id) && (!m.mini.order || everyone(m.mini.order)) && m.mini.tally.length <= n && m.mini.tally.every(num))) &&
     s.times.every((t) => t === null || num(t)) && (s.record === null || (isBest(s.record.best) && (s.record.old === null || isBest(s.record.old)))) &&

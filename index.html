@@ -14,11 +14,6 @@
   <p class="touch">You need a keyboard to play this version.</p>
   <nav aria-label="Main menu">
     <button class="go" id="play" type="button">Play</button>
-    <fieldset id="kind" aria-label="What to play">
-      <label><input type="radio" name="kind" value="both" checked><span>Everything</span></label>
-      <label><input type="radio" name="kind" value="races"><span>Just races</span></label>
-      <label><input type="radio" name="kind" value="minis"><span>Just mini games</span></label>
-    </fieldset>
     <button class="go alt" id="to-friends" type="button">Play with friends</button>
     <button class="go sun" id="to-levels" type="button">Level select</button>
     <button class="go sun" id="to-garage" type="button">Garage</button>
@@ -32,12 +27,46 @@
     <img class="logo" alt="">
     <h2>Settings</h2>
     <div class="settings">
+      <fieldset id="sound">
+        <legend>Sound</legend>
+        <label><input type="radio" name="sound" value="on" checked><span>On</span></label>
+        <label><input type="radio" name="sound" value="off"><span>Off</span></label>
+      </fieldset>
+      <label class="volume"><span>Music</span><input type="range" id="music" min="0" max="100" step="5"><output for="music"></output></label>
+      <fieldset id="song-names">
+        <legend>Song names</legend>
+        <label><input type="radio" name="songs" value="on" checked><span>Show</span></label>
+        <label><input type="radio" name="songs" value="off"><span>Hide</span></label>
+      </fieldset>
+    </div>
+    <button class="go" id="settings-done">Done</button>
+  </form>
+</section>
+
+<section id="rules" class="screen">
+  <form class="panel" id="rules-form">
+    <img class="logo" alt="">
+    <h2>Game settings</h2>
+    <p id="rules-note"></p>
+    <div class="settings">
+      <fieldset id="kind">
+        <legend>Play</legend>
+        <label><input type="radio" name="kind" value="both" checked><span>Everything</span></label>
+        <label><input type="radio" name="kind" value="races"><span>Races</span></label>
+        <label><input type="radio" name="kind" value="minis"><span>Mini games</span></label>
+      </fieldset>
+      <div class="row" id="maps"><span>Courses</span><button type="button" id="to-courses"></button></div>
       <fieldset id="size">
         <legend>Players</legend>
         <label><input type="radio" name="size" value="2"><span>2</span></label>
         <label><input type="radio" name="size" value="3"><span>3</span></label>
         <label><input type="radio" name="size" value="4" checked><span>4</span></label>
         <label><input type="radio" name="size" value="5"><span>5</span></label>
+      </fieldset>
+      <fieldset id="fill">
+        <legend>Empty seats</legend>
+        <label><input type="radio" name="fill" value="bots" checked><span>Bots play</span></label>
+        <label><input type="radio" name="fill" value="open"><span>Stay empty</span></label>
       </fieldset>
       <fieldset id="bots">
         <legend>Bots</legend>
@@ -53,15 +82,22 @@
         <label><input type="radio" name="target" value="100"><span>100</span></label>
         <label><input type="radio" name="target" value="150"><span>150</span></label>
       </fieldset>
-      <label class="volume"><span>Music</span><input type="range" id="music" min="0" max="100" step="5"><output for="music"></output></label>
-      <fieldset id="song-names">
-        <legend>Song names</legend>
-        <label><input type="radio" name="songs" value="on" checked><span>Show</span></label>
-        <label><input type="radio" name="songs" value="off"><span>Hide</span></label>
-      </fieldset>
     </div>
-    <button class="go" id="settings-done">Done</button>
+    <button class="go" id="rules-go"></button>
+    <button class="plain" id="rules-back" type="button">Back</button>
   </form>
+</section>
+
+<section id="courses" class="screen">
+  <div class="panel">
+    <header>
+      <h2>Courses</h2>
+      <div class="choice"><button class="go soft" id="courses-all" type="button">All</button><button class="go soft" id="courses-none" type="button">None</button></div>
+    </header>
+    <p id="courses-note" role="status"></p>
+    <div class="shelf"><div class="tiles" id="course-tiles"></div></div>
+    <button class="go" id="courses-done" type="button">Done</button>
+  </div>
 </section>
 
 <section id="levels" class="screen">
@@ -106,7 +142,7 @@
   <div class="panel">
     <img class="logo" alt="">
     <h2>How to play</h2>
-    <p>Every place in a race scores, and first to <span id="help-target">70</span> points wins. After each race comes a mini game, sometimes a battle on a platform, for a few extra points. The better you do, the sooner you pick an upgrade from the draft. Win a race from 10 or more points behind and you get a Nutback Bonus of 5. Under Play on the main menu you can pick just races, where last place drafts first, or just mini games, which then score like races and have no draft.</p>
+    <p>Every place in a race scores, and first to <span id="help-target">70</span> points wins. After each race comes a mini game, sometimes a battle on a platform, for a few extra points. The better you do, the sooner you pick an upgrade from the draft. Win a race from 10 or more points behind and you get a Nutback Bonus of 5. The game settings that open when you press Play let you pick just races, where last place drafts first, or just mini games, which then score like races and have no draft.</p>
     <ul class="keys">
       <li><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span> Move (arrow keys work too)</li>
       <li><span><kbd>Space</kbd></span> Jump</li>
@@ -147,40 +183,8 @@
     <button class="plain" id="copy" type="button"></button>
     <div id="players"><ol id="seats"></ol><button class="go sun" id="lobby-garage" type="button">Change my car</button></div>
     <form id="lobby-form">
-      <div class="settings">
-        <fieldset id="lobby-kind">
-          <legend>Play</legend>
-          <label><input type="radio" name="lobby-kind" value="both" checked><span>Everything</span></label>
-          <label><input type="radio" name="lobby-kind" value="races"><span>Races</span></label>
-          <label><input type="radio" name="lobby-kind" value="minis"><span>Mini games</span></label>
-        </fieldset>
-        <fieldset id="lobby-size">
-          <legend>Players</legend>
-          <label><input type="radio" name="lobby-size" value="2"><span>2</span></label>
-          <label><input type="radio" name="lobby-size" value="3"><span>3</span></label>
-          <label><input type="radio" name="lobby-size" value="4" checked><span>4</span></label>
-          <label><input type="radio" name="lobby-size" value="5"><span>5</span></label>
-        </fieldset>
-        <fieldset id="lobby-fill">
-          <legend>Empty seats</legend>
-          <label><input type="radio" name="lobby-fill" value="bots" checked><span>Bots play</span></label>
-          <label><input type="radio" name="lobby-fill" value="open"><span>Stay empty</span></label>
-        </fieldset>
-        <fieldset id="lobby-bots">
-          <legend>Bots</legend>
-          <label><input type="radio" name="difficulty" value="chill"><span>Chill</span></label>
-          <label><input type="radio" name="difficulty" value="normal" checked><span>Normal</span></label>
-          <label><input type="radio" name="difficulty" value="wild"><span>Wild</span></label>
-        </fieldset>
-        <fieldset id="lobby-target">
-          <legend>Points to win</legend>
-          <label><input type="radio" name="lobby-target" value="30"><span>30</span></label>
-          <label><input type="radio" name="lobby-target" value="50"><span>50</span></label>
-          <label><input type="radio" name="lobby-target" value="70" checked><span>70</span></label>
-          <label><input type="radio" name="lobby-target" value="100"><span>100</span></label>
-          <label><input type="radio" name="lobby-target" value="150"><span>150</span></label>
-        </fieldset>
-      </div>
+      <dl id="lobby-rules"></dl>
+      <button class="go sun" id="to-rules" type="button">Game settings</button>
       <button class="go" id="start">Start the match</button>
       <button class="go sun" id="lobby-levels" type="button">Level select</button>
     </form>

@@ -2,7 +2,7 @@
 
 A party racing game. Two to five balls race along thin roads in the sky, and play a mini game to decide who drafts an upgrade first between races. Every finishing place scores points, and the first to 70 takes the match.
 
-This is a browser prototype. Play alone against one to four bots, or with up to four friends using a lobby code. Pick how many race under **Players** in the settings or the lobby. It is four unless you change it.
+This is a browser prototype. Play alone against one to four bots, or with up to four friends using a lobby code. The game settings open when you press **Play**: races, mini games or both, which courses can come up, how many race, how good the bots are, and how many points win. They are remembered. In a lobby, the host changes them with **Game settings**, for that lobby only.
 
 ## Run it
 
@@ -47,7 +47,7 @@ npm run build    # dist/index.html, with the songs beside it in dist/music
 - From the second race on, each race has a twist, such as giant balls, slippery roads or turbo speed.
 - The wheel holds every racecourse in the level select, and a match visits them all before one comes back. Two of the same kind, such as two candylands, never follow each other. The kinds are candyland (five looks), jungle, desert, neon city, Atlantis, snowy peaks, a volcano, the suburbs, a house where the cars are toy size (living room or kitchen), a haunted hollow, a moon base and a funfair. To stay in one, add its name to the address, such as `?place=house`. This does nothing online.
 - Hits from rivals and abilities cost health. At zero you pop, then return with full health.
-- 1st to 5th place earn 10, 7, 4, 2 and 1 points. The match ends as soon as a round takes someone to the target, and the most points wins. That is 70 unless you pick 30, 50, 100 or 150 under **Points to win** in the settings or the lobby. Reaching 70 takes 7 to 13 rounds. Level on points, the most wins counts, then the most 2nd places, and so on.
+- 1st to 5th place earn 10, 7, 4, 2 and 1 points. The match ends as soon as a round takes someone to the target, and the most points wins. That is 70 unless you pick 30, 50, 100 or 150 under **Points to win** in the game settings. Reaching 70 takes 7 to 13 rounds. Level on points, the most wins counts, then the most 2nd places, and so on.
 - **Nutback Bonus:** win a race while 10 or more points behind the leader and you get 5 extra.
 - **Ratbed Alert:** whoever comes last in a race or a mini game gets a hazard sign on the results, with a rat asleep in bed. The losing pair of a team game shares it. It costs nothing but pride.
 - After each race, as many upgrades go up for draft as there are players. The better you did in the mini game, the sooner you pick (or last place picks first, in a match of just races), and a taken upgrade is gone for that round, so whoever picks last gets the one left over.
@@ -62,7 +62,7 @@ npm run build    # dist/index.html, with the songs beside it in dist/music
 
 ## What a match is made of
 
-Pick one under **Play** on the main menu, or in the lobby.
+Pick one in the game settings, which open when you press **Play** or, in a lobby, **Game settings**.
 
 - **Everything:** races, each followed by a mini game that decides who drafts first.
 - **Just races:** no mini games or battles. Last place drafts first.
@@ -127,7 +127,7 @@ Colors tell racers apart, so no two are the same. If two friends want the same o
 
 Every racecourse and every mini game has its own song, and the menus shuffle through five. A song that ends before its round does comes around again. Songs cross-fade, and it goes quiet while the wheel or the slot machine spins. The name of each new song shows in the corner for a few seconds.
 
-**Settings** has the music volume and a switch for the song names. The volume is in the pause menu too.
+**Settings** has the sound switch, the music volume and a switch for the song names. The volume is in the pause menu too.
 
 What plays where is in `src/songs.ts`. To give a place or a game another song, change its line there. To add a song, put an mp3 in `public/music`, named after the id you give it in `SONGS`. The ones there are all levelled to -18 LUFS, with the silence at both ends cut off, so do the same to a new one or it will stand out.
 
@@ -203,6 +203,7 @@ Add `?fps` to the address to see frames a second, how long the game itself works
 | `src/ui/spin.ts` | The wheel and the slot machine, and how long they take. They only show what the match has already picked |
 | `src/ui/emblems.ts` | The picture of each environment and mini game on them and in the level select. A new one needs an entry here |
 | `src/ui/levels.ts` | The level select. It lists every environment and mini game by itself |
+| `src/ui/courses.ts` | The course picker in the game settings |
 | `src/ui/map.ts` | The see-through course map |
 | `src/ui/icons.ts` | The character and colour for each upgrade |
 | `src/ui`, `src/style.css` | Menus, HUD and draft screen |

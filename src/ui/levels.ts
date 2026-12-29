@@ -6,6 +6,25 @@ import { gameIcon, placeIcon } from './emblems';
 
 const $ = (id: string) => document.getElementById(id)!;
 
+/** Moves the focus over a shelf of tiles with the arrow keys or WASD, or up to what is `above` it. Returns whether it did. */
+export function moveOn(tiles: HTMLElement[], code: string, above: HTMLElement): boolean {
+  const to = /^(?:Arrow(Up|Down|Left|Right)|Key([WASD]))$/.exec(code);
+  if (!to) return false;
+  const way = to[1] ?? { W: 'Up', A: 'Left', S: 'Down', D: 'Right' }[to[2]];
+  const at = tiles.findIndex((t) => t === document.activeElement);
+  if (at < 0) {
+    // On the tabs, left and right switch between them as usual.
+    if (way !== 'Down') return false;
+    tiles[0].focus();
+    return true;
+  }
+  const wide = tiles.filter((t) => t.offsetTop === tiles[0].offsetTop).length;
+  const next = at + { Up: -wide, Down: wide, Left: -1, Right: 1 }[way as 'Up'];
+  if (way === 'Up' && next < 0) above.focus();
+  else tiles[Math.max(0, Math.min(tiles.length - 1, next))].focus();
+  return true;
+}
+
 /** Level select: every racecourse and every mini game on a shelf. Pick one to play it on its own. */
 export class Levels {
   onPick: (level: Level) => void = () => {};
@@ -52,22 +71,5 @@ export class Levels {
   private tiles = () => [...document.querySelectorAll<HTMLButtonElement>('#levels .tiles:not([hidden]) .level')];
 
   /** Moves the highlight with the arrow keys or WASD. Returns whether it did. */
-  key(code: string): boolean {
-    const to = /^(?:Arrow(Up|Down|Left|Right)|Key([WASD]))$/.exec(code);
-    if (!to) return false;
-    const way = to[1] ?? { W: 'Up', A: 'Left', S: 'Down', D: 'Right' }[to[2]];
-    const tiles = this.tiles();
-    const at = tiles.findIndex((t) => t === document.activeElement);
-    if (at < 0) {
-      // On the tabs, left and right switch between them as usual.
-      if (way !== 'Down') return false;
-      tiles[0].focus();
-      return true;
-    }
-    const wide = tiles.filter((t) => t.offsetTop === tiles[0].offsetTop).length;
-    const next = at + { Up: -wide, Down: wide, Left: -1, Right: 1 }[way as 'Up'];
-    if (way === 'Up' && next < 0) ($('levels-tabs').querySelector('input:checked') as HTMLElement).focus();
-    else tiles[Math.max(0, Math.min(tiles.length - 1, next))].focus();
-    return true;
-  }
+  key = (code: string) => moveOn(this.tiles(), code, $('levels-tabs').querySelector('input:checked') as HTMLElement);
 }

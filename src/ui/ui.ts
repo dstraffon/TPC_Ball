@@ -7,6 +7,7 @@ import { DROPS, WARNING } from '../sim/arena';
 import { Battle, LIVES, isBattle } from '../sim/battle';
 import { Match, NUTBACK, POINTS, Play, Size, Target } from '../sim/match';
 import { Mini, MiniDef, isMini, miniDef, minisLeft } from '../sim/mini';
+import { coursesNamed } from './courses';
 import { Theme, themesLeft } from '../render/theme';
 import { Crown } from '../sim/minis/crown';
 import { TeamMini } from '../sim/minis/team';
@@ -76,10 +77,27 @@ const hitIcon = (w: HitWith) => (w === 'bump' ? '' : icon(w));
 const HEART = '<svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 21C4 14 1 11 1 6.500C1 3 4 1 6.500 1C9 1 11 2.500 12 5C13 2.500 15 1 17.500 1C20 1 23 3 23 6.500C23 11 20 14 12 21Z"/></svg>';
 const hearts = (n: number, of = LIVES) => `<span class="hearts" aria-label="${n} of ${of} lives">${Array.from({ length: of }, (_, i) => (i < n ? HEART : HEART.replace('<svg', '<svg class="gone"'))).join('')}</span>`;
 
-export type Screen = 'title' | 'settings' | 'help' | 'levels' | 'garage' | 'friends' | 'lobby' | 'spin' | 'hud' | 'results' | 'draft' | 'champion';
+/** What a match is played by. */
+export interface Rules {
+  play: Play;
+  /** The names of the places to race in, or none for all of them. */
+  maps: string[];
+  size: number;
+  /** Whether bots take the empty seats of a lobby. */
+  fill: boolean;
+  difficulty: Difficulty;
+  target: Target;
+}
+
+export type Screen = 'title' | 'rules' | 'courses' | 'settings' | 'help' | 'levels' | 'garage' | 'friends' | 'lobby' | 'spin' | 'hud' | 'results' | 'draft' | 'champion';
 
 export class UI {
-  onPlay: () => void = () => {};
+  /** Opens the game settings: from the title before a match, or in the lobby. */
+  onRules: () => void = () => {};
+  /** They are settled, so the match can start or the lobby come back. */
+  onRulesDone: () => void = () => {};
+  onRulesBack: () => void = () => {};
+  onCourses: () => void = () => {};
   onNext: () => void = () => {};
   onPick: (id: UpgradeId) => void = () => {};
   onResume: () => void = () => {};
@@ -122,7 +140,13 @@ export class UI {
   private comparing = false;
 
   constructor() {
-    $('play').addEventListener('click', () => this.onPlay());
+    for (const id of ['play', 'to-rules']) $(id).addEventListener('click', () => this.onRules());
+    $('rules-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      this.onRulesDone();
+    });
+    $('rules-back').addEventListener('click', () => this.onRulesBack());
+    $('to-courses').addEventListener('click', () => this.onCourses());
     for (const id of ['to-garage', 'lobby-garage']) $(id).addEventListener('click', () => this.onGarage());
     for (const id of ['to-levels', 'lobby-levels', 'results-pick']) $(id).addEventListener('click', () => this.onLevels());
     const nameBox = $('name') as HTMLInputElement;
@@ -165,12 +189,13 @@ export class UI {
       e.preventDefault();
       this.onStart();
     });
-    for (const id of ['bots', 'lobby-bots']) $(id).addEventListener('change', (e) => this.onDifficulty((e.target as HTMLInputElement).value as Difficulty));
-    for (const id of ['kind', 'lobby-kind']) $(id).addEventListener('change', (e) => this.onKind((e.target as HTMLInputElement).value as Play));
-    for (const id of ['target', 'lobby-target']) $(id).addEventListener('change', (e) => this.onTarget(Number((e.target as HTMLInputElement).value) as Target));
-    for (const id of ['size', 'lobby-size']) $(id).addEventListener('change', (e) => this.onSize(Number((e.target as HTMLInputElement).value) as Size));
-    $('lobby-fill').addEventListener('change', (e) => this.onFill((e.target as HTMLInputElement).value === 'bots'));
+    $('bots').addEventListener('change', (e) => this.onDifficulty((e.target as HTMLInputElement).value as Difficulty));
+    $('kind').addEventListener('change', (e) => this.onKind((e.target as HTMLInputElement).value as Play));
+    $('target').addEventListener('change', (e) => this.onTarget(Number((e.target as HTMLInputElement).value) as Target));
+    $('size').addEventListener('change', (e) => this.onSize(Number((e.target as HTMLInputElement).value) as Size));
+    $('fill').addEventListener('change', (e) => this.onFill((e.target as HTMLInputElement).value === 'bots'));
     for (const id of ['music', 'pause-music']) $(id).addEventListener('input', (e) => this.onMusic(Number((e.target as HTMLInputElement).value)));
+    $('sound').addEventListener('change', () => this.onMute());
     $('song-names').addEventListener('change', (e) => this.onSongNames((e.target as HTMLInputElement).value === 'on'));
     $('copy').addEventListener('click', () => this.copyInvite());
     $('results-next').addEventListener('click', () => this.onNext());
@@ -200,7 +225,7 @@ export class UI {
     if (s !== 'hud') this.big('');
     if (s !== 'spin') this.spinner.clear();
     if (s !== 'hud' && s !== 'results') this.winner.clear();
-    const focus = { title: from === 'settings' || from === 'help' || from === 'friends' || from === 'garage' || from === 'levels' ? `to-${from}` : 'play', settings: 'settings-done', help: 'help-done', friends: ($('name') as HTMLInputElement).value ? 'code' : 'name', garage: 'garage-done', levels: '', lobby: from === 'garage' || from === 'levels' ? `lobby-${from}` : '', results: 'results-next', champion: 'champ-next', draft: '', spin: '', hud: '' }[s];
+    const focus = { title: from === 'settings' || from === 'help' || from === 'friends' || from === 'garage' || from === 'levels' ? `to-${from}` : 'play', rules: from === 'courses' ? 'to-courses' : 'rules-go', courses: '', settings: 'settings-done', help: 'help-done', friends: ($('name') as HTMLInputElement).value ? 'code' : 'name', garage: 'garage-done', levels: '', lobby: from === 'garage' || from === 'levels' ? `lobby-${from}` : from === 'rules' ? 'to-rules' : '', results: 'results-next', champion: 'champ-next', draft: '', spin: '', hud: '' }[s];
     if (focus) $(focus).focus({ preventScroll: true });
     else (document.activeElement as HTMLElement | null)?.blur();
     if (s === 'draft') this.focusCard();
@@ -215,22 +240,32 @@ export class UI {
     $('friends-status').textContent = text;
     for (const id of ['host', 'join', 'name', 'code']) ($(id) as HTMLInputElement).disabled = busy;
   }
-  /** Shows which bots are chosen, in the settings and in the lobby. */
-  difficulty(d: Difficulty) {
-    document.querySelectorAll<HTMLInputElement>('#bots input, #lobby-bots input').forEach((i) => (i.checked = i.value === d));
-  }
-  /** Shows what a match is made of, on the title screen and in the lobby. */
-  play(p: Play) {
-    document.querySelectorAll<HTMLInputElement>('#kind input, #lobby-kind input').forEach((i) => (i.checked = i.value === p));
-  }
-  /** Shows how many race, in the settings and in the lobby. */
-  size(n: number) {
-    document.querySelectorAll<HTMLInputElement>('#size input, #lobby-size input').forEach((i) => (i.checked = i.value === String(n)));
-  }
-  /** Shows how many points win, in the settings, in the lobby and in the rules. */
-  target(t: Target) {
-    document.querySelectorAll<HTMLInputElement>('#target input, #lobby-target input').forEach((i) => (i.checked = i.value === String(t)));
-    $('help-target').textContent = String(t);
+  /** Shows the rules in the game settings. Online, `people` is how many are in the lobby. */
+  rules(r: Rules, people: number) {
+    const pick = (row: string, value: string | number) => document.querySelectorAll<HTMLInputElement>(`#${row} input`).forEach((i) => (i.checked = i.value === String(value)));
+    pick('kind', r.play);
+    pick('size', r.size);
+    pick('fill', r.fill ? 'bots' : 'open');
+    pick('bots', r.difficulty);
+    pick('target', r.target);
+    // Nobody gets thrown out by making the table smaller.
+    document.querySelectorAll<HTMLInputElement>('#size input').forEach((i) => (i.disabled = Number(i.value) < people));
+    $('fill').hidden = !people;
+    $('bots').hidden = !!people && !r.fill;
+    $('maps').hidden = r.play === 'minis';
+    $('to-courses').textContent = coursesNamed(r.maps);
+    $('rules-note').textContent = people ? 'These count for this lobby only.' : '';
+    $('rules-go').textContent = people ? 'Done' : 'Start';
+    $('rules-back').hidden = !!people;
+    $('help-target').textContent = String(r.target);
+    const lines = [
+      ['Play', { both: 'Races and mini games', races: 'Just races', minis: 'Just mini games' }[r.play]],
+      ...(r.play === 'minis' ? [] : [['Courses', coursesNamed(r.maps)]]),
+      ['Players', r.fill ? `${r.size}` : `Up to ${r.size}`],
+      ['Bots', r.fill ? { chill: 'Chill', normal: 'Normal', wild: 'Wild' }[r.difficulty] : 'None'],
+      ['Points to win', String(r.target)],
+    ];
+    html('lobby-rules', lines.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join(''));
   }
   /** Shows the music settings, on the main menu and in the pause menu. */
   music(percent: number, names: boolean) {
@@ -251,21 +286,13 @@ export class UI {
     clearTimeout(this.songT);
     this.songT = window.setTimeout(() => e.classList.remove('up'), 5000);
   }
-  lobby(code: string, seats: Seat[], me: number, difficulty: Difficulty, play: Play, target: Target, fill: boolean) {
-    this.size(seats.length);
-    document.querySelectorAll<HTMLInputElement>('#lobby-fill input').forEach((i) => (i.checked = (i.value === 'bots') === fill));
-    this.target(target);
-    this.play(play);
-    this.difficulty(difficulty);
+  lobby(code: string, seats: Seat[], me: number, fill: boolean) {
     const guest = this.role === 'guest';
-    document.querySelectorAll<HTMLInputElement>('#lobby-form input').forEach((i) => (i.disabled = guest));
     const n = seats.filter((s) => s.human).length;
-    // Nobody gets thrown out by making the table smaller.
-    document.querySelectorAll<HTMLInputElement>('#lobby-size input').forEach((i) => (i.disabled ||= Number(i.value) < n));
     $('lobby-code').textContent = code;
     $('copy').textContent = this.invite(code) ? 'Copy invite link' : 'Copy code';
     html('seats', seats.map((s, i) => `<li class="${i === me ? 'me' : s.human ? '' : fill ? 'bot' : 'open'}">${s.human || fill ? `${racer(i)}<span>${esc(s.name)}</span><small>${i === 0 ? 'Host' : i === me ? 'You' : s.human ? 'Ready' : 'Bot'}</small>` : '<span>Open seat</span>'}</li>`).join(''));
-    $('start').hidden = $('lobby-levels').hidden = guest;
+    $('start').hidden = $('lobby-levels').hidden = $('to-rules').hidden = guest;
     const alone = n === 1 && !fill;
     for (const id of ['start', 'lobby-levels']) ($(id) as HTMLButtonElement).disabled = alone;
     $('lobby-status').textContent = guest ? 'Waiting for the host to start.'  : alone ? 'Share the code. Without bots, you need at least one friend to start.' : n === 1 ? 'Share the code. Friends show up here when they join.' : '';
@@ -292,6 +319,7 @@ export class UI {
     else if (document.body.dataset.screen === 'draft') this.focusCard();
   }
   muted(on: boolean) {
+    document.querySelectorAll<HTMLInputElement>('#sound input').forEach((i) => (i.checked = (i.value === 'off') === on));
     $('mute').textContent = on ? 'Sound is off' : 'Sound is on';
   }
 
@@ -356,7 +384,7 @@ export class UI {
   /** Sets up the wheel for a race. */
   wheel(match: Match, theme: Theme, twist: Twist) {
     this.spinText(match);
-    this.spinner.wheel(themesLeft(match.seed, match.round), theme, match.trackSeed(), 'Where do we race?', this.rule(twist));
+    this.spinner.wheel(themesLeft(match.seed, match.round, match.maps), theme, match.trackSeed(), 'Where do we race?', this.rule(twist));
   }
   /** Sets up the slot machine for a mini game. */
   slots(match: Match) {

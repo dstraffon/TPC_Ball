@@ -101,7 +101,7 @@ describe('matches of two to five', () => {
     expect(match.scores()).toEqual(POINTS.slice(0, n));
     expect(MINI_POINTS.length).toBeGreaterThanOrEqual(n);
     const sync: Sync = {
-      t: 'sync', phase: 'lobby', you: n - 1, difficulty: 'normal', play: 'both', target: 70, fill: false, raceId: 1, times: ids(n).map(() => null), pickLeft: 3, spun: 0, record: null,
+      t: 'sync', phase: 'lobby', you: n - 1, difficulty: 'normal', play: 'both', target: 70, maps: [], fill: false, raceId: 1, times: ids(n).map(() => null), pickLeft: 3, spun: 0, record: null,
       seats: ids(n).map(() => ({ name: 'A', human: true })), match: new Match(n, 5).save(),
     };
     expect(checkSync(sync).seats).toHaveLength(n);
