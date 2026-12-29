@@ -7,6 +7,7 @@ import { DROPS, WARNING } from '../sim/arena';
 import { Battle, LIVES, isBattle } from '../sim/battle';
 import { Match, NUTBACK, POINTS, Play, Size, Target } from '../sim/match';
 import { Mini, MiniDef, isMini, miniDef, minisLeft } from '../sim/mini';
+import type { Quality } from '../render/quality';
 import { coursesNamed } from './courses';
 import { Theme, themesLeft } from '../render/theme';
 import { Crown } from '../sim/minis/crown';
@@ -127,6 +128,7 @@ export class UI {
   /** The music volume, from 0 to 100. */
   onMusic: (percent: number) => void = () => {};
   onSongNames: (on: boolean) => void = () => {};
+  onQuality: (q: Quality) => void = () => {};
   readonly spinner = new Spinner($('spin'), $('spin-stage'), $('spin-title'), $('spin-detail'));
   private bigT = 0;
   private winner = new WinnerBanner($('win'));
@@ -196,6 +198,7 @@ export class UI {
     $('fill').addEventListener('change', (e) => this.onFill((e.target as HTMLInputElement).value === 'bots'));
     for (const id of ['music', 'pause-music']) $(id).addEventListener('input', (e) => this.onMusic(Number((e.target as HTMLInputElement).value)));
     $('sound').addEventListener('change', () => this.onMute());
+    for (const id of ['quality', 'pause-quality']) $(id).addEventListener('change', (e) => this.onQuality((e.target as HTMLInputElement).value as Quality));
     $('song-names').addEventListener('change', (e) => this.onSongNames((e.target as HTMLInputElement).value === 'on'));
     $('copy').addEventListener('click', () => this.copyInvite());
     $('results-next').addEventListener('click', () => this.onNext());
@@ -266,6 +269,10 @@ export class UI {
       ['Points to win', String(r.target)],
     ];
     html('lobby-rules', lines.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join(''));
+  }
+  /** Shows how good the picture is set to look, in the same two places as the music. */
+  quality(q: Quality) {
+    document.querySelectorAll<HTMLInputElement>('#quality input, #pause-quality input').forEach((i) => (i.checked = i.value === q));
   }
   /** Shows the music settings, on the main menu and in the pause menu. */
   music(percent: number, names: boolean) {

@@ -129,6 +129,13 @@ Every racecourse and every mini game has its own song, and the menus shuffle thr
 
 **Settings** has the sound switch, the music volume and a switch for the song names. The volume is in the pause menu too.
 
+**Graphics** is there as well, for each player's own computer. It changes nothing about the race, so everyone in a lobby can pick differently:
+
+- **Auto** is the full picture, a little less sharp where the computer cannot keep up.
+- **High** is always the full picture.
+- **Medium** is less sharp on high-density screens such as a MacBook's, with haze a bit closer.
+- **Low** draws about a seventh of the dots on such a screen, sees less far, and leaves out specks in the air and half the confetti. From the next visit on, edges are no longer smoothed either.
+
 What plays where is in `src/songs.ts`. To give a place or a game another song, change its line there. To add a song, put an mp3 in `public/music`, named after the id you give it in `SONGS`. The ones there are all levelled to -18 LUFS, with the silence at both ends cut off, so do the same to a new one or it will stand out.
 
 The page works without its `music` folder, only without music.
@@ -149,6 +156,8 @@ VITE_PEER_HOST=localhost:9000 npm run dev
 ```
 
 ## If it runs slowly
+
+First set **Graphics** to Low, in the settings or with Esc during a game. On a laptop, plug it in and turn off the browser's energy saver.
 
 Add `?fps` to the address to see frames a second, how long the game itself works on each one, how sharp the picture is and which graphics card is drawing it.
 
@@ -188,6 +197,8 @@ Add `?fps` to the address to see frames a second, how long the game itself works
 | `src/render/covers.ts` | What caves, alleys and bridges over the road look like in each environment |
 | `src/render` | three.js view, camera, effects. `podium.ts` is the champions screen |
 | `src/render/fuse.ts` | Drawing the same picture with less work: joining parts that move together, and skipping scenery out of sight. Use `stage.scatter` for things that stand still and `stage.swarm` for things that move |
+| `src/render/quality.ts` | What each level of the Graphics setting draws |
+| `src/render/tiles.ts` | Mini game floors made of loose tiles, drawn in one go |
 | `src/render/pace.ts` | When to lower the sharpness on slow computers |
 | `src/render/effects.ts` | Paints that first show up mid-race, made ready beforehand |
 | `src/ui/dom.ts` | Changing the page only when something is different. Use it for anything on the race screen |

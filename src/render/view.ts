@@ -15,6 +15,7 @@ import { effects } from './effects';
 import { Tracks } from './flames';
 import { fullRatio, Pace } from './pace';
 import { hazy, skipHazy } from './fuse';
+import { DETAIL, Quality, hazeFor } from './quality';
 import { MINI_FOV, MiniStage, miniEye } from './minis';
 import { Podium } from './podium';
 import { Showroom } from './showroom';
@@ -25,6 +26,7 @@ const Y = new THREE.Vector3(0, 1, 0);
 const CONFETTI = ['#ff3b2f', '#ffe14d', '#2bb8ff', '#ff7ac8', '#5ee0b0', '#ffffff'];
 const FIRE = ['#ff3b1f', '#ff7a1a', '#ffd21f', '#fff6c9'];
 const MAX_BITS = 500;
+const FAR = 900;
 
 interface Bit {
   p: THREE.Vector3;
@@ -45,7 +47,7 @@ interface Ring {
 export class View {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(62, 1, 0.1, 900);
+  private camera = new THREE.PerspectiveCamera(62, 1, 0.1, FAR);
   private course: Course | ArenaStage | MiniStage | null = null;
   private punches: { by: BallMesh; o: Punch }[] = [];
   private dome: ReturnType<typeof sky> | null = null;
@@ -62,6 +64,10 @@ export class View {
   private rings: Ring[] = [];
   private tracks: Tracks;
   private pace = new Pace();
+  /** Where the haze ends in this place. */
+  private haze = FAR;
+  /** Snow, embers and the like. */
+  private motes: THREE.Object3D[] = [];
   /** The first picture of a new place is still to come. */
   private cold = false;
   /** Scenery that the haze may hide. */
@@ -85,8 +91,9 @@ export class View {
   /** Online, how far to draw each ball from where the race says it is, so corrections glide. */
   offsets: Vec3[] | null = null;
 
-  constructor(canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  constructor(canvas: HTMLCanvasElement, private quality: Quality = 'auto') {
+    // Smooth edges can only be chosen here, so a change to or from low quality has them from the next visit on.
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' });
     // Asking after every shader makes the game wait for each one in turn.
     this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.sun.position.set(0.5, 1, -0.35);
@@ -107,7 +114,9 @@ export class View {
 
   /** Fills the window, as sharp as this computer can keep up with. */
   private fit() {
-    this.renderer.setPixelRatio(fullRatio(innerWidth, innerHeight, devicePixelRatio) * this.pace.scale);
+    const { ratio, adapts } = DETAIL[this.quality];
+    const full = Math.min(ratio, fullRatio(innerWidth, innerHeight, devicePixelRatio));
+    this.renderer.setPixelRatio(adapts ? Math.max(Math.min(full, 0.5), full * this.pace.scale) : full);
     this.renderer.setSize(innerWidth, innerHeight, false);
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.updateProjectionMatrix();
@@ -115,7 +124,29 @@ export class View {
 
   /** Call before each frame with the milliseconds since the last one. */
   keepUp(ms: number) {
-    if (this.pace.note(ms)) this.fit();
+    if (DETAIL[this.quality].adapts && this.pace.note(ms)) this.fit();
+  }
+
+  /** Changes how good the picture looks, also in the middle of a race. */
+  setQuality(q: Quality) {
+    if (q === this.quality) return;
+    this.quality = q;
+    this.pace = new Pace();
+    this.fit();
+    this.setSight();
+  }
+
+  /** How far one can see. Mini games are small enough to show whole. */
+  private setSight() {
+    const { fog } = this.scene;
+    if (!(fog instanceof THREE.Fog) || !this.course) return;
+    const mini = this.course instanceof MiniStage;
+    [fog.near, fog.far] = mini ? [110, 520] : hazeFor(this.quality, this.theme.haze);
+    this.haze = fog.far;
+    const { bare } = DETAIL[this.quality];
+    this.camera.far = bare && !mini ? this.haze : FAR;
+    this.camera.updateProjectionMatrix();
+    for (const m of this.motes) m.visible = !bare;
   }
 
   /** What is doing the drawing, and how sharply. */
@@ -123,7 +154,7 @@ export class View {
     const gl = this.renderer.getContext();
     const more = gl.getExtension('WEBGL_debug_renderer_info');
     const { calls, triangles } = this.renderer.info.render;
-    return `${this.renderer.domElement.width} x ${this.renderer.domElement.height}, ${Math.round(this.pace.scale * 100)}% sharp\n${calls} parts, ${Math.round(triangles / 1000)}k triangles\n${more ? gl.getParameter(more.UNMASKED_RENDERER_WEBGL) : ''}`;
+    return `${this.renderer.domElement.width} x ${this.renderer.domElement.height}, ${this.quality}, ${Math.round(this.renderer.getPixelRatio() * 100) / 100} pixels a dot\n${calls} parts, ${Math.round(triangles / 1000)}k triangles\n${more ? gl.getParameter(more.UNMASKED_RENDERER_WEBGL) : ''}`;
   }
 
   load(race: Race, theme: Theme, focus: number, names: readonly string[]) {
@@ -132,7 +163,7 @@ export class View {
     const mini = isMini(race);
     this.course = isMini(race) ? new MiniStage(race, this.theme, focus, this.calm, (i) => this.balls[i].group.position) : isBattle(race) ? new ArenaStage(race, this.theme, this.calm) : new Course(race, this.theme, this.calm);
     this.dome = sky(this.theme);
-    this.scene.fog = new THREE.Fog(theme.skyLow, ...(mini ? ([110, 520] as const) : theme.haze));
+    this.scene.fog = new THREE.Fog(theme.skyLow);
     this.sun.color.set(theme.sun[0]);
     this.sun.intensity = theme.sun[1];
     this.fill.color.set(theme.fill[0]);
@@ -143,7 +174,9 @@ export class View {
     this.camera.fov = mini ? MINI_FOV : 62;
     // Trees and towers between the camera and a mini game would hide the floor, so they are cut away.
     this.camera.near = mini ? 27 : 0.1;
-    this.camera.updateProjectionMatrix();
+    this.motes = [];
+    this.course.group.traverse((o) => o instanceof THREE.Points && this.motes.push(o));
+    this.setSight();
     this.camera.up.copy(Y);
     this.snap = true;
     this.high = 1;
@@ -202,6 +235,7 @@ export class View {
   /** Takes away the race, podium or garage on show. */
   private clear() {
     this.camera.near = 0.1;
+    this.camera.far = FAR;
     this.camera.updateProjectionMatrix();
     this.offsets = null;
     this.salute.left = 0;
@@ -221,6 +255,7 @@ export class View {
       this.scene.remove(this.course.group);
       this.course.dispose();
       this.stamps = [];
+      this.motes = [];
       this.course = null;
     }
     if (this.dome) {
@@ -252,6 +287,7 @@ export class View {
   }
 
   burst(p: { x: number; y: number; z: number }, n: number, speed: number, colors = CONFETTI, size = 0.28) {
+    if (DETAIL[this.quality].bare) n = Math.ceil(n / 2);
     for (let i = 0; i < n; i++) {
       const k = this.bitNext++ % MAX_BITS;
       const b = this.bits[k];
@@ -501,7 +537,7 @@ export class View {
 
     this.moveCamera(race, alpha, dt, focus, orbit, up);
     this.course?.update(this.time, race.time + (alpha - 1) * TICK, this.camera.position);
-    skipHazy(this.stamps, this.camera, this.theme.haze[1]);
+    skipHazy(this.stamps, this.camera, this.haze);
     this.moveSky();
     if (this.cold) this.warm();
     this.renderer.render(this.scene, this.camera);

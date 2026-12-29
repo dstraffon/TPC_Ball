@@ -38,6 +38,14 @@
         <label><input type="radio" name="songs" value="on" checked><span>Show</span></label>
         <label><input type="radio" name="songs" value="off"><span>Hide</span></label>
       </fieldset>
+      <fieldset id="quality">
+        <legend>Graphics</legend>
+        <label><input type="radio" name="quality" value="auto" checked><span>Auto</span></label>
+        <label><input type="radio" name="quality" value="high"><span>High</span></label>
+        <label><input type="radio" name="quality" value="medium"><span>Medium</span></label>
+        <label><input type="radio" name="quality" value="low"><span>Low</span></label>
+      </fieldset>
+      <p id="quality-note">If the game stutters, pick Low. You can also change this during a game: press Esc.</p>
     </div>
     <button class="go" id="settings-done">Done</button>
   </form>
@@ -257,6 +265,13 @@
   </ul>
   <button class="go" id="resume">Keep playing</button>
   <label class="volume"><span>Music</span><input type="range" id="pause-music" min="0" max="100" step="5"><output for="pause-music"></output></label>
+  <fieldset id="pause-quality">
+    <legend>Graphics</legend>
+    <label><input type="radio" name="pause-quality" value="auto" checked><span>Auto</span></label>
+    <label><input type="radio" name="pause-quality" value="high"><span>High</span></label>
+    <label><input type="radio" name="pause-quality" value="medium"><span>Medium</span></label>
+    <label><input type="radio" name="pause-quality" value="low"><span>Low</span></label>
+  </fieldset>
   <button class="plain" id="mute">Sound is on</button>
   <button class="plain" id="quit">Quit to title</button>
 </div>
