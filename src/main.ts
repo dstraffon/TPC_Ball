@@ -876,9 +876,10 @@ function credit(e: Extract<RaceEvent, { type: 'pop' | 'fall' }>) {
   if (isBattle(race) && e.by === me && e.ball !== me) ui.scored(e.ball, race.balls[e.ball].lives <= 0);
 }
 
-/** Some players have a sound bite of their own for when they are Squee'd. Playing alone, our name is the one we use with friends. */
+/** Some players have a sound bite of their own for when they are Squee'd. Only they hear it. Playing alone, our name is the one we use with friends. */
 function cry(ball: number) {
-  const bite = cryOf(!online && ball === me ? store.get('name') : ui.names[ball]);
+  if (ball !== me) return;
+  const bite = cryOf(online ? ui.names[me] : store.get('name'));
   if (bite) void sound.play(bite);
 }
 

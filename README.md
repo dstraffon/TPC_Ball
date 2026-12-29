@@ -165,7 +165,7 @@ Add `?fps` to the address to see frames a second, how long the game itself works
 | `src/sim/mini.ts` | The list of mini games, their names and rules text, and which comes up when |
 | `src/sim/minis` | Rules and bots of each mini game. `base.ts` has what they share |
 | `src/render/minis.ts` | What each mini game looks like, with `minisMore.ts` and `minisStand.ts` for the newer ones and `miniKit.ts` for what they share |
-| `src/cries.ts` | Sound bites that play when a player with a certain name is Squee'd |
+| `src/cries.ts` | Sound bites that a player with a certain name hears when they are Squee'd |
 | `src/songs.ts` | The songs, and which place or mini game each one is for |
 | `src/music.ts` | Playing, fading and looping songs. `score` in `src/main.ts` says what is on when |
 | `src/sim/upgrades.ts` | Upgrades, base speed, jump, health and cooldowns |
