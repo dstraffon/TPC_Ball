@@ -66,7 +66,7 @@ kbd {
 
 /* Screens */
 .screen { position: fixed; inset: 0; display: none; }
-[data-screen=title] #title, [data-screen=settings] #settings, [data-screen=help] #help, [data-screen=levels] #levels, [data-screen=garage] #garage, [data-screen=friends] #friends, [data-screen=lobby] #lobby, [data-screen=spin] #spin, [data-screen=results] #results, [data-screen=draft] #draft, [data-screen=champion] #champion { display: grid; }
+[data-screen=title] #title, [data-screen=rules] #rules, [data-screen=courses] #courses, [data-screen=settings] #settings, [data-screen=help] #help, [data-screen=levels] #levels, [data-screen=garage] #garage, [data-screen=friends] #friends, [data-screen=lobby] #lobby, [data-screen=spin] #spin, [data-screen=results] #results, [data-screen=draft] #draft, [data-screen=champion] #champion { display: grid; }
 [data-screen=hud] #hud { display: block; }
 
 /* Main menu: the logo and the buttons on the left, the race behind on the right. */
@@ -82,10 +82,6 @@ kbd {
 #title .go { padding-inline: 12px; }
 #title .go:not(.soft, .sun) { grid-column: 1 / -1; }
 #title :is(.soft, .sun) { font-size: 17px; }
-/* What Play starts, tucked close under it. */
-#kind { grid-column: 1 / -1; margin-top: -4px; padding: 4px; background: var(--paper); border: 3px solid var(--ink); border-radius: 99px; }
-#kind label { flex: auto; background: none; }
-#kind span { padding: 7px 10px 5px; }
 @media (max-height: 660px) {
   #title { gap: 12px; padding-block: 12px; }
   #title nav { gap: 10px 12px; }
@@ -98,11 +94,25 @@ kbd {
 @media (hover: none) and (pointer: coarse) { .touch { display: block; } }
 
 /* Narrow enough to leave the race in view, so a change of look shows at once. */
-#settings, #help { justify-items: start; align-content: safe center; padding: 24px clamp(16px, 5vw, 72px); overflow: auto; }
-#settings .panel, #help .panel { width: min(500px, 100%); }
+#rules, #settings, #help { justify-items: start; align-content: safe center; padding: 24px clamp(16px, 5vw, 72px); overflow: auto; }
+#rules .panel, #settings .panel, #help .panel { width: min(500px, 100%); }
 /* One row for each setting. A new one is another fieldset. */
 .settings { display: grid; gap: 14px; width: 100%; }
 #settings .settings { margin: 24px 0 28px; }
+#rules .settings { margin: 20px 0 24px; }
+#rules h2 { font-size: clamp(28px, 3.4vw, 38px); }
+#rules-note:empty { display: none; }
+#rules-go { width: 100%; }
+#rules .plain { margin-top: 12px; padding: 0; }
+/* Its words differ a lot in length. */
+#kind label { flex: auto; }
+#kind span { padding-inline: 10px; }
+.row { display: flex; align-items: center; font-weight: 700; }
+.row > span { width: 104px; flex: none; }
+.row button { flex: 1; padding: 11px 16px 9px; border: 0; border-radius: 99px; background: #1a103014; font-weight: inherit; text-align: left; }
+.row button::after { content: 'Change'; float: right; text-decoration: underline; }
+.row button:hover { background: #1a103026; }
+:is(fieldset, .row)[hidden] { display: none; }
 fieldset { border: 0; margin: 0; padding: 0; display: flex; align-items: center; }
 legend { float: left; width: 104px; flex: none; font-weight: 700; }
 fieldset label { position: relative; flex: 1; background: #1a103014; }
@@ -157,13 +167,13 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 @media (max-width: 900px) { #garage { align-items: end; } #garage .panel { max-height: 62vh; } }
 
 /* Level select: one shelf of places and one of games. */
-#levels { justify-items: start; align-content: safe center; padding: 20px clamp(16px, 5vw, 72px); }
-#levels .panel { width: min(970px, 100%); max-height: calc(100vh - 40px); display: flex; flex-direction: column; gap: 12px; padding: clamp(18px, 2.4vw, 30px); }
-#levels h2 { font-size: clamp(30px, 4vw, 44px); }
-#levels header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; }
+:is(#levels, #courses) { justify-items: start; align-content: safe center; padding: 20px clamp(16px, 5vw, 72px); }
+:is(#levels, #courses) .panel { width: min(970px, 100%); max-height: calc(100vh - 40px); display: flex; flex-direction: column; gap: 12px; padding: clamp(18px, 2.4vw, 30px); }
+:is(#levels, #courses) h2 { font-size: clamp(30px, 4vw, 44px); }
+:is(#levels, #courses) header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; }
 #levels-tabs { flex: none; width: min(300px, 100%); }
-#levels .shelf { flex: 0 1 auto; min-height: 120px; overflow-y: auto; margin: 0 -8px; padding: 8px; scrollbar-width: thin; }
-#levels .tiles { grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); }
+:is(#levels, #courses) .shelf { flex: 0 1 auto; min-height: 120px; overflow-y: auto; margin: 0 -8px; padding: 8px; scrollbar-width: thin; }
+:is(#levels, #courses) .tiles { grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); }
 .level { display: grid; justify-items: center; align-content: start; gap: 1px; padding: 9px 5px 7px; border: 0; border-radius: 18px; background: #1a10300d; line-height: 1.15; text-align: center; }
 .level .icon { width: 72px; height: 72px; margin-bottom: 5px; transition: transform .15s; }
 .level b { font-size: 15px; font-weight: 800; }
@@ -172,6 +182,14 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 .level:focus { background: var(--yellow); }
 .level:is(:hover, :focus) .icon { transform: scale(1.08) rotate(-3deg); }
 .level:focus { outline: none; box-shadow: 0 0 0 3px var(--ink); }
+/* The same shelf, but for switching courses on and off. */
+#course-tiles .level { position: relative; }
+#course-tiles .level:not([aria-pressed=true]) { background: none; }
+#course-tiles .level:not([aria-pressed=true]) > * { opacity: .38; filter: grayscale(1); }
+#course-tiles .level[aria-pressed=true] { background: var(--yellow); }
+#course-tiles .level[aria-pressed=true]::after { content: ''; position: absolute; right: 12px; top: 9px; width: 9px; height: 17px; border: solid var(--ink); border-width: 0 5px 5px 0; rotate: 42deg; }
+#courses .choice .go { min-height: 44px; padding-block: 8px; font-size: 17px; }
+#courses-done { align-self: start; flex: none; }
 #levels .plain { align-self: start; flex: none; padding: 0; }
 
 #results .choice .go { font-size: 18px; }
@@ -206,11 +224,12 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 #lobby li { padding-block: 4px; }
 #lobby .racer { width: 48px; height: 66px; margin: -8px 0 0 -4px; }
 #players { width: 100%; }
-/* Its words differ a lot in length. */
-#lobby-kind label { flex: auto; }
-#lobby-kind span { padding-inline: 10px; }
+/* The rules, for everyone to read. */
+#lobby-rules { width: 100%; margin: 0; display: grid; gap: 4px; font-size: 19px; }
+#lobby-rules div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 16px 5px; border-radius: 14px; background: #1a10300d; }
+#lobby-rules dd { margin: 0; font-weight: 800; text-align: right; }
 #lobby-garage { width: 100%; font-size: 18px; margin-bottom: 18px; }
-#lobby-levels { font-size: 18px; }
+#lobby-levels, #to-rules { font-size: 18px; }
 #lobby li.bot { opacity: .72; }
 #lobby li.open { min-height: 58px; background: none; border: 3px dashed #1a103040; }
 #lobby-form { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 10px; }
@@ -220,7 +239,7 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
   #lobby .panel > * { grid-column: 1 / -1; }
   #lobby #players { grid-column: 1; }
   #lobby #lobby-form { grid-column: 2; width: 100%; margin: 12px 0 18px; align-content: space-between; }
-  #lobby :is(#start, #lobby-levels) { width: 100%; }
+  #lobby-form .go { width: 100%; }
 }
 @media (max-height: 820px) {
   #lobby { padding-block: 12px; }
@@ -229,7 +248,7 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
   #lobby ol { margin: 8px 0 12px; gap: 5px; }
   #lobby li { padding-block: 0; }
   #lobby li.open { min-height: 50px; }
-  #lobby .settings { gap: 8px; }
+  #lobby-rules div { padding-block: 4px 2px; }
   #lobby #lobby-form { gap: 10px; margin: 8px 0 12px; }
   #lobby-garage { margin-bottom: 12px; }
 }

@@ -140,34 +140,46 @@ export const ENVIRONMENTS: Theme[][] = [
 /**
  * Picks the look for one race. Everyone in a match works it out from the same
  * seed and round, so nothing has to be sent. A match visits every place
- * once before any comes back.
+ * once before any comes back. `maps` names the places to choose from, or none for all.
  */
-export function pickTheme(matchSeed: number, round: number): Theme {
-  return comingUp(matchSeed, round)[0];
+export function pickTheme(matchSeed: number, round: number, maps: readonly string[] = []): Theme {
+  return comingUp(matchSeed, round, maps)[0];
 }
 
 /** Every place the match has not been to yet, this round's included, in no telling order. */
-export function themesLeft(matchSeed: number, round: number): Theme[] {
-  const left = comingUp(matchSeed, round);
+export function themesLeft(matchSeed: number, round: number, maps: readonly string[] = []): Theme[] {
+  const left = comingUp(matchSeed, round, maps);
   return PLACES.filter((t) => left.includes(t));
 }
 
 /** Every racecourse by itself: each look counts, not just each environment. */
 export const PLACES = ENVIRONMENTS.flat();
 
+/** How often one lap is shuffled in search of a good order. All places together need about five tries. */
+const TRIES = 200;
+
 /** This round's place, then those of the rounds after it until everything has been visited. */
-function comingUp(matchSeed: number, round: number): Theme[] {
-  const n = PLACES.length;
-  const lap = Math.floor((round - 1) / n);
+function comingUp(matchSeed: number, round: number, maps: readonly string[]): Theme[] {
+  const chosen = PLACES.filter((t) => maps.includes(t.name));
+  const pool = chosen.length ? chosen : PLACES;
+  const lap = Math.floor((round - 1) / pool.length);
   let order: Theme[] = [];
   for (let k = 0; k <= lap; k++) {
     const rng = new Rng(matchSeed + k * 7919 + 31);
-    const before = order.at(-1)?.env;
-    // Shuffles until no two candylands, or both ends of the house, follow each other.
-    do order = rng.shuffle(PLACES);
-    while (order.some((t, i) => t.env === (i ? order[i - 1].env : before)));
+    const last = order.at(-1);
+    // No two candylands, or both ends of the house, should follow each other. With few places
+    // to choose from that can be impossible, so then the best order found has to do.
+    let least = Infinity;
+    for (let i = 0; i < TRIES && least > 0; i++) {
+      const next = rng.shuffle(pool);
+      const alike = next.reduce((sum, t, at) => {
+        const before = at ? next[at - 1] : last;
+        return sum + (t === before ? pool.length : t.env === before?.env ? 1 : 0);
+      }, 0);
+      if (alike < least) [order, least] = [next, alike];
+    }
   }
-  return order.slice((round - 1) % n);
+  return order.slice((round - 1) % pool.length);
 }
 
 /** The look with exactly this name. */

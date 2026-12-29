@@ -28,4 +28,14 @@ describe('racecourses', () => {
       }
     }
   });
+  it('stay within the chosen ones, and take turns', () => {
+    const maps = ['Neon City', 'Limeade Loop', 'Bubblegum Bay'];
+    for (let seed = 1; seed < 300; seed += 7) {
+      const seen = Array.from({ length: 12 }, (_, i) => pickTheme(seed, i + 1, maps).name);
+      for (let lap = 0; lap < 4; lap++) expect(seen.slice(lap * 3, lap * 3 + 3).sort()).toEqual([...maps].sort());
+      expect(themesLeft(seed, 1, maps).map((t) => t.name).sort()).toEqual([...maps].sort());
+      for (let i = 1; i < 12; i++) expect(pickTheme(seed, i + 1, maps)).not.toBe(pickTheme(seed, i, maps));
+      expect(pickTheme(seed, 5, ['Neon City']).name).toBe('Neon City');
+    }
+  });
 });

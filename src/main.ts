@@ -29,6 +29,7 @@ import { ActiveId, UpgradeId, emptyLoadout } from './sim/upgrades';
 import { GAME_SONGS, MENU_SONGS, RACE_SONGS, SONGS, SongId } from './songs';
 import { loadStyle, saveStyle, sitIn } from './style';
 import { Garage } from './ui/garage';
+import { Courses } from './ui/courses';
 import { Levels } from './ui/levels';
 import { Meter } from './ui/meter';
 import { ROLL, SPIN_TIME } from './ui/spin';
@@ -44,6 +45,7 @@ Object.assign(document.head.appendChild(document.createElement('link')), { rel: 
 const ui = new UI();
 const garage = new Garage();
 const levels = new Levels();
+const courses = new Courses();
 const sound = new Sound();
 const music = new Music((id) => `music/${id}.mp3`);
 const view = new View(document.getElementById('view') as HTMLCanvasElement);
@@ -53,6 +55,8 @@ let difficulty: Difficulty = 'normal';
 let play: Play = 'both';
 /** Points that win the next match. */
 let target: Target = USUAL_TARGET;
+/** The names of the places to race in, or none for all of them. */
+let maps: string[] = [];
 /** How many race in the next match, bots included. */
 let size: Size = USUAL_SIZE;
 /** Whether bots take the empty seats of a lobby. */
@@ -92,7 +96,7 @@ let stopTicker = () => {};
 /** Counts attempts to get online, so an abandoned one cannot finish later. */
 let attempt = 0;
 
-type Saved = 'name' | 'bots' | 'play' | 'target' | 'players' | 'fill' | 'music' | 'songs';
+type Saved = 'name' | 'bots' | 'play' | 'target' | 'players' | 'fill' | 'maps' | 'music' | 'songs';
 const store = {
   get(key: Saved) {
     try { return localStorage.getItem(`tpc-ball-${key}`) ?? ''; } catch { return ''; }
@@ -105,15 +109,17 @@ const store = {
 /** Our own settings, from last time or from before a host's took over. */
 function loadSettings() {
   const bots = store.get('bots');
-  if (bots === 'chill' || bots === 'normal' || bots === 'wild') difficulty = bots;
-  play = PLAYS.find((p) => p === store.get('play')) ?? play;
-  ui.play(play);
-  target = TARGETS.find((t) => String(t) === store.get('target')) ?? target;
-  ui.target(target);
-  ui.difficulty(difficulty);
-  size = SIZES.find((n) => String(n) === store.get('players')) ?? size;
-  ui.size(size);
+  difficulty = bots === 'chill' || bots === 'wild' ? bots : 'normal';
+  play = PLAYS.find((p) => p === store.get('play')) ?? 'both';
+  target = TARGETS.find((t) => String(t) === store.get('target')) ?? USUAL_TARGET;
+  size = SIZES.find((n) => String(n) === store.get('players')) ?? USUAL_SIZE;
   fill = store.get('fill') !== 'off';
+  maps = store.get('maps').split('|').filter(themeNamed);
+  showRules();
+}
+/** In a lobby, the table can be larger than what the host picked. */
+function showRules() {
+  ui.rules({ play, maps, size: online ? cast.length : size, fill, difficulty, target }, online ? humans.length : 0);
 }
 /** Music settings are ours alone, whoever hosts. */
 let songNames = store.get('songs') !== 'off';
@@ -129,7 +135,7 @@ music.onSong = (id) => {
 };
 
 /** Screens with bots racing behind them. */
-const inMenus = () => ['title', 'settings', 'help', 'levels', 'friends', 'lobby'].includes(screen);
+const inMenus = () => ['title', 'rules', 'courses', 'settings', 'help', 'levels', 'friends', 'lobby'].includes(screen);
 
 function show(s: Screen) {
   // The results are about us again.
@@ -189,7 +195,7 @@ const inMini = () => !!match.mini && !match.mini.order;
 const newBot = (seat: number) => !inMini() ? new Bot(seat, match.trackSeed(), difficulty, humans) : new (isBattle(race) ? BattleBot : MiniBot)(seat, match.trackSeed(), difficulty);
 
 /** Where the round on now takes place. */
-const placeNow = () => (match.level && 'place' in match.level && themeNamed(match.level.place)) || (!online && fixedPlace) || pickTheme(match.seed, match.round);
+const placeNow = () => (match.level && 'place' in match.level && themeNamed(match.level.place)) || (!online && fixedPlace) || pickTheme(match.seed, match.round, match.maps);
 
 /** Gets the next round ready behind the wheel or the slot machine, or goes straight to it. */
 function startRace(spin = true) {
@@ -210,7 +216,7 @@ function startRace(spin = true) {
     for (const g of online.guests) g.input = new RemoteInput();
   }
   // There is nothing to pick when a player or the address already has.
-  if (!spin || match.level || (!mini && !online && fixedPlace)) return beginRace();
+  if (!spin || match.level || (!mini && (match.maps.length === 1 || (!online && fixedPlace)))) return beginRace();
   if (mini) ui.slots(match);
   else ui.wheel(match, theme, race.twist);
   // The first picture of a new place takes a moment, so get it over with now.
@@ -250,7 +256,7 @@ function skipSpin() {
 
 function startMatch() {
   seatPeople();
-  match = new Match(cast.length, freshSeed(), play, target);
+  match = new Match(cast.length, freshSeed(), play, target, maps);
   draftRng = new Rng(match.seed + 1);
   openRace();
 }
@@ -478,7 +484,8 @@ function showLobby() {
   if (!online) return;
   dressUp();
   garage.reserve(reserved());
-  ui.lobby(online.room.code, cast, me, difficulty, play, target, fill);
+  showRules();
+  ui.lobby(online.room.code, cast, me, fill);
 }
 
 /** Colors that the other people in the lobby wear. */
@@ -497,7 +504,7 @@ function syncAll(phase: Phase) {
 function syncTo(g: Guest) {
   if (online?.role !== 'host') return;
   g.link.send({
-    t: 'sync', phase: online.phase, you: g.seat, seats: online.seats, difficulty, play, target, fill, raceId: online.raceId,
+    t: 'sync', phase: online.phase, you: g.seat, seats: online.seats, difficulty, play, target, maps, fill, raceId: online.raceId,
     match: match.save(), times: finishTimes().map((t) => (t < Infinity ? t : null)), pickLeft: pickT, spun: spinT, record,
   } satisfies Sync);
 }
@@ -612,6 +619,7 @@ function follow(s: Sync) {
   difficulty = s.difficulty;
   play = s.play;
   target = s.target;
+  maps = s.maps;
   fill = s.fill;
   applySeats(s.seats);
   if (online.raceId < 0) dressUp();
@@ -682,6 +690,15 @@ const keys = new Keys((code) => {
     else return levels.key(code);
     return true;
   }
+  if (screen === 'courses') {
+    if (code === 'Escape') courses.done();
+    else return courses.key(code);
+    return true;
+  }
+  if (code === 'Escape' && screen === 'rules') {
+    closeRules();
+    return true;
+  }
   if (code === 'Escape' && screen === 'garage') {
     closeGarage();
     return true;
@@ -746,9 +763,14 @@ function toggleMute() {
   ui.muted(sound.muted);
 }
 
-ui.onPlay = () => {
+ui.onRules = () => online?.role !== 'guest' && show('rules');
+/** Back to where the game settings were opened. */
+const closeRules = () => show(online ? 'lobby' : 'title');
+ui.onRulesBack = closeRules;
+ui.onRulesDone = () => {
   sound.unlock();
-  startMatch();
+  if (online) closeRules();
+  else startMatch();
 };
 ui.onFriends = () => openFriends();
 ui.onMenu = show;
@@ -760,38 +782,46 @@ ui.onJoin = (name, code) => {
   sound.unlock();
   void join(name, code);
 };
+/** Our own rules are kept for next time. Those of a lobby end with it. */
+function keep(key: Saved, value: string) {
+  if (!online) store.set(key, value);
+  showRules();
+  syncAll('lobby');
+}
 ui.onDifficulty = (d) => {
   difficulty = d;
-  store.set('bots', d);
-  ui.difficulty(d);
-  syncAll('lobby');
+  keep('bots', d);
 };
 ui.onKind = (p) => {
   play = p;
-  store.set('play', p);
-  ui.play(p);
-  syncAll('lobby');
+  keep('play', p);
 };
 ui.onTarget = (t) => {
   target = t;
-  store.set('target', String(t));
-  ui.target(t);
-  syncAll('lobby');
+  keep('target', String(t));
 };
 ui.onSize = (n) => {
   size = n;
-  store.set('players', String(n));
-  ui.size(n);
   // The race behind the menu shows the difference.
   if (online) arrange(n);
   else cast = alone();
   startDemo();
-  syncAll('lobby');
+  keep('players', String(n));
 };
 ui.onFill = (on) => {
   fill = on;
+  // Only lobbies have this one, so the next lobby starts with it.
   store.set('fill', on ? 'on' : 'off');
-  syncAll('lobby');
+  keep('fill', on ? 'on' : 'off');
+};
+ui.onCourses = () => {
+  show('courses');
+  courses.open(maps);
+};
+courses.onDone = (names) => {
+  maps = names;
+  keep('maps', names.join('|'));
+  show('rules');
 };
 ui.onMusic = (percent) => {
   store.set('music', String(percent));

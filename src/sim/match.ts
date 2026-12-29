@@ -60,6 +60,8 @@ export interface MatchData {
   round: number;
   play: Play;
   target: Target;
+  /** The names of the places to race in, or none for all of them. */
+  maps: string[];
   /** The finishing order of every race so far. Scores follow from it, and from `minis`. */
   history: number[][];
   /** The finishing order of the mini game of each round, if they are on. */
@@ -83,7 +85,7 @@ export class Match {
   level: Level | null = null;
   private rng: Rng;
 
-  constructor(public players: number, public seed: number, public play: Play = 'races', public target: Target = USUAL_TARGET) {
+  constructor(public players: number, public seed: number, public play: Play = 'races', public target: Target = USUAL_TARGET, public maps: string[] = []) {
     this.rng = new Rng(seed);
     this.loadouts = Array.from({ length: players }, emptyLoadout);
     if (play === 'minis') this.startMini();
@@ -98,12 +100,12 @@ export class Match {
   }
 
   save(): MatchData {
-    const { seed, round, play, target, history, minis, loadouts, draft, mini, level } = this;
-    return { seed, round, play, target, history, minis, loadouts, draft, mini, level };
+    const { seed, round, play, target, maps, history, minis, loadouts, draft, mini, level } = this;
+    return { seed, round, play, target, maps, history, minis, loadouts, draft, mini, level };
   }
 
   static load(d: MatchData): Match {
-    const m = new Match(d.loadouts.length, d.seed, d.play, d.target);
+    const m = new Match(d.loadouts.length, d.seed, d.play, d.target, d.maps);
     m.round = d.round;
     m.history = d.history;
     m.minis = d.minis;
