@@ -2,6 +2,15 @@
   "name": "tpc-ball",
   "private": true,
   "version": "0.1.0",
+  "description": "A party racing game for two to five friends, right in the browser.",
+  "homepage": "https://dstraffon.github.io/TPC_Ball/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dstraffon/TPC_Ball.git"
+  },
+  "engines": {
+    "node": "^22.12.0 || >=24.0.0"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",
