@@ -34,8 +34,8 @@ export function rollDraft(rng: Rng, players: number): UpgradeId[] {
   ]);
 }
 
-/** One thing picked from the level select, to play on its own: a race in a place, by its name, or a mini game. */
-export type Level = { place: string } | { mini: MiniId };
+/** One thing picked from the level select, to play on its own: a race in a place, by its name, or a mini game. `free` is a drive there without rivals, to practice. */
+export type Level = { place: string; free?: true } | { mini: MiniId };
 
 /** The mini game of a round. */
 export interface MiniRound {

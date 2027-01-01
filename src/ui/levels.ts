@@ -25,6 +25,12 @@ export function moveOn(tiles: HTMLElement[], code: string, above: HTMLElement): 
   return true;
 }
 
+const NOTES = {
+  races: 'One race, just for fun. Every time you pick a place, its road is new.',
+  games: 'One mini game, just for fun.',
+  free: 'Practice a course on your own. No rivals, no clock, and it never ends.',
+};
+
 /** Level select: every racecourse and every mini game on a shelf. Pick one to play it on its own. */
 export class Levels {
   onPick: (level: Level) => void = () => {};
@@ -39,14 +45,17 @@ export class Levels {
       this.last = tile.dataset.id!;
       const [kind, id] = [this.last[0], this.last.slice(1)];
       const mini = kind === 'g' && MINI_IDS.find((m) => m === id);
-      this.onPick(mini ? { mini } : { place: id });
+      this.onPick(mini ? { mini } : kind === 'f' ? { place: id, free: true } : { place: id });
     });
     $('levels-tabs').addEventListener('change', () => this.tab());
     $('levels-back').addEventListener('click', () => this.onBack());
   }
 
-  /** Fills the shelves, with the records as they are now, and highlights the last pick. */
-  open() {
+  /** Fills the shelves, with the records as they are now, and highlights the last pick. A free drive is only for when we are on our own. */
+  open(alone: boolean) {
+    const [races, , free] = $('levels-tabs').querySelectorAll('input');
+    free.parentElement!.hidden = !alone;
+    if (!alone && free.checked) races.checked = true;
     const tile = (id: string, picture: string, name: string, under: string) =>
       `<button type="button" class="level" data-id="${id}">${picture}<b>${name}</b><small>${under}</small></button>`;
     const place = (t: Theme) => {
@@ -54,6 +63,7 @@ export class Levels {
       return tile(`r${t.name}`, placeIcon(t), t.name, record ? `Record ${record.time.toFixed(2)} s` : '');
     };
     $('level-races').innerHTML = PLACES.map(place).join('');
+    $('level-free').innerHTML = PLACES.map((t) => tile(`f${t.name}`, placeIcon(t), t.name, '')).join('');
     $('level-games').innerHTML = MINI_IDS.map((id) => {
       const def = miniDef(id);
       return tile(`g${id}`, gameIcon(id), def.name, def.team ? 'Two teams' : '');
@@ -63,10 +73,9 @@ export class Levels {
   }
 
   private tab() {
-    const games = ($('levels-tabs').querySelector('input:checked') as HTMLInputElement).value === 'games';
-    $('level-races').hidden = games;
-    $('level-games').hidden = !games;
-    $('levels-note').textContent = games ? 'One mini game, just for fun.' : 'One race, just for fun. Every time you pick a place, its road is new.';
+    const on = ($('levels-tabs').querySelector('input:checked') as HTMLInputElement).value as keyof typeof NOTES;
+    for (const tab of ['races', 'games', 'free']) $(`level-${tab}`).hidden = tab !== on;
+    $('levels-note').textContent = NOTES[on];
   }
   private tiles = () => [...document.querySelectorAll<HTMLButtonElement>('#levels .tiles:not([hidden]) .level')];
 

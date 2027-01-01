@@ -20,6 +20,7 @@ import { RecordNews, enter } from './records';
 import { isBattle } from './sim/battle';
 import { BattleBot } from './sim/battleBot';
 import { Bot, Difficulty, botDraft } from './sim/bot';
+import { FreeDrive } from './sim/free';
 import { Level, Match, PLAYS, Play, SIZES, Size, TARGETS, Target, USUAL_SIZE, USUAL_TARGET } from './sim/match';
 import { MiniBot, TeamMini, isMini, miniDef } from './sim/mini';
 import { Race, RaceEvent, TICK, WEAPON_SLOT, noInput } from './sim/race';
@@ -205,14 +206,15 @@ function startRace(spin = true) {
   dressUp();
   const seed = match.trackSeed();
   const mini = inMini() ? miniDef(match.mini!.id) : null;
-  race = mini ? mini.make(seed, match.loadouts) : new Race(generateTrack(seed), match.loadouts, seed, twistFor(seed, match.round));
+  const free = isFree(match.level);
+  race = mini ? mini.make(seed, match.loadouts) : free ? new FreeDrive(generateTrack(seed), match.loadouts[0], seed) : new Race(generateTrack(seed), match.loadouts, seed, twistFor(seed, match.round));
   bots = race.balls.map((_, i) => (online?.role === 'guest' || humans.includes(i) ? null : newBot(i)));
   focus = me;
   const theme = placeNow();
   course = theme.name;
   view.load(race, theme, focus, ui.names);
   if (mini) ui.intro(mini, match, isBattle(race) ? race.arena.name : '', race instanceof TeamMini ? race : null, me);
-  else ui.where(theme.name, race.twist, match.level ? 0 : match.round, match.trailing(me));
+  else ui.where(theme.name, race.twist, match.level ? 0 : match.round, match.trailing(me), free);
   ui.newRace();
   if (online?.role === 'host') {
     online.raceId++;
@@ -264,10 +266,12 @@ function startMatch() {
   openRace();
 }
 
+const isFree = (l: Level | null) => !!l && 'place' in l && !!l.free;
 /** One race or mini game on its own. The same seed gives the same road again. */
 function playLevel(level: Level, seed = freshSeed()) {
   if (online?.role === 'guest') return;
   seatPeople();
+  if (!online) cast = isFree(level) ? alone().slice(0, 1) : alone();
   match = Match.single(cast.length, seed, level);
   openRace();
 }
@@ -275,7 +279,7 @@ function playLevel(level: Level, seed = freshSeed()) {
 /** The level select, from the title screen or the host's lobby. */
 function openLevels() {
   show('levels');
-  levels.open();
+  levels.open(!online);
 }
 function closeLevels() {
   if (screen === 'levels') show(online ? 'lobby' : 'title');
@@ -723,7 +727,12 @@ const keys = new Keys((code) => {
     ui.compare(true);
     return true;
   }
-  if (code === 'Enter' && screen === 'hud' && !online && !paused && (race.balls[me].state === 'finished' || race.balls[me].state === 'out')) {
+  if (race instanceof FreeDrive && screen === 'hud' && !paused && (code === 'KeyR' || code === 'KeyN')) {
+    if (code === 'KeyR') race.back();
+    else race.skip();
+    return true;
+  }
+  if (code === 'Enter' && screen === 'hud' && !online && !paused && !(race instanceof FreeDrive) && (race.balls[me].state === 'finished' || race.balls[me].state === 'out')) {
     if (inMini()) skipMini();
     else race.closing = 0;
     return true;
@@ -887,6 +896,17 @@ ui.onNext = next;
 ui.onSkip = skipSpin;
 ui.spinner.sounds = { tick: () => sound.tick(), lever: () => sound.lever(), reel: () => sound.reel(), land: (slots) => (slots ? sound.jackpot() : sound.landed()) };
 ui.onPick = pickMine;
+ui.onFree = (what) => {
+  if (!(race instanceof FreeDrive) || !match.level) return;
+  const { level } = match;
+  setPaused(false);
+  if (what === 'restart') race.restart();
+  else if (what === 'new') playLevel(level);
+  else {
+    toTitle();
+    openLevels();
+  }
+};
 ui.onResume = () => setPaused(false);
 ui.onQuit = toTitle;
 ui.onMute = toggleMute;
@@ -988,6 +1008,10 @@ function onEvent(e: RaceEvent) {
         ui.big(['2nd!', '3rd', '4th', '5th'][e.place - 2], 2.5);
         sound.fanfare();
       }
+      break;
+    case 'lap':
+      ui.big('Finish!', 2);
+      sound.fanfare();
       break;
     case 'gain':
       if (e.ball === me) e.n > 0 ? sound.pick() : sound.reverse();
