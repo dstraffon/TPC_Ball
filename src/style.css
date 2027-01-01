@@ -426,6 +426,8 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 #compare .me th { color: var(--yellow); }
 @keyframes flipped { from { opacity: 0; } }
 @keyframes where { 0% { opacity: 0; } 8%, 85% { opacity: 1; } }
+/* The white edge keeps dark colors readable on any road. */
+#big b { font-weight: 400; -webkit-text-stroke: .14em #fff; paint-order: stroke fill; }
 #big.long { font-size: clamp(34px, 5.4vw, 70px); }
 #big.hit { animation: hit .25s ease-out; }
 @keyframes hit { from { transform: scale(1.2); opacity: 0; } }
