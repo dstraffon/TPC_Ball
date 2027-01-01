@@ -152,6 +152,8 @@ export type RaceEvent =
   | { type: 'missed'; ball: number; finish: boolean }
   | { type: 'respawn'; ball: number }
   | { type: 'finish'; ball: number; place: number }
+  /** Through the finish in a free drive, which then starts over. */
+  | { type: 'lap'; ball: number }
   /** A box picked up, a box weapon fired and a bomb going off. In battles also a life lost for good, and the rim giving way. */
   | { type: 'box'; ball: number; weapon: WeaponId; p: Vec3 }
   | { type: 'weapon'; ball: number; weapon: WeaponId }
@@ -243,6 +245,8 @@ export class Race {
   protected bases: Stats[];
   /** A fall this soon after a hit counts as the hitter's doing, in seconds. */
   protected grudge = 3;
+  /** Falls without a checkpoint until a ball is carried on to the next one. */
+  protected mercy = MERCY;
   private contacts = new Map<number, number>();
 
   /** `sudden` is who takes part in a sudden death race, which ends with its winner. Everyone else is out from the start. */
@@ -743,7 +747,11 @@ export class Race {
     }
     const home = passed(finishIdx, (lat, up) => lat < S[finishIdx].hw + 0.8 && up < FINISH_HEIGHT);
     if (home < 0) this.events.push({ type: 'missed', ball: b.id, finish: true });
-    if (home <= 0) return;
+    if (home > 0) this.arrive(b);
+  }
+
+  /** A ball has made it through the finish. */
+  protected arrive(b: Ball) {
     b.state = 'finished';
     b.finishTime = this.time;
     const place = this.balls.filter((o) => o.state === 'finished').length;
@@ -1035,7 +1043,7 @@ export class Race {
   protected respawn(b: Ball) {
     b.ride = -1;
     const next = this.track.checkpoints[b.marks];
-    if (b.tries >= MERCY && next !== undefined) {
+    if (b.tries >= this.mercy && next !== undefined) {
       b.marks++;
       b.tries = 0;
     }

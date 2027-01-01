@@ -21,6 +21,7 @@ import { logger, startLog } from './log';
 import { isBattle } from './sim/battle';
 import { BattleBot } from './sim/battleBot';
 import { Bot, Difficulty, botDraft } from './sim/bot';
+import { FreeDrive } from './sim/free';
 import { Level, Match, PLAYS, Play, SIZES, Size, TARGETS, Target, USUAL_SIZE, USUAL_TARGET } from './sim/match';
 import { MiniBot, TeamMini, isMini, miniDef } from './sim/mini';
 import { BallState, Race, RaceEvent, TICK, WEAPON_SLOT, noInput } from './sim/race';
@@ -209,7 +210,8 @@ function startRace(spin = true) {
   dressUp();
   const seed = match.trackSeed();
   const mini = inMini() ? miniDef(match.mini!.id) : null;
-  race = mini ? mini.make(seed, match.loadouts) : new Race(generateTrack(seed), match.loadouts, seed, twistFor(seed, match.round), match.sudden?.racers);
+  const free = isFree(match.level);
+  race = mini ? mini.make(seed, match.loadouts) : free ? new FreeDrive(generateTrack(seed), match.loadouts[0], seed) : new Race(generateTrack(seed), match.loadouts, seed, twistFor(seed, match.round), match.sudden?.racers);
   bots = race.balls.map((_, i) => (online?.role === 'guest' || humans.includes(i) ? null : newBot(i)));
   // Whoever is not in the sudden death race watches it, a friend if possible.
   const final = match.sudden?.racers ?? [];
@@ -218,7 +220,7 @@ function startRace(spin = true) {
   course = theme.name;
   view.load(race, theme, focus, ui.names);
   if (mini) ui.intro(mini, match, isBattle(race) ? race.arena.name : '', race instanceof TeamMini ? race : null, me);
-  else ui.where(theme.name, race.twist, match.level ? 0 : match.round, match.trailing(me), match.sudden?.racers);
+  else ui.where(theme.name, race.twist, match.level ? 0 : match.round, match.trailing(me), match.sudden?.racers, free);
   ui.newRace();
   if (online?.role === 'host') {
     online.raceId++;
@@ -270,10 +272,12 @@ function startMatch() {
   openRace();
 }
 
+const isFree = (l: Level | null) => !!l && 'place' in l && !!l.free;
 /** One race or mini game on its own. The same seed gives the same road again. */
 function playLevel(level: Level, seed = freshSeed()) {
   if (online?.role === 'guest') return;
   seatPeople();
+  if (!online) cast = isFree(level) ? alone().slice(0, 1) : alone();
   match = Match.single(cast.length, seed, level);
   openRace();
 }
@@ -281,7 +285,7 @@ function playLevel(level: Level, seed = freshSeed()) {
 /** The level select, from the title screen or the host's lobby. */
 function openLevels() {
   show('levels');
-  levels.open();
+  levels.open(!online);
 }
 function closeLevels() {
   if (screen === 'levels') show(online ? 'lobby' : 'title');
@@ -751,6 +755,11 @@ const keys = new Keys((code) => {
     ui.compare(true);
     return true;
   }
+  if (race instanceof FreeDrive && screen === 'hud' && !paused && (code === 'KeyR' || code === 'KeyN')) {
+    if (code === 'KeyR') race.back();
+    else race.skip();
+    return true;
+  }
   if (code === 'Enter' && screen === 'hud' && !paused && canSkip()) {
     if (inMini()) skipMini();
     else race.closing = 0;
@@ -916,6 +925,17 @@ ui.onSkip = skipSpin;
 ui.onLastSeconds = () => sound.tick();
 ui.spinner.sounds = { tick: () => sound.tick(), lever: () => sound.lever(), reel: () => sound.reel(), land: (slots) => (slots ? sound.jackpot() : sound.landed()) };
 ui.onPick = pickMine;
+ui.onFree = (what) => {
+  if (!(race instanceof FreeDrive) || !match.level) return;
+  const { level } = match;
+  setPaused(false);
+  if (what === 'restart') race.restart();
+  else if (what === 'new') playLevel(level);
+  else {
+    toTitle();
+    openLevels();
+  }
+};
 ui.onResume = () => setPaused(false);
 ui.onQuit = toTitle;
 ui.onMute = toggleMute;
@@ -1018,6 +1038,10 @@ function onEvent(e: RaceEvent) {
         sound.fanfare();
       }
       break;
+    case 'lap':
+      ui.big('Finish!', 2);
+      sound.fanfare();
+      break;
     case 'gain':
       if (e.ball === me) e.n > 0 ? sound.pick() : sound.reverse();
       break;
@@ -1076,7 +1100,7 @@ const WATCH_AFTER = 2;
 /** Done with this round, or never in it. */
 const home = (s: BallState) => s === 'finished' || s === 'out';
 /** Whether we may end the round early: alone once we are done, or as the host when only bots are in a sudden death race. */
-const canSkip = () => home(race.balls[me].state) && (!online || (online.role === 'host' && !inMini() && humans.every((i) => race.balls[i].state === 'out')));
+const canSkip = () => !(race instanceof FreeDrive) && home(race.balls[me].state) && (!online || (online.role === 'host' && !inMini() && humans.every((i) => race.balls[i].state === 'out')));
 /** Everyone who has not finished yet, by seat, so that they keep their order while we switch. */
 const driving = () => race.balls.filter((b) => !home(b.state)).map((b) => b.id);
 /** Moves the camera to another racer. */
