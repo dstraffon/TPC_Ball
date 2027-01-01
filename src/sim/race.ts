@@ -2,7 +2,7 @@ import { Rng } from './rng';
 import { Hazard, HazardKind, LIFT_OPEN, RIDE_ROOM, RIDE_STEP, Ride, bodyOf, liftClock, nearestOn } from './toys';
 import { GRAVITY, LEVEL, Projection, Track, WALL_HEIGHT, holeAt, progressAt, project, roadBelow } from './track';
 import { Twist, twisted } from './twist';
-import { ActiveId, Loadout, Stats, UPGRADES, levelCooldown, levelPower, statsFor } from './upgrades';
+import { ActiveId, Loadout, Stats, UPGRADES, levelCooldown, levelPower, statsFor, turnBoost } from './upgrades';
 import { BLAST, BOMB_RADIUS, BOX_REACH, GLOVE_REACH, GLOVE_WIDTH, IN_RACE_BOX, MEGA_SIZE, MEGA_TIME, WEAPONS, WeaponId, weaponIndex } from './weapons';
 import { Vec3, addScaled, clamp, dot, len, lerp, v3, wrapAngle } from './vec';
 
@@ -38,6 +38,8 @@ export interface Ball {
   v: Vec3;
   yaw: number;
   prevYaw: number;
+  /** How fast it is turning right now, in radians a second. */
+  spin: number;
   grounded: boolean;
   coyote: number;
   jumpHeld: boolean;
@@ -162,7 +164,8 @@ export type RaceEvent =
   | { type: 'over' };
 
 const COUNTDOWN = 3;
-const FINISH_WINDOW = 30;
+/** Seconds to get home once someone has won. */
+export const FINISH_WINDOW = 30;
 const FALL_DEPTH = 15;
 /** From the road at the finish to its banner. */
 const FINISH_HEIGHT = 9;
@@ -190,6 +193,9 @@ const AIR_JUMP = 1.25;
 const TAKE_OFF = 17;
 const FLAP = 13;
 const GLIDE = 3;
+/** Seconds until the Turning upgrade is at its full strength, and about how long it takes to let go. */
+const TURN_IN = 0.4;
+const TURN_OUT = 0.06;
 export const GOO_RADIUS = 3.6;
 const GOO_LIFE = 25;
 /** Puddles one ball can have out at once. */
@@ -204,7 +210,7 @@ const ROAD_SIZE = 2.9;
 const STATES: readonly BallState[] = ['racing', 'falling', 'popped', 'finished', 'out'];
 type NumberKey = { [K in keyof Ball]: Ball[K] extends number ? K : never }[keyof Ball];
 const PACKED = [
-  'yaw', 'coyote', 'health', 'boostT', 'boostPower', 'pullT', 'pullPower', 'reversedT', 'shieldT', 'bubbleT', 'slowT', 'wingT', 'airJumps', 'respawnT',
+  'yaw', 'spin', 'coyote', 'health', 'boostT', 'boostPower', 'pullT', 'pullPower', 'reversedT', 'shieldT', 'bubbleT', 'slowT', 'wingT', 'airJumps', 'respawnT',
   'finishTime', 'lastHitBy', 'lastHitT', 'lastHitWith', 'pulled',
 ] as const satisfies readonly NumberKey[];
 /** What only means something on a road, and what only means something in a battle. Leaving the other out keeps packets small. */
@@ -252,7 +258,7 @@ export class Race {
       addScaled(p, smp.r, lat);
       addScaled(p, smp.n, stats.radius);
       return {
-        id, stats, loadout, state: 'racing', p, prev: { ...p }, v: v3(), yaw: smp.heading, prevYaw: smp.heading,
+        id, stats, loadout, state: 'racing', p, prev: { ...p }, v: v3(), yaw: smp.heading, prevYaw: smp.heading, spin: 0,
         grounded: true, coyote: 0, jumpHeld: false, health: stats.maxHealth,
         cooldowns: loadout.actives.map(() => 0),
         boostT: 0, boostPower: 0, pullT: 0, pullPower: 0, reversedT: 0, shieldT: 0, bubbleT: 0, slowT: 0, wingT: 0, airJumps: stats.airJumps, respawnT: 0,
@@ -531,7 +537,8 @@ export class Race {
 
     // Heading and drive. Wings give as much hold on the air as wheels do on the road.
     const flying = b.wingT > 0 && !b.grounded && b.state === 'racing';
-    b.yaw -= steer * b.stats.turn * (b.grounded || flying ? 1 : 0.75) * dt;
+    b.spin = this.turning(b, steer * b.stats.turn * (b.grounded || flying ? 1 : 0.75), dt);
+    b.yaw -= b.spin * dt;
     const n = b.grounded ? this.slope(b) : v3(0, 1, 0);
     const f = v3(Math.sin(b.yaw), 0, Math.cos(b.yaw));
     addScaled(f, n, -dot(f, n));
@@ -588,6 +595,21 @@ export class Race {
     addScaled(b.p, b.v, dt);
 
     this.settle(b, from);
+  }
+
+  /**
+   * How fast a ball turns, on its way to turning at `want`. Anyone turns at the usual rate at once. What the Turning
+   * upgrade adds on top builds up while the key is held, and is let go of gently, so that a tap stays a small nudge.
+   */
+  private turning(b: Ball, want: number, dt: number): number {
+    const way = Math.sign(want);
+    const boost = turnBoost(b.loadout);
+    const usual = b.stats.turn / boost;
+    const now = Math.abs(b.spin);
+    if (boost === 1) return want;
+    if (way && way !== -Math.sign(b.spin)) return way * Math.min(Math.abs(want), Math.max(now, usual) + ((b.stats.turn - usual) / TURN_IN) * dt);
+    // Letting go, or turning the other way.
+    return now > usual ? b.spin * Math.exp(-dt / TURN_OUT) : want && way * Math.min(Math.abs(want), usual);
   }
 
   private contact(b: Ball, near: Projection) {
@@ -1019,7 +1041,7 @@ export class Race {
     if (b.state === 'popped') b.health = b.stats.maxHealth;
     b.state = 'racing';
     b.shieldT = 2;
-    b.boostT = b.pullT = b.reversedT = b.slowT = b.wingT = b.bubbleT = 0;
+    b.boostT = b.pullT = b.reversedT = b.slowT = b.wingT = b.bubbleT = b.spin = 0;
     this.events.push({ type: 'respawn', ball: b.id });
   }
 

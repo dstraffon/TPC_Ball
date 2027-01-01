@@ -221,7 +221,7 @@ export class Battle extends Race {
     b.health = b.stats.maxHealth;
     b.state = 'racing';
     b.shieldT = 2.2;
-    b.boostT = b.pullT = b.reversedT = b.slowT = b.wingT = b.bubbleT = b.reelT = 0;
+    b.boostT = b.pullT = b.reversedT = b.slowT = b.wingT = b.bubbleT = b.reelT = b.spin = 0;
     b.lastHitT = -99;
     this.events.push({ type: 'respawn', ball: b.id });
   }

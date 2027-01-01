@@ -1014,6 +1014,31 @@ describe('abilities', () => {
     expect(mashing).toBeLessThan(45);
   });
 
+  it('Turning builds up while you steer instead of kicking in at once', () => {
+    /** Steers for a while, lets go, and returns the way turned and the biggest change in turning speed between two ticks. */
+    const steer = (picks: number, seconds: number) => {
+      const d = duel('boost', 8, Array<UpgradeId>(picks).fill('turn'));
+      d.me.shieldT = 0;
+      const from = d.me.yaw;
+      let jolt = 0;
+      let was = 0;
+      for (let i = 0; i < (seconds + 0.4) * 120; i++) {
+        d.race.step([{ ...noInput(), steer: i < seconds * 120 ? 1 : 0 }, noInput()]);
+        jolt = Math.max(jolt, Math.abs(d.me.spin - was));
+        was = d.me.spin;
+      }
+      expect(d.me.spin).toBe(0);
+      return { turned: from - d.me.yaw, jolt };
+    };
+    const [tap, tapped] = [steer(0, 0.1), steer(3, 0.1)];
+    // Hardly more than without it for a tap, and a lot more when held.
+    expect(tap.turned).toBeCloseTo(0.26, 2);
+    expect(tapped.turned).toBeLessThan(tap.turned * 1.6);
+    expect(steer(3, 1).turned).toBeGreaterThan(steer(0, 1).turned * 1.9);
+    // No sudden change is bigger than the one everybody has.
+    expect(steer(3, 1).jolt).toBeLessThan(tap.jolt * 1.05);
+  });
+
   it('goo catches a rival but not its owner', () => {
     const d = duel('goo', -5);
     d.fire();

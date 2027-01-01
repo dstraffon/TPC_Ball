@@ -31,7 +31,7 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
   jump: passive('jump', 'Jump Height', 'Jump twice as high.'),
   cooldown: passive('cooldown', 'Quick Recharge', 'Abilities come back 35% sooner.'),
   accel: passive('accel', 'Acceleration', 'Twice the acceleration.'),
-  turn: passive('turn', 'Turning', '+45% turning and grip.'),
+  turn: passive('turn', 'Turning', '+45% turning and grip, building up as you hold a turn.'),
   health: passive('health', 'Ball Health', '+150 health.'),
   armor: passive('armor', 'Tough Shell', 'Take half the damage.'),
   spikes: passive('spikes', 'Spikes', 'Rivals take triple damage when you bump them.'),
@@ -105,14 +105,16 @@ export interface Stats {
   slipstream: number;
   airJumps: number;
 }
+/** How much the Turning upgrade multiplies turning and grip by. */
+export const turnBoost = (l: Loadout) => 1 + 0.45 * l.passives.turn;
 export function statsFor(l: Loadout): Stats {
   const p = l.passives;
   const radius = Math.min(1.5 ** p.size, 2.4);
   return {
     topSpeed: 42 * (1 + 0.22 * p.speed),
     accel: 30 * (1 + p.accel),
-    turn: 2.6 * (1 + 0.45 * p.turn),
-    grip: 6 * (1 + 0.45 * p.turn),
+    turn: 2.6 * turnBoost(l),
+    grip: 6 * turnBoost(l),
     // Height goes with the square of launch speed.
     jump: 11.5 * Math.sqrt(1 + p.jump),
     radius,
