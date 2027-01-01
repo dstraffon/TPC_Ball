@@ -77,7 +77,7 @@ export const MINIS = {
   flags: { name: 'Flag Heist', move: 'to drive and turn', how: 'Two teams. Grab their flag and bring it home. Touch whoever carries yours to get it back.', team: true, unit: ['point', 'points'], make: (s, all) => new Flags(s, all.length) },
   tug: { name: 'Tug of War', how: 'Two teams. Press Space on the beat of the drum. If your whole team hits it, you pull harder. Best of three.', space: 'Pull', still: true, team: true, unit: ['point', 'points'], make: (s, all) => new Tug(s, all.length) },
   golf: { name: 'Mini Golf', keys: 'AD', move: 'Aim', how: 'You are the golf ball! Three holes, all at once. The fewer strokes you need, the more points.', space: 'Hold, then let go', unit: ['point', 'points'], make: (s, all) => new Golf(s, all.length) },
-  trivia: { name: 'Ancient Trivia', move: 'One for each answer', how: 'Six questions about Dota 2. Pick the right answer, and be quick: fast answers pay up to five points.', space: '', unit: ['point', 'points'], make: (s, all) => new Trivia(s, all.length) },
+  trivia: { name: 'Ancient Trivia', move: 'One for each answer', how: 'Six tricky questions about Dota 2. Pick the right answer, and be quick: fast answers pay up to five points.', space: '', unit: ['point', 'points'], make: (s, all) => new Trivia(s, all.length) },
 } as const satisfies Record<string, MiniDef>;
 export type MiniId = keyof typeof MINIS;
 export const MINI_IDS = Object.keys(MINIS) as MiniId[];

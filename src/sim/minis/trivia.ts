@@ -7,7 +7,7 @@ import { Stand, fresh } from './stand';
 /** Ancient Trivia: questions about Dota 2, each with four answers, one on every direction key. */
 export const TRIVIA_ROUNDS = 6;
 /** Seconds to read and answer. */
-export const TRIVIA_ANSWER = 9;
+export const TRIVIA_ANSWER = 10;
 /** Seconds the right answer stays up. */
 const SHOW = 2.8;
 /** A right answer pays this much at once, and less and less down to the second number. */
@@ -103,7 +103,7 @@ export class Trivia extends Stand {
   think(b: Ball, brain: Brain): Wish {
     // Bots do not read: they know it or they guess, and need about as long as we do.
     if (fresh(brain, this.round)) {
-      brain.wrong = brain.rng.chance(0.1 + this.round * 0.05 + brain.slip * 2);
+      brain.wrong = brain.rng.chance(0.25 + this.round * 0.05 + brain.slip * 2);
       brain.t = brain.rng.range(2.6, 5) + brain.react * 3;
       brain.goal = v3(brain.rng.int(1, 3), 0, 0);
     }

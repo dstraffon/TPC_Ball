@@ -428,7 +428,7 @@ describe('mini games', () => {
   });
 
   it('every trivia question has four different answers, and no quiz asks one twice or gives one away', () => {
-    for (const [ask, ...answers] of bank(new Rng(1)).flat()) expect(new Set(answers).size, ask).toBe(4);
+    for (const [ask, ...answers] of bank(new Rng(1)).flat(2)) expect(new Set(answers).size, ask).toBe(4);
     for (let seed = 0; seed < 300; seed++) {
       const { questions } = new Trivia(seed);
       questions.forEach((q, i) => {

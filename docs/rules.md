@@ -79,7 +79,7 @@ Everyone plays a short game after each race, and the better you do, the sooner y
 | Tug of War | Two teams. Press Space on the beat to pull |
 | Night Owl | Sneak across while the owl sleeps, and freeze when it looks |
 | Mini Golf | You are the golf ball. Aim with A and D, hold Space and let go to hit. Three holes, and fewer strokes pay more |
-| Ancient Trivia | Six questions about Dota 2, with one answer on each of W, A, S and D. Quick answers pay more |
+| Ancient Trivia | Six tricky questions about Dota 2, with one answer on each of W, A, S and D. Quick answers pay more |
 
 With three or five players the teams are uneven, and the smaller one is a little faster (or pulls a little harder) to make up for it.
 
