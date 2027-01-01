@@ -10,7 +10,7 @@ export const POINTS = [10, 7, 4, 2, 1];
 export const MINI_POINTS = [3, 2, 1, 0, 0];
 /** The Nutback Bonus: extra points for winning a race from this far or further behind the leader. */
 export const NUTBACK = { gap: 10, points: 5 };
-/** The match ends after the race or mini game in which someone gets this far. The host or solo player picks one. */
+/** The match ends after a race with one player this far. Mini games only end it when there are no races, and two or more at once settle it in a sudden death race. The host or solo player picks one. */
 export const TARGETS = [30, 50, 70, 100, 150] as const;
 export type Target = (typeof TARGETS)[number];
 export const USUAL_TARGET: Target = 70;
@@ -46,6 +46,14 @@ export interface MiniRound {
   tally: number[];
 }
 
+/** The race between everyone who got to the target together. Whoever wins it wins the match, whatever the points say. */
+export interface Sudden {
+  /** Who is in it. The others watch. */
+  racers: number[];
+  /** The same racers from first to last, once it has been run. */
+  order: number[] | null;
+}
+
 export interface Draft {
   options: UpgradeId[];
   /** Racer ids in picking order. */
@@ -70,6 +78,7 @@ export interface MatchData {
   draft: Draft | null;
   mini: MiniRound | null;
   level: Level | null;
+  sudden: Sudden | null;
 }
 
 /** Everything that carries over between races. */
@@ -83,6 +92,8 @@ export class Match {
   mini: MiniRound | null = null;
   /** Set when this is no match at all, but a single race or mini game from the level select. Then there are no points. */
   level: Level | null = null;
+  /** Set from the start of a sudden death race, which is always the last round. */
+  sudden: Sudden | null = null;
   private rng: Rng;
 
   constructor(public players: number, public seed: number, public play: Play = 'races', public target: Target = USUAL_TARGET, public maps: string[] = []) {
@@ -100,8 +111,8 @@ export class Match {
   }
 
   save(): MatchData {
-    const { seed, round, play, target, maps, history, minis, loadouts, draft, mini, level } = this;
-    return { seed, round, play, target, maps, history, minis, loadouts, draft, mini, level };
+    const { seed, round, play, target, maps, history, minis, loadouts, draft, mini, level, sudden } = this;
+    return { seed, round, play, target, maps, history, minis, loadouts, draft, mini, level, sudden };
   }
 
   static load(d: MatchData): Match {
@@ -113,6 +124,7 @@ export class Match {
     m.draft = d.draft;
     m.mini = d.mini;
     m.level = d.level;
+    m.sudden = d.sudden;
     return m;
   }
 
@@ -122,7 +134,9 @@ export class Match {
 
   /** Records a finishing order. Returns the champion's id, or -1. */
   finishRace(order: number[]): number {
-    this.history.push(order);
+    // Sudden death pays no points.
+    if (this.sudden) this.sudden.order = order.filter((i) => this.sudden!.racers.includes(i));
+    else this.history.push(order);
     return this.champion();
   }
 
@@ -163,15 +177,19 @@ export class Match {
   }
   /** Far enough behind that winning the round now on earns the Nutback Bonus. */
   trailing(id: number): boolean {
+    if (this.sudden) return false;
     const scores = this.scores();
     return Math.max(...scores) - scores[id] >= NUTBACK.gap;
   }
 
-  /** Racer ids from first to last overall. Level on points, more wins counts, then more 2nd places and so on, then the latest round. */
+  /** Racer ids from first to last overall. Sudden death goes before points. Level on points, more wins counts, then more 2nd places and so on, then the latest round. */
   standings(): number[] {
     const scores = this.scores();
     const places = scores.map((_, id) => POINTS.map((_, place) => this.rounds.filter((order) => order[place] === id).length));
+    const last = this.sudden?.order ?? [];
+    const rank = (id: number) => (last.includes(id) ? last.indexOf(id) : last.length);
     return scores.map((_, id) => id).sort((a, b) => {
+      if (rank(a) !== rank(b)) return rank(a) - rank(b);
       if (scores[a] !== scores[b]) return scores[b] - scores[a];
       const place = POINTS.findIndex((_, p) => places[a][p] !== places[b][p]);
       return place >= 0 ? places[b][place] - places[a][place] : this.lastOrder.indexOf(a) - this.lastOrder.indexOf(b);
@@ -179,13 +197,29 @@ export class Match {
   }
 
   champion(): number {
-    const [first] = this.standings();
-    return this.scores()[first] >= this.target ? first : -1;
+    if (this.sudden) return this.sudden.order?.[0] ?? -1;
+    const there = this.contenders();
+    return there.length === 1 ? there[0] : -1;
+  }
+  /** Everyone at the target, best first. Nobody is right after a mini game that comes between races: a match is won on a race. */
+  private contenders(): number[] {
+    if (this.play !== 'minis' && this.minis.length >= this.history.length) return [];
+    const scores = this.scores();
+    return this.standings().filter((i) => scores[i] >= this.target);
+  }
+  /** More than one player got to the target, so a race between them comes next. */
+  get suddenDue(): boolean {
+    return !this.sudden && this.contenders().length > 1;
+  }
+  startSudden() {
+    this.sudden = { racers: this.contenders(), order: null };
+    this.draft = this.mini = null;
+    this.round++;
   }
 
   /** A race has just ended: is there a mini game to play before the draft? */
   get miniDue(): boolean {
-    return this.play === 'both' && !this.mini && this.champion() < 0;
+    return this.play === 'both' && !this.mini && this.champion() < 0 && !this.suddenDue;
   }
   startMini() {
     this.mini = { id: miniFor(this.seed, this.round), order: null, tally: [] };
@@ -207,7 +241,7 @@ export class Match {
     return sides ? order.filter((i) => sides[i] !== sides[order[0]]) : order.slice(-1);
   }
   private sided(): [number[], number[] | null] {
-    if (!this.mini?.order) return [this.lastOrder, null];
+    if (!this.mini?.order) return [this.sudden?.order ?? this.lastOrder, null];
     return [this.mini.order, miniDef(this.mini.id).team ? sidesFor(this.trackSeed(), this.players) : null];
   }
 

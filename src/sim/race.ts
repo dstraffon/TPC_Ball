@@ -168,6 +168,8 @@ export type RaceEvent =
 const COUNTDOWN = 3;
 /** Seconds to get home once someone has won. */
 export const FINISH_WINDOW = 30;
+/** The same in sudden death, where only the winner counts. */
+const SUDDEN_WINDOW = 3.5;
 const FALL_DEPTH = 15;
 /** From the road at the finish to its banner. */
 const FINISH_HEIGHT = 9;
@@ -247,22 +249,25 @@ export class Race {
   protected mercy = MERCY;
   private contacts = new Map<number, number>();
 
-  constructor(public track: Track, loadouts: Loadout[], protected seed: number, readonly twist: Twist = 'none') {
+  /** `sudden` is who takes part in a sudden death race, which ends with its winner. Everyone else is out from the start. */
+  constructor(public track: Track, loadouts: Loadout[], protected seed: number, readonly twist: Twist = 'none', readonly sudden: readonly number[] | null = null) {
     this.rng = new Rng(seed ^ 0x5bd1e995);
-    const lanes = this.rng.shuffle(loadouts.map((_, i) => i));
+    const racers = sudden ?? loadouts.map((_, i) => i);
+    const lanes = this.rng.shuffle(racers.map((_, i) => i));
     this.balls = loadouts.map((loadout, id) => {
       const stats = twisted(statsFor(loadout), twist);
-      const lane = lanes[id];
+      const on = racers.includes(id);
+      const lane = on ? lanes[racers.indexOf(id)] : 0;
       // Five do not fit side by side, so every other one starts a little ahead.
-      const five = loadouts.length > 4;
+      const five = racers.length > 4;
       const at = track.startIdx + (five && lane % 2 ? 4 : 0);
       const smp = track.samples[at];
-      const lat = (lane - (loadouts.length - 1) / 2) * (five ? 2 : 2.6);
+      const lat = (lane - (racers.length - 1) / 2) * (five ? 2 : 2.6);
       const p = v3(smp.p.x, smp.p.y, smp.p.z);
       addScaled(p, smp.r, lat);
       addScaled(p, smp.n, stats.radius);
       return {
-        id, stats, loadout, state: 'racing', p, prev: { ...p }, v: v3(), yaw: smp.heading, prevYaw: smp.heading, spin: 0,
+        id, stats, loadout, state: on ? 'racing' : 'out', p, prev: { ...p }, v: v3(), yaw: smp.heading, prevYaw: smp.heading, spin: 0,
         grounded: true, coyote: 0, jumpHeld: false, health: stats.maxHealth,
         cooldowns: loadout.actives.map(() => 0),
         boostT: 0, boostPower: 0, pullT: 0, pullPower: 0, reversedT: 0, shieldT: 0, bubbleT: 0, slowT: 0, wingT: 0, airJumps: stats.airJumps, respawnT: 0,
@@ -392,14 +397,15 @@ export class Race {
     this.stepBombs(dt);
   }
   protected done(): boolean {
-    return this.balls.every((b) => b.state === 'finished');
+    return this.balls.every((b) => b.state === 'finished' || b.state === 'out');
   }
 
-  /** Racer ids from first to last. */
+  /** Racer ids from first to last. Anyone who sits out a sudden death race comes after those in it. */
   order(): number[] {
+    const sits = (b: Ball) => (this.sudden && b.state === 'out' ? 1 : 0);
     return this.balls
       .slice()
-      .sort((a, b) => (a.finishTime === b.finishTime ? b.s - a.s : a.finishTime - b.finishTime))
+      .sort((a, b) => sits(a) - sits(b) || (a.finishTime === b.finishTime ? b.s - a.s : a.finishTime - b.finishTime))
       .map((b) => b.id);
   }
 
@@ -749,7 +755,7 @@ export class Race {
     b.state = 'finished';
     b.finishTime = this.time;
     const place = this.balls.filter((o) => o.state === 'finished').length;
-    if (this.closing === Infinity) this.closing = FINISH_WINDOW;
+    if (this.closing === Infinity) this.closing = this.sudden ? SUDDEN_WINDOW : FINISH_WINDOW;
     this.events.push({ type: 'finish', ball: b.id, place });
   }
 

@@ -375,7 +375,7 @@ export class UI {
   crown(match: Match, me: number): { fresh: boolean; bonus: boolean } {
     const fresh = !this.winner.up;
     const { winners } = match;
-    const bonus = !match.mini?.order && match.nutbacks().at(-1) === winners[0];
+    const bonus = !match.mini?.order && !match.sudden && match.nutbacks().at(-1) === winners[0];
     if (fresh) this.winner.show({ ...this.who(winners, me), prize: this.prize(match), nutback: bonus ? NUTBACK.points : 0 }, 0);
     this.winner.hold();
     return { fresh, bonus };
@@ -396,16 +396,16 @@ export class UI {
 
   /** Says which round this is on every screen, and whether we are racing for points or playing for the draft. */
   private round(match: Match) {
-    const kind = match.play === 'minis' ? 'Mini game' : match.mini || match.draft ? 'Draft' : 'Race';
     if (match.level && 'place' in match.level && match.level.free) return document.querySelectorAll<HTMLElement>('.round').forEach((e) => markup(e, '<i class="race">Free drive</i>'));
-    const s = `${match.level ? '' : `<b>Round ${match.round}</b>`}<i class="${kind === 'Race' ? 'race' : 'draft'}">${kind}</i>`;
+    const kind = match.sudden ? 'Race' : match.play === 'minis' ? 'Mini game' : match.mini || match.draft ? 'Draft' : 'Race';
+    const s = `${match.level ? '' : `<b>${match.sudden ? 'Sudden death' : `Round ${match.round}`}</b>`}<i class="${kind === 'Race' ? 'race' : 'draft'}">${kind}</i>`;
     document.querySelectorAll<HTMLElement>('.round').forEach((e) => markup(e, s));
   }
 
   /** Sets up the wheel for a race. */
   wheel(match: Match, theme: Theme, twist: Twist) {
     this.spinText(match);
-    this.spinner.wheel(themesLeft(match.seed, match.round, match.maps), theme, match.trackSeed(), 'Where do we race?', this.rule(twist));
+    this.spinner.wheel(themesLeft(match.seed, match.round, match.maps), theme, match.trackSeed(), match.sudden ? 'Where is the sudden death race?' : 'Where do we race?', this.rule(twist));
   }
   /** Sets up the slot machine for a mini game. */
   slots(match: Match) {
@@ -421,7 +421,7 @@ export class UI {
   private rule = (twist: Twist) => (twist === 'none' ? '' : worded(`${TWISTS[twist].name}: ${TWISTS[twist].blurb}`));
 
   /** Names the environment and this race's twist while the countdown runs. */
-  where(place: string, twist: Twist, round: number, trailing = false, free = false) {
+  where(place: string, twist: Twist, round: number, trailing = false, sudden: readonly number[] = [], free = false) {
     document.body.classList.remove('mini', 'battle');
     document.body.classList.toggle('free', free);
     const rule = this.rule(twist);
@@ -429,9 +429,11 @@ export class UI {
     e.textContent = place;
     if (rule) e.append(Object.assign(document.createElement('small'), { textContent: rule }));
     if (trailing) e.append(Object.assign(document.createElement('small'), { className: 'chance', textContent: `Win this for a Nutback Bonus! +${NUTBACK.points}` }));
+    const final = sudden.length ? `${listed(sudden.map((i) => this.names[i]), 'and')}: first to finish wins the match!` : '';
+    if (final) e.append(Object.assign(document.createElement('small'), { className: 'chance', textContent: final }));
     // A fresh element starts its animation again.
     $('where').replaceWith(e);
-    $('pause-race').textContent = [round && `Round ${round}`, place, rule].filter(Boolean).join(' · ');
+    $('pause-race').textContent = [final ? 'Sudden death' : round && `Round ${round}`, place, rule, final].filter(Boolean).join(' · ');
   }
 
   /** A mini game's name and rules, up until it starts. `place` is the name of a battle's platform. */
@@ -527,7 +529,7 @@ export class UI {
   private table(race: Race, me: number) {
     const base = twisted(BASE, race.twist);
     html('compare', `<table><thead><tr><th></th>${STAT_COLS.map(([label]) => `<th scope="col">${label}</th>`).join('')}</tr></thead>
-      ${race.order().map((i) => {
+      ${this.taking(race).map((i) => {
         const { stats, loadout } = race.balls[i];
         const cells = STAT_COLS.map(([, of]) => {
           const pct = Math.round((of(stats) / of(base) - 1) * 100);
@@ -561,6 +563,11 @@ export class UI {
     return at.map((i) => ball(i)).join('') + (back ? '<u></u>' : '');
   }
 
+  /** Whether Enter ends the round now. */
+  skips = false;
+  /** Everyone in a race from first to last, without those who sit out sudden death. */
+  private taking = (race: Race) => race.order().filter((i) => !race.sudden || race.sudden.includes(i));
+
   name = (i: number) => `${ball(i)}<b>${esc(this.names[i] ?? '')}</b>`;
 
   /** `watching` is whoever the camera follows, which is someone else once we have finished. */
@@ -575,10 +582,10 @@ export class UI {
     const place = order.indexOf(me);
     const battle = isBattle(race) ? race : null;
     if (battle) hide($('intro'), race.time >= -1.6);
-    html('place', battle ? (b.lives > 0 ? hearts(b.lives) : ORD[place]) : ORD[place]);
+    html('place', battle ? (b.lives > 0 ? hearts(b.lives) : ORD[place]) : b.state === 'out' ? '' : ORD[place]);
     const scores = match.scores();
     // In a battle the list keeps still, and lives matter more than points.
-    html('board', (battle ? race.balls.map((o) => o.id) : order).map((i) => `<li class="${i === me ? 'me' : ''}${battle && race.balls[i].lives <= 0 ? ' gone' : ''}">${ball(i)}<span>${esc(this.names[i])}</span>${battle ? hearts(race.balls[i].lives) : match.level ? '' : `<b>${scores[i]}</b>`}</li>`).join(''));
+    html('board', (battle ? race.balls.map((o) => o.id) : this.taking(race)).map((i) => `<li class="${i === me ? 'me' : ''}${battle && race.balls[i].lives <= 0 ? ' gone' : ''}">${ball(i)}<span>${esc(this.names[i])}</span>${battle ? hearts(race.balls[i].lives) : match.level ? '' : `<b>${scores[i]}</b>`}</li>`).join(''));
     if (!battle) this.map.draw(race, me);
     const frac = Math.max(0, b.health / b.stats.maxHealth);
     // The bar's first 12 pixels are behind the cross.
@@ -617,14 +624,15 @@ export class UI {
     if (this.comparing) this.table(race, me);
 
     this.flipped(b);
-    this.ending(battle ? Infinity : race.over ? 0 : race.closing, b.state === 'finished');
+    // Nobody needs to hurry home in sudden death: it is over once someone is.
+    this.ending(battle || race.sudden ? Infinity : race.over ? 0 : race.closing, b.state === 'finished');
     this.saidT -= dt;
     const chasing = b.state === 'racing' && race.missiles.find((m) => m.target === me && m.owner !== me);
     const helpless = b.state === 'racing' && (b.reversedT > 0 || b.slowT > 0);
     html('line',
       chasing ? `${icon('missile')}${this.name(chasing.owner)} incoming!`
       : this.said && (this.saidT > 0 || helpless) ? this.said
-      : watching !== me && !race.over ? `Watching ${this.name(watching)}<span>A and D switch${this.role === 'solo' ? ', Enter skips ahead' : ''}</span>`
+      : watching !== me && !race.over ? `Watching ${this.name(watching)}<span>A and D switch${this.skips ? ', Enter skips ahead' : ''}</span>`
       : race instanceof FreeDrive && b.state === 'finished' ? 'Back to the start for another go'
       : b.state === 'finished' && !race.over ? (this.role === 'solo' ? 'Press Enter to skip ahead' : 'Waiting for the others')
       : b.state === 'racing' && b.wingT > 3 ? 'Flap with Space'
@@ -744,19 +752,24 @@ export class UI {
     const only = match.play === 'minis';
     $('results-sub').textContent = over || only ? this.lead(match, me) : `That settles who drafts first. ${this.lead(match, me)}`;
     html('results-list', order!.map((i, k) => `<li class="${i === me ? 'me' : ''}"><strong>${ORD[k]}</strong>${ball(i, 'lg')}<span>${esc(this.names[i])}</span><small>${def.team ? (match.winners.includes(i) ? 'Winning team' : 'Other team') : did(i)}</small>${this.earned(match, i, match.miniPoints[k])}</li>`).join(''));
-    this.nextButton('results-next', match.level ? 'Play again' : over ? 'See the champion' : only ? 'Next mini game' : 'Go to the draft');
+    this.nextButton('results-next', match.level ? 'Play again' : over ? 'See the champion' : match.suddenDue ? 'Start sudden death' : only ? 'Next mini game' : 'Go to the draft');
   }
 
   /** What a place earned and the total it makes. A round on its own has no points. */
   private earned(match: Match, i: number, points: number) {
-    return match.level ? '' : `<em>+${points}</em>${score(match.scores()[i], i, match.target)}`;
+    return match.level || match.sudden ? '' : `<em>+${points}</em>${score(match.scores()[i], i, match.target)}`;
   }
 
   /** Who is in front, and what that means. */
   private lead(match: Match, me: number) {
     if (match.level) return '';
     const [first] = match.standings();
-    const points = `${match.scores()[first]} points`;
+    if (match.sudden) return `${first === me ? 'You win' : `${this.names[first]} wins`} sudden death. That decides the match!`;
+    const scores = match.scores();
+    const points = `${scores[first]} points`;
+    const there = match.standings().filter((i) => scores[i] >= match.target);
+    if (match.suddenDue) return `${listed([...there].sort((a, b) => +(b === me) - +(a === me)).map((i) => (i === me ? 'You' : this.names[i])), 'and')} ${there.length > 2 ? 'all' : 'both'} made it to ${match.target}. A sudden death race decides the match!`;
+    if (match.champion() < 0 && there.length) return `${first === me ? 'You have' : `${this.names[first]} has`} ${points}, but a match can only be won on a race.`;
     return match.champion() >= 0 ? `${first === me ? 'You have' : `${this.names[first]} has`} ${points}. That decides the match!`
       : `${first === me ? 'You lead' : `${this.names[first]} leads`} with ${points}. First to ${match.target} wins the match.`;
   }
@@ -767,13 +780,13 @@ export class UI {
     this.round(match);
     $('results-pick').hidden = !match.level || this.role === 'guest';
     if (match.mini?.order) return this.miniResults(match, me);
-    const order = match.lastOrder;
-    $('results-title').textContent = 'Race results';
+    const order = match.sudden?.order ?? match.lastOrder;
+    $('results-title').textContent = match.sudden ? 'Sudden death' : 'Race results';
     const champ = match.champion();
-    const nutback = match.nutbacks().at(-1);
+    const nutback = match.sudden ? -1 : match.nutbacks().at(-1);
     $('results-sub').textContent = this.lead(match, me);
     html('results-list', order.map((i, k) => `<li class="${i === me ? 'me' : ''}"><strong>${ORD[k]}</strong>${ball(i, 'lg')}<span>${esc(this.names[i])}</span><small>${time(times[i])}</small>${i === nutback ? `<span class="extra" title="Nutback Bonus">${NUT}+${NUTBACK.points}</span>` : ''}${this.earned(match, i, POINTS[k])}</li>`).join(''));
-    this.nextButton('results-next', match.level ? 'Same road again' : champ >= 0 ? 'See the champion' : match.miniDue ? 'Play for draft order' : 'Go to the draft');
+    this.nextButton('results-next', match.level ? 'Same road again' : champ >= 0 ? 'See the champion' : match.suddenDue ? 'Start sudden death' : match.miniDue ? 'Play for draft order' : 'Go to the draft');
   }
 
   draft(match: Match, me: number) {
@@ -878,7 +891,7 @@ export class UI {
     const scores = match.scores();
     const { rounds } = match;
     const only = match.play === 'minis';
-    $('champ-sub').textContent = `${scores[champ]} points in ${rounds.length} rounds. Here is how every round paid out.${match.minis.length && !only ? ' Small numbers are from mini games.' : ''}`;
+    $('champ-sub').textContent = `${scores[champ]} points in ${rounds.length} rounds${match.sudden ? ', then a sudden death win' : ''}. Here is how every round paid out.${match.minis.length && !only ? ' Small numbers are from mini games.' : ''}`;
     const nutbacks = match.nutbacks();
     const loot = (i: number) => {
       const l = match.loadouts[i];
