@@ -6,7 +6,11 @@ import { INTRO, MINIS, MINI_IDS, Mini, MiniBot, miniFor, minisLeft } from '../sr
 import { BALLOON_ROUND, Balloon } from '../src/sim/minis/balloon';
 import { Beach } from '../src/sim/minis/beach';
 import { Cannons, HEADINGS, laneOffset } from '../src/sim/minis/cannons';
-import { Crown } from '../src/sim/minis/crown';
+import { CROWN_BLOCKS, Crown } from '../src/sim/minis/crown';
+import { bank } from '../src/sim/minis/dota';
+import { GOLF_TIME, Golf } from '../src/sim/minis/golf';
+import { TRIVIA_ANSWER, Trivia } from '../src/sim/minis/trivia';
+import { Rng } from '../src/sim/rng';
 import { Eggs } from '../src/sim/minis/eggs';
 import { ICE_HOLDS, Ice } from '../src/sim/minis/ice';
 import { Paint } from '../src/sim/minis/paint';
@@ -74,6 +78,7 @@ describe('mini games', () => {
       for (const b of m.balls) {
         expect(m.solid(b.p.x, b.p.z)).toBe(true);
         for (const o of m.balls) if (o !== b) expect(Math.hypot(o.p.x - b.p.x, o.p.z - b.p.z)).toBeGreaterThan(2.1);
+        expect(m.ground(b.p.x, b.p.z)).toBe(0);
         for (const o of m.area.posts ?? []) expect(Math.hypot(o.x - b.p.x, o.z - b.p.z)).toBeGreaterThan(o.r + 1);
       }
       const bots = m.balls.map((_, i) => new MiniBot(i, 6, 'normal'));
@@ -349,13 +354,91 @@ describe('mini games', () => {
   it('the crown pays its wearer and goes to whoever touches them', () => {
     const m = new Crown(1);
     run(m, 0.1);
-    m.balls[2].p = v3(0, 1, 0);
+    m.balls[2].p = v3(0, 2.7, 0);
     run(m, 2.5);
     expect(m.holder).toBe(2);
     expect(m.tally).toEqual([0, 0, 2, 0]);
     Object.assign(m.balls[1], { p: { ...m.balls[2].p, x: m.balls[2].p.x + 2 }, v: v3() });
     m.step(idle());
     expect(m.holder).toBe(1);
+  });
+
+  it('platforms carry a ball, stop one that rolls into them, and take two jumps to the top', () => {
+    const m = new Crown(1);
+    run(m, 0.1);
+    const b = m.balls[0];
+    const high = CROWN_BLOCKS.find((o) => o.h > 3 && o.x > 0)!;
+    const low = CROWN_BLOCKS.find((o) => o.x > 0 && o.z > 0 && o.h < 2)!;
+    const top = () => b.p.y - b.stats.radius;
+    Object.assign(b, { p: v3(low.x, 9, low.z), v: v3() });
+    run(m, 1.6);
+    expect(top()).toBeCloseTo(low.h);
+    expect(b.grounded).toBe(true);
+    expect(m.floor(b.p)!.d).toBeCloseTo(b.stats.radius);
+    // Up from there, towards the high one.
+    b.yaw = Math.PI;
+    run(m, 2.5, () => [{ ...noInput(), jump: m.time < 1.7, throttle: 1 }, ...idle().slice(1)]);
+    expect(m.ground(b.p.x, b.p.z)).toBe(high.h);
+    expect(top()).toBeCloseTo(high.h);
+    // From the floor, it is a wall.
+    Object.assign(b, { p: v3(high.x + high.w / 2 + 3, b.stats.radius, high.z), v: v3(), yaw: -Math.PI / 2 });
+    run(m, 4, () => [{ ...noInput(), throttle: 1 }, ...idle().slice(1)]);
+    expect(b.p.x).toBeGreaterThan(high.x + high.w / 2 + b.stats.radius - 0.1);
+    expect(top()).toBeCloseTo(0);
+  });
+
+  it('golf counts a stroke when the button comes up, and pays more for fewer', () => {
+    const m = new Golf(4);
+    run(m, 0.05);
+    const press = (jump: boolean) => () => [{ ...noInput(), jump }, ...idle().slice(1)];
+    run(m, 0.5, press(true));
+    expect(m.strokes[0]).toBe(0);
+    expect(m.power(0)).toBeCloseTo(0.45, 1);
+    m.step(press(false)());
+    expect(m.strokes[0]).toBe(1);
+    expect(m.balls[0].v.z).toBeLessThan(-10);
+    for (const [i, strokes] of [1, 2, 9].entries()) {
+      Object.assign(m.balls[i], { p: { ...m.cup, y: 1 }, v: v3() });
+      m.strokes[i] = strokes;
+      m.step(idle());
+    }
+    expect(m.sunk).toEqual([true, true, true, false]);
+    expect(m.tally).toEqual([6, 4, 1, 0]);
+    // The last one runs out of time, and everyone tees off again.
+    run(m, GOLF_TIME + 3);
+    expect(m.hole).toBe(1);
+    expect(m.sunk).toEqual([false, false, false, false]);
+    expect(m.strokes).toEqual([0, 0, 0, 0]);
+  });
+
+  it('trivia pays for the right answer, more for a quick one, and does not take a second answer', () => {
+    const m = new Trivia(3);
+    const key = (k: number): Input => ({ ...noInput(), steer: k === 2 ? 1 : k === 4 ? -1 : 0, throttle: k === 1 ? 1 : k === 3 ? -1 : 0 });
+    const right = m.now.right + 1;
+    const wrong = (right % 4) + 1;
+    run(m, 0.5);
+    m.step([key(right), key(wrong), noInput(), noInput()]);
+    m.step(idle());
+    m.step([key(wrong), key(right), noInput(), noInput()]);
+    run(m, TRIVIA_ANSWER - 0.5);
+    m.step([noInput(), noInput(), key(right), noInput()]);
+    run(m, TRIVIA_ANSWER + 0.1);
+    expect(m.open).toBe(false);
+    expect(m.tally).toEqual([5, 0, 2, 0]);
+  });
+
+  it('every trivia question has four different answers, and no quiz asks one twice or gives one away', () => {
+    for (const [ask, ...answers] of bank(new Rng(1)).flat()) expect(new Set(answers).size, ask).toBe(4);
+    for (let seed = 0; seed < 300; seed++) {
+      const { questions } = new Trivia(seed);
+      questions.forEach((q, i) => {
+        expect(new Set(q.answers).size).toBe(4);
+        for (const p of questions.slice(0, i)) {
+          expect(q.answers[q.right]).not.toBe(p.answers[p.right]);
+          expect(q.ask).not.toContain(p.answers[p.right]);
+        }
+      });
+    }
   });
 
   it('a beach ball costs the goal it enters and pays who sent it', () => {

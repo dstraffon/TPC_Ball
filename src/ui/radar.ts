@@ -36,6 +36,11 @@ export class Radar {
     c.stroke();
     c.fillStyle = '#ffffff50';
     for (const o of posts ?? []) this.dot(o.x * k, o.z * k, o.r * k);
+    // The higher, the brighter.
+    for (const o of game.blocks) {
+      c.fillStyle = o.h > 2.5 ? '#ffffff90' : '#ffffff48';
+      c.fillRect((o.x - o.w / 2) * k, (o.z - o.d / 2) * k, o.w * k, o.d * k);
+    }
     const spots = game.radar();
     // Homes go under everything else.
     for (const s of spots) if (s.what === 'nest') this.spot(s, k, yaw);
@@ -106,6 +111,10 @@ export class Radar {
       case 'crown':
         c.fillStyle = '#ffd21f';
         this.shape([[-15, -8], [-15, -30], [-7, -20], [0, -34], [7, -20], [15, -30], [15, -8]]);
+        break;
+      case 'hole':
+        c.fillStyle = '#ff3b2f';
+        this.shape([[-3, 0], [-3, -38], [22, -28], [3, -18], [3, 0]]);
         break;
       case 'flag':
         c.fillStyle = TEAMS[s.of!].color;

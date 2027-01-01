@@ -993,7 +993,7 @@ function onEvent(e: RaceEvent) {
       if (e.ball === me) e.n > 0 ? sound.pick() : sound.reverse();
       break;
     case 'mini':
-      ({ call: () => sound.checkpoint(), drop: () => sound.rumble(), flip: () => sound.reverse(), golden: () => sound.box(), splash: () => e.ball === me && sound.goo(), pass: () => sound.toss(), steal: () => e.ball === me && sound.swap(), throw: () => e.ball === me && sound.toss(), splat: () => e.ball >= 0 && sound.bonk(), burst: () => sound.boom(), fire: () => sound.punch(), tick: () => e.ball === me && sound.tick(), bell: () => sound.checkpoint(), foul: () => e.ball === me && sound.reverse(), wake: () => sound.hoot(), kick: () => sound.punch(), goal: () => sound.fanfare(), heave: () => e.ball === me && sound.pick(), drum: () => sound.drum() })[e.what]();
+      ({ call: () => sound.checkpoint(), drop: () => sound.rumble(), flip: () => sound.reverse(), golden: () => sound.box(), splash: () => e.ball === me && sound.goo(), pass: () => sound.toss(), steal: () => e.ball === me && sound.swap(), throw: () => e.ball === me && sound.toss(), splat: () => e.ball >= 0 && sound.bonk(), burst: () => sound.boom(), fire: () => sound.punch(), tick: () => e.ball === me && sound.tick(), bell: () => sound.checkpoint(), foul: () => e.ball === me && sound.reverse(), wake: () => sound.hoot(), kick: () => sound.punch(), goal: () => sound.fanfare(), heave: () => e.ball === me && sound.pick(), drum: () => sound.drum(), sink: () => (e.ball === me ? sound.fanfare() : sound.pick()) })[e.what]();
       break;
     case 'box':
       if (e.ball !== me) break;
@@ -1014,9 +1014,10 @@ function onEvent(e: RaceEvent) {
   }
 }
 
+const readKeys = () => keys.read(TICK, isMini(race) && race.holds);
 function stepRace() {
   if (online?.role === 'guest' && screen === 'hud' && online.predictor) {
-    online.predictor.advance(keys.read(TICK));
+    online.predictor.advance(readKeys());
     const events = race.events;
     race.events = [];
     events.filter(isLocal).forEach(onEvent);
@@ -1024,7 +1025,7 @@ function stepRace() {
   }
   const playing = screen === 'hud';
   const hosting = playing && online?.role === 'host' ? online : null;
-  const inputs = race.balls.map((_, i) => bots[i]?.think(race, TICK) ?? (playing && i === me ? keys.read(TICK) : noInput()));
+  const inputs = race.balls.map((_, i) => bots[i]?.think(race, TICK) ?? (playing && i === me ? readKeys() : noInput()));
   if (hosting) for (const g of hosting.guests) inputs[g.seat] = g.input.take(race.tick);
   race.step(inputs);
   // With every person home, do not make them wait for the bots.

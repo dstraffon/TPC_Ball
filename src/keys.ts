@@ -38,7 +38,8 @@ export class Keys {
     this.queued = -1;
     this.jumpT = 0;
   }
-  read(dt: number): Input {
+  /** With `hold`, Space counts for as long as it is down. Otherwise each press is one short tap. */
+  read(dt: number, hold = false): Input {
     const on = (...c: string[]) => (c.some((k) => this.down.has(k)) ? 1 : 0);
     // A quick tap is remembered briefly, so jumping just before landing works.
     this.jumpT = Math.max(0, this.jumpT - dt);
@@ -50,7 +51,7 @@ export class Keys {
     return {
       throttle: on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'),
       steer: on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft'),
-      jump: this.jumpT > 0 && !lift,
+      jump: (hold ? this.down.has('Space') || this.jumpT > 0.11 : this.jumpT > 0) && !lift,
       use,
     };
   }

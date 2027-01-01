@@ -462,7 +462,20 @@ body:not(.mini) #call, body:not(.mini, .battle) #intro { display: none; }
 #call b { font: 400 40px/1 Chango, sans-serif; font-variant-numeric: tabular-nums; }
 #call .late { color: var(--yellow); }
 #call u { grid-column: 1 / -1; height: 9px; border-radius: 99px; background: #ffffff40; overflow: hidden; }
-#call i { display: block; height: 100%; background: #fff; }
+#call u i { display: block; height: 100%; background: #fff; }
+/* Trivia: each answer sits where its key is. */
+#call .quiz { grid-column: 1 / -1; width: min(640px, 88vw); display: grid; gap: 9px; text-align: center; }
+.quiz small { font-size: 15px; font-weight: 700; opacity: .8; }
+.quiz strong { font: 400 26px/1.15 Chango, sans-serif; text-wrap: balance; }
+.quiz ol { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.quiz li { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 46px; padding: 5px 14px; border-radius: 14px; background: #4a3a86; font-size: 19px; font-weight: 800; line-height: 1.15; }
+.quiz li:nth-child(1) { grid-area: 1 / 1 / 2 / 3; } .quiz li:nth-child(2) { grid-area: 2 / 2; } .quiz li:nth-child(3) { grid-area: 3 / 1 / 4 / 3; } .quiz li:nth-child(4) { grid-area: 2 / 1; }
+.quiz li:nth-child(odd) { justify-self: center; width: calc(50% - 4px); }
+.quiz li.mine { box-shadow: 0 0 0 4px #fff; }
+.quiz li.right { background: #15803d; }
+.quiz li.wrong { background: #3a3357; color: #ffffffb0; }
+.quiz li.wrong.mine { background: #b3202c; color: #fff; }
+.quiz li .ball { width: 15px; height: 15px; flex: none; margin-left: -3px; }
 #intro { left: 50%; bottom: 24px; transform: translateX(-50%); width: min(560px, 92vw); padding: 20px 28px 18px; border-radius: 32px; border: 5px solid var(--ink); background: #f7f6fa; color: var(--ink); text-shadow: none; text-align: center; }
 #intro .logo { position: absolute; left: -46px; top: -44px; width: 136px; rotate: -7deg; }
 /* Clear of the abilities and the health bar. */

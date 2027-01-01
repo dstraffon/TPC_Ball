@@ -11,6 +11,7 @@ import type { Quality } from '../render/quality';
 import { coursesNamed } from './courses';
 import { Theme, themesLeft } from '../render/theme';
 import { Crown } from '../sim/minis/crown';
+import { Trivia } from '../sim/minis/trivia';
 import { TeamMini } from '../sim/minis/team';
 import { TEAMS } from '../teams';
 import { Panic } from '../sim/minis/panic';
@@ -653,6 +654,10 @@ export class UI {
       html('call', `<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="12" fill="${c.color}"/><path d="${c.shape}" fill="${c.mark}"/></svg><b>${c.name}!</b><u><i></i></u>`);
       const left = Math.max(0, (call.drop - race.time) / (call.drop - call.call));
       css($('call').querySelector('i')!, 'width', `${(left * 100).toFixed(1)}%`);
+    } else if (race instanceof Trivia) {
+      html('call', race.time > 0 && race.closing === Infinity ? this.quiz(race, me) : '');
+      const bar = $('call').querySelector<HTMLElement>('u i');
+      if (bar) css(bar, 'width', `${(race.rest * 100).toFixed(1)}%`);
     } else if (team && race.time > 0 && race.closing === Infinity) {
       const goals = team.goals.map((n, s) => `<b style="--side:${TEAMS[s].color}">${n}</b>`);
       html('call', `<div class="versus">${goals[0]}<b class="now ${clock !== null && clock <= 10 ? 'late' : ''}">${clock !== null ? Math.ceil(clock) : cue ?? ''}</b>${goals[1]}</div>`);
@@ -666,6 +671,17 @@ export class UI {
       : race instanceof Crown && race.holder >= 0 ? (race.holder === me ? 'You have the crown! Run!' : `${this.name(race.holder)} has the crown`)
       : race.note(me) ? race.note(me)
       : this.saidT > 0 ? this.said : '');
+  }
+
+  /** The question, with each answer where its key is. Who picked what shows once it is settled. */
+  private quiz(race: Trivia, me: number): string {
+    const { now, open, picks } = race;
+    const answers = now.answers.map((a, i) => {
+      const mine = picks[me] === i + 1;
+      const who = open ? '' : picks.map((p, id) => (p === i + 1 ? ball(id) : '')).join('');
+      return `<li class="${mine ? 'mine ' : ''}${open ? '' : i === now.right ? 'right' : 'wrong'}"><kbd>${'WDSA'[i]}</kbd><span>${esc(a)}</span>${who}</li>`;
+    });
+    return `<div class="quiz"><small>Question ${race.round + 1} of ${race.questions.length}</small><strong>${esc(now.ask)}</strong><u><i></i></u><ol>${answers.join('')}</ol></div>`;
   }
 
   /** What there is to say in a battle when nobody has just hit you. */
