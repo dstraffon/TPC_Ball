@@ -50,6 +50,8 @@ The page works without its `music` folder, only without music.
 | `src/net/sync.ts` | Prediction and correction, which hide lag |
 | `src/net/protocol.ts` | Messages between host and guests. Raise `VERSION` when they or the race rules change |
 | `src/net/room.ts` | Lobby codes and connections |
+| `src/net/watch.ts` | Logs how a connection comes about, and which route it takes |
+| `src/log.ts` | The console log, and `tpcLog()` to copy it |
 | `src/render/theme.ts` | Environments: names, colours, light, and the order they come up in |
 | `src/render/scenery` | What each environment is built from, one file each. `kit.ts` has the shared tools |
 | `src/render/covers.ts` | What caves, alleys and bridges over the road look like in each environment |
