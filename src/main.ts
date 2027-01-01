@@ -885,6 +885,7 @@ levels.onPick = (level) => {
 };
 ui.onNext = next;
 ui.onSkip = skipSpin;
+ui.onLastSeconds = () => sound.tick();
 ui.spinner.sounds = { tick: () => sound.tick(), lever: () => sound.lever(), reel: () => sound.reel(), land: (slots) => (slots ? sound.jackpot() : sound.landed()) };
 ui.onPick = pickMine;
 ui.onResume = () => setPaused(false);

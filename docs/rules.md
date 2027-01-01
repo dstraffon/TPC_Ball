@@ -40,7 +40,7 @@ Everything the game does, in detail. For the short version, see the [README](../
 - The label at the top left says which round it is, and whether you are racing or playing for the draft. The see-through map on the right shows the whole course from above with everyone on it. The yellow part is behind you. It shows every way through a fork, but no shortcuts.
 - Two seconds after you finish a race, the camera follows someone who is still driving, a friend if there is one.
 - The results show the course record: the best time a person (not a bot) has set in that environment. Beat it and it gets a gold plaque. Records are kept in your browser. In a lobby the host's records count, and guests keep a copy of any that are set.
-- 30 seconds after the first finisher, everyone still racing is ranked by distance.
+- Once someone wins, everyone else has 30 seconds to finish. A countdown at the top shows how long is left, and turns yellow and ticks for the last 10. Then everyone still racing is ranked by distance.
 
 ## What a match is made of
 

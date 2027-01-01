@@ -15,7 +15,7 @@ import { TeamMini } from '../sim/minis/team';
 import { TEAMS } from '../teams';
 import { Panic } from '../sim/minis/panic';
 import { Potato } from '../sim/minis/potato';
-import { Ball, HitWith, Race, RaceEvent, WEAPON_SLOT } from '../sim/race';
+import { Ball, FINISH_WINDOW, HitWith, Race, RaceEvent, WEAPON_SLOT } from '../sim/race';
 import { TWISTS, Twist, twisted } from '../sim/twist';
 import { PASSIVE_IDS, Stats, UPGRADES, UpgradeId, draftEffect, emptyLoadout, statsFor } from '../sim/upgrades';
 import { WEAPONS, WeaponId } from '../sim/weapons';
@@ -125,6 +125,8 @@ export class UI {
   onLevels: () => void = () => {};
   onMute: () => void = () => {};
   onSkip: () => void = () => {};
+  /** One of our last seconds to finish has gone by. */
+  onLastSeconds: () => void = () => {};
   /** The music volume, from 0 to 100. */
   onMusic: (percent: number) => void = () => {};
   onSongNames: (on: boolean) => void = () => {};
@@ -495,6 +497,8 @@ export class UI {
     this.saidT = 0;
     this.flipFor = 0;
     $('flipped').hidden = true;
+    $('ending').hidden = true;
+    this.lastSecond = 0;
     this.compare(false);
     $('feed').textContent = '';
     this.marks([]);
@@ -606,6 +610,7 @@ export class UI {
     if (this.comparing) this.table(race, me);
 
     this.flipped(b);
+    this.ending(battle ? Infinity : race.over ? 0 : race.closing, b.state === 'finished');
     this.saidT -= dt;
     const chasing = b.state === 'racing' && race.missiles.find((m) => m.target === me && m.owner !== me);
     const helpless = b.state === 'racing' && (b.reversedT > 0 || b.slowT > 0);
@@ -616,11 +621,27 @@ export class UI {
       : b.state === 'finished' && !race.over ? (this.role === 'solo' ? 'Press Enter to skip ahead' : 'Waiting for the others')
       : b.state === 'racing' && b.wingT > 3 ? 'Flap with Space'
       : battle ? this.battleLine(battle, b)
-      : race.closing < 10 && !race.over && b.state !== 'finished' ? `${Math.ceil(race.closing)} s left to finish`
       : b.weapon >= 0 && !this.armed ? 'Fire it with E'
       : match.round === 1 && race.time > 0 && race.time < 6 ? 'Jump the striped edges with Space'
       : '');
     if (this.saidT <= 0 && !helpless) this.said = '';
+  }
+
+  private lastSecond = 0;
+  /** Someone has won, and everyone still driving has this long to get home. */
+  private ending(left: number, home: boolean) {
+    const e = $('ending');
+    const on = left > 0 && left < Infinity;
+    hide(e, !on);
+    if (!on) return;
+    const second = Math.ceil(left);
+    const late = second <= 10 && !home;
+    e.classList.toggle('late', late);
+    text(e.querySelector('span')!, home ? 'Race ends in' : 'Time to finish');
+    text(e.querySelector('b')!, String(second));
+    css(e.querySelector('i')!, 'width', `${Math.min(100, (left / FINISH_WINDOW) * 100).toFixed(1)}%`);
+    if (late && second !== this.lastSecond) this.onLastSeconds();
+    this.lastSecond = second;
   }
 
   /** How long the controls were flipped for when it began, to know how much of that is left. */

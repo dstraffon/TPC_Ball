@@ -162,7 +162,8 @@ export type RaceEvent =
   | { type: 'over' };
 
 const COUNTDOWN = 3;
-const FINISH_WINDOW = 30;
+/** Seconds to get home once someone has won. */
+export const FINISH_WINDOW = 30;
 const FALL_DEPTH = 15;
 /** From the road at the finish to its banner. */
 const FINISH_HEIGHT = 9;
