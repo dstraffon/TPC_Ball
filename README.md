@@ -29,7 +29,7 @@ Nothing to install. You need a computer with a keyboard.
 2. **Mini game.** The top three earn 3, 2 and 1 points, and the better you do, the sooner you draft.
 3. **Draft.** Everyone takes one upgrade. What is taken is gone, so whoever picks last gets the one left over.
 
-The first to 70 points wins. You can change that, the courses, the number of players and more in the game settings, or play only races or only mini games. [How TPC Ball works](docs/rules.md) has all the rules, every mini game and what the obstacles do.
+The first to 70 points wins, but only a race can end the match. If two or more get there together, a sudden death race between them decides it. You can change that, the courses, the number of players and more in the game settings, or play only races or only mini games. [How TPC Ball works](docs/rules.md) has all the rules, every mini game and what the obstacles do.
 
 ## Controls
 

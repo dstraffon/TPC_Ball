@@ -70,6 +70,7 @@ export class CourseMap {
     if (race.track !== this.track) this.lay(race, me);
     css(this.done!, 'stroke-dasharray', `${(race.progress(me) * 100).toFixed(1)} 200`);
     for (const b of race.balls) {
+      if (!this.dots[b.id]) continue;
       const [x, y] = this.plan.at(b.p);
       attr(this.dots[b.id], 'transform', `translate(${half(x)} ${half(y)})`);
     }
@@ -83,7 +84,7 @@ export class CourseMap {
     const [x, y] = road.at(-1)!;
     const lines = [...ways.map(path), d];
     // We go on top of everyone else.
-    const dots = race.balls.map((b) => b.id).sort((a, b) => Number(a === me) - Number(b === me));
+    const dots = race.balls.map((b) => b.id).filter((i) => !race.sudden || race.sudden.includes(i)).sort((a, b) => Number(a === me) - Number(b === me));
     this.box.innerHTML = `<svg viewBox="0 0 ${W} ${H}">
       ${lines.map((l) => `<path class="edge" d="${l}"/>`).join('')}${lines.map((l) => `<path d="${l}"/>`).join('')}
       <path class="done" pathLength="100" d="${d}"/>

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { checkSync } from '../src/net/protocol';
 import { Bot, botDraft } from '../src/sim/bot';
 import { Match, TARGETS, rollDraft } from '../src/sim/match';
 import { CRATE_BACK, Race, TICK, noInput, WEAPON_SLOT } from '../src/sim/race';
@@ -18,8 +19,8 @@ const having = (has: (t: Track) => unknown): Track => {
   }
 };
 
-function runRace(seed: number, loadouts = Array.from({ length: 4 }, emptyLoadout)) {
-  const race = new Race(generateTrack(seed), loadouts, seed);
+function runRace(seed: number, loadouts = Array.from({ length: 4 }, emptyLoadout), sudden?: number[]) {
+  const race = new Race(generateTrack(seed), loadouts, seed, 'none', sudden);
   const bots = loadouts.map((_, i) => new Bot(i, seed, 'normal'));
   while (!race.over && race.time < 240) {
     race.step(bots.map((b) => b.think(race, TICK)));
@@ -800,6 +801,53 @@ describe('scoring', () => {
   });
 });
 
+describe('sudden death', () => {
+  const tied = () => {
+    const m = new Match(4, 1, 'races', 30);
+    for (const o of [[0, 1, 2, 3], [1, 0, 2, 3], [0, 1, 2, 3], [1, 0, 2, 3]]) m.finishRace(o);
+    return m;
+  };
+
+  it('follows when two reach the target in the same round, and its winner takes the match', () => {
+    let m = tied();
+    expect(m.scores()).toEqual([34, 34, 16, 8]);
+    expect([m.suddenDue, m.champion(), m.miniDue]).toEqual([true, -1, false]);
+    const road = m.trackSeed();
+    m.startSudden();
+    m = Match.load(structuredClone(m.save()));
+    expect(m.sudden).toEqual({ racers: [1, 0], order: null });
+    expect(m.trackSeed()).not.toBe(road);
+    expect([m.suddenDue, m.champion(), m.trailing(3)]).toEqual([false, -1, false]);
+    m.finishRace([0, 1, 2, 3]);
+    expect([m.suddenDue, m.champion()]).toEqual([false, 0]);
+    expect([m.winners, m.losers]).toEqual([[0], [1]]);
+    // No points for it, and the winner stands on top all the same.
+    expect(m.scores()).toEqual([34, 34, 16, 8]);
+    expect(m.standings()).toEqual([0, 1, 2, 3]);
+  });
+
+  it('is a race between those two alone, over as soon as one is home', () => {
+    for (const seed of [3, 8]) {
+      const race = runRace(seed, Array.from({ length: 4 }, emptyLoadout), [3, 1]);
+      expect(race.balls.map((b) => b.state === 'out')).toEqual([true, false, true, false]);
+      expect(new Set(race.order().slice(0, 2))).toEqual(new Set([1, 3]));
+      const best = race.balls[race.order()[0]];
+      expect(best.state).toBe('finished');
+      expect(race.time - best.finishTime).toBeLessThan(4);
+    }
+  });
+
+  it('from a host is checked', () => {
+    const sync = (sudden: unknown) => {
+      const m = tied();
+      m.startSudden();
+      return { t: 'sync', phase: 'race', you: 1, difficulty: 'normal', play: 'races', target: 30, maps: [], fill: true, raceId: 1, times: [], pickLeft: 0, spun: 0, record: null, seats: Array.from({ length: 4 }, () => ({ name: 'A', human: true })), match: { ...structuredClone(m.save()), sudden } } as unknown as Parameters<typeof checkSync>[0];
+    };
+    for (const ok of [null, { racers: [1, 0], order: null }, { racers: [1, 0], order: [0, 1] }]) expect(checkSync(sync(ok)).match.sudden).toEqual(ok);
+    for (const bad of [{ racers: [1], order: null }, { racers: [1, 7], order: null }, { racers: [1, 1], order: null }, { racers: [1, 0], order: [2, 0] }]) expect(() => checkSync(sync(bad))).toThrow();
+  });
+});
+
 describe('drafting', () => {
   it('goes last place first, and nobody can take a taken upgrade', () => {
     const m = new Match(4, 3);
@@ -835,15 +883,19 @@ describe('drafting', () => {
     expect(rollDraft(rng, 4)).toHaveLength(4);
     let champ = -1;
     while (champ < 0) {
-      const race = runRace(m.trackSeed(), m.loadouts);
+      const race = runRace(m.trackSeed(), m.loadouts, m.sudden?.racers);
       champ = m.finishRace(race.order());
       if (champ >= 0) break;
+      if (m.suddenDue) {
+        m.startSudden();
+        continue;
+      }
       m.startDraft();
       while (m.picker() >= 0) m.pick(botDraft(m.available(), m.loadouts[m.picker()], rng));
       m.nextRound();
     }
     expect(m.scores()[champ]).toBeGreaterThanOrEqual(m.target);
-    expect(m.scores()[champ]).toBe(Math.max(...m.scores()));
+    if (!m.sudden) expect(m.scores()[champ]).toBe(Math.max(...m.scores()));
     expect(m.target).toBe(70);
     expect(m.round).toBeLessThanOrEqual(13);
   });
