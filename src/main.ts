@@ -23,7 +23,7 @@ import { BattleBot } from './sim/battleBot';
 import { Bot, Difficulty, botDraft } from './sim/bot';
 import { Level, Match, PLAYS, Play, SIZES, Size, TARGETS, Target, USUAL_SIZE, USUAL_TARGET } from './sim/match';
 import { MiniBot, TeamMini, isMini, miniDef } from './sim/mini';
-import { Race, RaceEvent, TICK, WEAPON_SLOT, noInput } from './sim/race';
+import { BallState, Race, RaceEvent, TICK, WEAPON_SLOT, noInput } from './sim/race';
 import { Rng } from './sim/rng';
 import { generateTrack } from './sim/track';
 import { twistFor } from './sim/twist';
@@ -146,7 +146,7 @@ const inMenus = () => ['title', 'rules', 'courses', 'settings', 'help', 'levels'
 
 function show(s: Screen) {
   // The results are about us again.
-  if (s === 'results' && focus !== me) watch(me);
+  if (s === 'results' && focus !== me && race.balls[me].state !== 'out') watch(me);
   screen = s;
   ui.show(s);
   score();
@@ -209,14 +209,16 @@ function startRace(spin = true) {
   dressUp();
   const seed = match.trackSeed();
   const mini = inMini() ? miniDef(match.mini!.id) : null;
-  race = mini ? mini.make(seed, match.loadouts) : new Race(generateTrack(seed), match.loadouts, seed, twistFor(seed, match.round));
+  race = mini ? mini.make(seed, match.loadouts) : new Race(generateTrack(seed), match.loadouts, seed, twistFor(seed, match.round), match.sudden?.racers);
   bots = race.balls.map((_, i) => (online?.role === 'guest' || humans.includes(i) ? null : newBot(i)));
-  focus = me;
+  // Whoever is not in the sudden death race watches it, a friend if possible.
+  const final = match.sudden?.racers ?? [];
+  focus = !final.length || final.includes(me) ? me : final.find((i) => humans.includes(i)) ?? final[0];
   const theme = placeNow();
   course = theme.name;
   view.load(race, theme, focus, ui.names);
   if (mini) ui.intro(mini, match, isBattle(race) ? race.arena.name : '', race instanceof TeamMini ? race : null, me);
-  else ui.where(theme.name, race.twist, match.level ? 0 : match.round, match.trailing(me));
+  else ui.where(theme.name, race.twist, match.level ? 0 : match.round, match.trailing(me), match.sudden?.racers);
   ui.newRace();
   if (online?.role === 'host') {
     online.raceId++;
@@ -381,7 +383,10 @@ function next() {
     playLevel(match.level, 'place' in match.level ? match.seed : undefined);
   } else if (screen === 'results') {
     const champ = match.champion();
-    if (match.miniDue) {
+    if (match.suddenDue) {
+      match.startSudden();
+      openRace();
+    } else if (match.miniDue) {
       match.startMini();
       openRace();
     } else if (champ < 0 && match.play === 'minis') {
@@ -746,7 +751,7 @@ const keys = new Keys((code) => {
     ui.compare(true);
     return true;
   }
-  if (code === 'Enter' && screen === 'hud' && !online && !paused && (race.balls[me].state === 'finished' || race.balls[me].state === 'out')) {
+  if (code === 'Enter' && screen === 'hud' && !paused && canSkip()) {
     if (inMini()) skipMini();
     else race.closing = 0;
     return true;
@@ -1052,8 +1057,8 @@ function stepRace() {
   if (hosting) for (const g of hosting.guests) inputs[g.seat] = g.input.take(race.tick);
   race.step(inputs);
   // With every person home, do not make them wait for the bots.
-  if (hosting && humans.every((i) => race.balls[i].state === 'finished')) race.closing = Math.min(race.closing, 3);
-  const beaten = hosting && humans.every((i) => race.balls[i].state === 'out');
+  if (hosting && humans.every((i) => home(race.balls[i].state)) && humans.some((i) => race.balls[i].state === 'finished')) race.closing = Math.min(race.closing, 3);
+  const beaten = hosting && inMini() && humans.every((i) => race.balls[i].state === 'out');
   const events = race.events;
   race.events = [];
   if (hosting) {
@@ -1067,8 +1072,12 @@ function stepRace() {
 
 /** How long we see our own finish, and then the finish of whoever we were watching. */
 const WATCH_AFTER = 2;
+/** Done with this round, or never in it. */
+const home = (s: BallState) => s === 'finished' || s === 'out';
+/** Whether we may end the round early: alone once we are done, or as the host when only bots are in a sudden death race. */
+const canSkip = () => home(race.balls[me].state) && (!online || (online.role === 'host' && !inMini() && humans.every((i) => race.balls[i].state === 'out')));
 /** Everyone who has not finished yet, by seat, so that they keep their order while we switch. */
-const driving = () => race.balls.filter((b) => b.state !== 'finished').map((b) => b.id);
+const driving = () => race.balls.filter((b) => !home(b.state)).map((b) => b.id);
 /** Moves the camera to another racer. */
 function watch(seat: number) {
   focus = seat;
@@ -1076,10 +1085,10 @@ function watch(seat: number) {
 }
 /** Home already: follow someone who is still on the road, a friend if possible. */
 function spectate() {
-  if (isMini(race) || isBattle(race) || race.over || race.balls[me].state !== 'finished') return;
+  if (isMini(race) || isBattle(race) || race.over || !home(race.balls[me].state)) return;
   const { state, finishTime } = race.balls[focus];
   if (state !== 'finished' || race.time - finishTime < WATCH_AFTER) return;
-  const on = race.order().filter((i) => race.balls[i].state !== 'finished');
+  const on = race.order().filter((i) => !home(race.balls[i].state));
   if (on.length) watch(on.find((i) => humans.includes(i)) ?? on[0]);
 }
 
@@ -1124,6 +1133,7 @@ function frame(dt: number, draw = true) {
   }
   if (screen === 'hud') {
     spectate();
+    ui.skips = canSkip();
     ui.hud(race, match, me, dt, focus);
   }
   // The draft and the wheel cover the whole window, so there is nothing to draw behind them.

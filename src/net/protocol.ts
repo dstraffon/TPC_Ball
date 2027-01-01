@@ -8,7 +8,7 @@ import { RaceEvent } from '../sim/race';
 import { UPGRADES } from '../sim/upgrades';
 
 /** Raise this whenever the messages or the race rules change, so mismatched copies refuse to mix. */
-export const VERSION = 35;
+export const VERSION = 36;
 export const NAME_LENGTH = 12;
 
 export type Phase = 'lobby' | 'spin' | 'race' | 'results' | 'draft' | 'champion';
@@ -58,7 +58,8 @@ export function checkSync(s: Sync): Sync {
   const seat = (i: unknown) => Number.isInteger(i) && (i as number) >= 0 && (i as number) < n;
   const num = (x: unknown) => typeof x === 'number' && Number.isFinite(x);
   const upgrade = (id: string) => Object.hasOwn(UPGRADES, id);
-  const everyone = (o: number[]) => o.length === n && o.every(seat) && new Set(o).size === n;
+  const distinct = (o: number[]) => o.every(seat) && new Set(o).size === o.length;
+  const everyone = (o: number[]) => o.length === n && distinct(o);
   const places = (names: string[]) => new Set(names).size === names.length && names.every(themeNamed);
   // In order, as later checks count on earlier ones. The names are for the log.
   const checks: [string, () => boolean][] = [
@@ -74,6 +75,7 @@ export function checkSync(s: Sync): Sync {
     ['record', () => s.record === null || (isBest(s.record.best) && (s.record.old === null || isBest(s.record.old)))],
     ['upgrades', () => m.loadouts.every((l) => l.actives.length <= 5 && l.actives.every((a) => upgrade(a.id) && num(a.level)) && Object.entries(l.passives).every(([k, n]) => upgrade(k) && num(n)))],
     ['level', () => m.level === null || ('mini' in m.level ? Object.hasOwn(MINIS, m.level.mini) : !!themeNamed(m.level.place))],
+    ['sudden death', () => !m.sudden || (m.sudden.racers.length > 1 && distinct(m.sudden.racers) && (!m.sudden.order || (m.sudden.order.length === m.sudden.racers.length && distinct(m.sudden.order) && m.sudden.order.every((i) => m.sudden!.racers.includes(i)))))],
     ['draft', () => !m.draft || (m.draft.options.every(upgrade) && m.draft.picks.every(upgrade) && m.draft.order.every(seat))],
   ];
   const bad = checks.find(([, fine]) => !fine());
