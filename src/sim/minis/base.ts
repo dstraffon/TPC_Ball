@@ -25,6 +25,15 @@ const FALL_DEPTH = 5;
 /** Seconds between the end of play and the results. */
 const VICTORY = 2.4;
 
+/** A box that stands on the floor, in line with the walls. Balls can jump on top. */
+export interface Block {
+  x: number;
+  z: number;
+  /** Size along x and along z, and how high it is. */
+  w: number;
+  d: number;
+  h: number;
+}
 export interface Floor {
   /** Half the side of a square floor, or the radius of a round one. */
   half: number;
@@ -32,6 +41,9 @@ export interface Floor {
   walls?: boolean;
   /** Round posts in the way. */
   posts?: { x: number; z: number; r: number }[];
+  blocks?: readonly Block[];
+  /** How many metres more than usual the scenery keeps away, for a camera that hangs further out. */
+  clear?: number;
   /** With walls: how many there are, when it is not a square. The first is at the top of the screen, and all are `half` away. */
   sides?: number;
 }
@@ -48,7 +60,7 @@ export const row = (n: number, gap = n > 4 ? 5.4 : 6) => Array.from({ length: n 
 
 /** Something worth marking on the little radar, besides the racers. */
 export interface Spot {
-  what: 'bomb' | 'crown' | 'ball' | 'flag' | 'egg' | 'nest';
+  what: 'bomb' | 'crown' | 'ball' | 'flag' | 'egg' | 'nest' | 'hole';
   x: number;
   z: number;
   /** Whose it is: a racer, or a side in a team game. */
@@ -84,6 +96,10 @@ export abstract class Mini extends Race {
   readonly limit: number = Infinity;
   /** Seen from behind the ball, with the keys of a race: forward, back and turning. */
   readonly behind: boolean = false;
+  /** Whether it matters how long the space bar is down. */
+  readonly holds: boolean = false;
+  /** How high the view from behind hangs. */
+  readonly above: number = 5.6;
   /** Points, by racer. */
   tally: number[];
   /** When each racer's points last changed. Whoever got there first wins a tie. */
@@ -92,7 +108,7 @@ export abstract class Mini extends Race {
   protected luck: number[];
 
   constructor(protected seed: number, readonly players: number, readonly area: Floor, readonly tries = 1, start = 7) {
-    super(bareTrack(seed, area.half - 1), Array.from({ length: players }, emptyLoadout), seed);
+    super(bareTrack(seed, area.half - 1 + (area.clear ?? 0)), Array.from({ length: players }, emptyLoadout), seed);
     this.time = -INTRO;
     this.tally = this.balls.map(() => 0);
     this.since = this.balls.map(() => 0);
@@ -116,6 +132,18 @@ export abstract class Mini extends Race {
     if (sides) return Array.from({ length: sides }, (_, i) => wallAt(i, sides)).every((n) => x * n.x + z * n.z < half);
     return round ? Math.hypot(x, z) < half : Math.abs(x) < half && Math.abs(z) < half;
   }
+  /** What stands in the way right now. */
+  get blocks(): readonly Block[] {
+    return this.area.blocks ?? [];
+  }
+  /** How high the ground is at this spot, for a ball whose lowest point is at `y`: a block counts once it is below that. */
+  ground(x: number, z: number, y = Infinity): number {
+    let top = 0;
+    for (const o of this.blocks) if (o.h <= y + 0.3 && Math.abs(x - o.x) < o.w / 2 && Math.abs(z - o.z) < o.d / 2) top = Math.max(top, o.h);
+    return top;
+  }
+  /** How much of its speed a ball keeps when it bounces off a wall. */
+  protected readonly spring: number = 0.35;
   /** Speed of a ball compared with usual. */
   protected paceOf(_b: Ball): number {
     return 1;
@@ -273,7 +301,9 @@ export abstract class Mini extends Race {
   }
 
   floor(p: Vec3, drop = Infinity): { n: Vec3; d: number } | null {
-    return this.solid(p.x, p.z) && p.y > -0.5 && p.y < drop ? { n: v3(0, 1, 0), d: p.y } : null;
+    if (!this.solid(p.x, p.z) || p.y <= -0.5) return null;
+    const d = p.y - this.ground(p.x, p.z, p.y);
+    return d < drop ? { n: v3(0, 1, 0), d } : null;
   }
 
   protected settle(b: Ball) {
@@ -286,6 +316,7 @@ export abstract class Mini extends Race {
       b.v.y = 0;
       b.grounded = true;
     }
+    for (const o of this.blocks) this.lean(b, o, was);
     const { half, walls, posts, sides } = this.area;
     if (walls && sides)
       for (let i = 0; i < sides; i++) {
@@ -294,7 +325,7 @@ export abstract class Mini extends Race {
         if (over <= 0) continue;
         addScaled(b.p, n, -over);
         const vn = dot(b.v, n);
-        if (vn > 0) addScaled(b.v, n, -vn * 1.4);
+        if (vn > 0) addScaled(b.v, n, -vn * (1.05 + this.spring));
       }
     else if (walls)
       for (const k of ['x', 'z'] as const) {
@@ -302,7 +333,7 @@ export abstract class Mini extends Race {
         if (Math.abs(b.p[k]) <= lim) continue;
         const side = Math.sign(b.p[k]);
         b.p[k] = side * lim;
-        if (b.v[k] * side > 0) b.v[k] *= -0.4;
+        if (b.v[k] * side > 0) b.v[k] *= -0.05 - this.spring;
       }
     for (const o of posts ?? []) {
       const [dx, dz] = [b.p.x - o.x, b.p.z - o.z];
@@ -312,9 +343,38 @@ export abstract class Mini extends Race {
       if (over <= 0) continue;
       addScaled(b.p, n, over);
       const vn = dot(b.v, n);
-      if (vn < 0) addScaled(b.v, n, -vn * 1.3);
+      if (vn < 0) addScaled(b.v, n, -vn * (0.95 + this.spring));
     }
     if (b.p.y < -FALL_DEPTH) this.fall(b);
+  }
+
+  /** Keeps a ball out of a block: it rests on top, slips off the edge, or bounces off the side. */
+  private lean(b: Ball, o: Block, was: boolean) {
+    const R = b.stats.radius;
+    const x = clamp(b.p.x, o.x - o.w / 2, o.x + o.w / 2);
+    const z = clamp(b.p.z, o.z - o.d / 2, o.z + o.d / 2);
+    const over = x === b.p.x && z === b.p.z;
+    if (over && b.p.y > o.h) {
+      if (b.v.y > 0 || b.p.y >= o.h + R + (was ? 0.1 : 0)) return;
+      if (!was && b.v.y < -6) this.events.push({ type: 'land', ball: b.id, speed: -b.v.y });
+      b.p.y = o.h + R;
+      b.v.y = 0;
+      b.grounded = true;
+      return;
+    }
+    let n = v3(b.p.x - x, b.p.y - clamp(b.p.y, 0, o.h), b.p.z - z);
+    let d = Math.hypot(n.x, n.y, n.z);
+    if (d >= R) return;
+    if (d < 0.001) {
+      // Right inside, which only a hard shove can do: out by the nearest side.
+      const [dx, dz] = [o.w / 2 - Math.abs(b.p.x - o.x), o.d / 2 - Math.abs(b.p.z - o.z)];
+      n = dx < dz ? v3(Math.sign(b.p.x - o.x) || 1, 0, 0) : v3(0, 0, Math.sign(b.p.z - o.z) || 1);
+      d = -Math.min(dx, dz);
+    } else n = v3(n.x / d, n.y / d, n.z / d);
+    addScaled(b.p, n, R - d);
+    const vn = dot(b.v, n);
+    // No bounce off an edge, or a jump that is almost high enough would be thrown back.
+    if (vn < 0) addScaled(b.v, n, -vn * (n.y > 0.3 ? 1 : 1 + this.spring));
   }
 
   /** Nobody gets hurt in here. */

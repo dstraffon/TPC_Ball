@@ -9,6 +9,7 @@ import { Count } from './minis/count';
 import { Crown } from './minis/crown';
 import { Eggs } from './minis/eggs';
 import { Flags } from './minis/flags';
+import { Golf } from './minis/golf';
 import { Ice } from './minis/ice';
 import { Mash } from './minis/mash';
 import { Mini } from './minis/base';
@@ -20,6 +21,7 @@ import { Quick } from './minis/quick';
 import { Skip } from './minis/skip';
 import { Snow } from './minis/snow';
 import { Soccer } from './minis/soccer';
+import { Trivia } from './minis/trivia';
 import { Tug } from './minis/tug';
 import { Rng } from './rng';
 import { Loadout } from './upgrades';
@@ -63,7 +65,7 @@ export const MINIS = {
   ice: { name: 'Thin Ice', how: 'Keep moving! The ice breaks behind you, and takes longer and longer to freeze again. Three lives.', make: (s, all) => new Ice(s, all.length) },
   cannons: { name: 'Cannon Alley', how: 'A glowing cannon is about to fire straight across. Get out of the way. Three lives.', make: (s, all) => new Cannons(s, all.length) },
   snow: { name: 'Snowball Fight', move: 'to drive and turn', how: 'Throw snowballs the way you face. A hit earns a point, and getting hit costs you one. Snowballs can break each other.', space: 'Throw', unit: ['point', 'points'], make: (s, all) => new Snow(s, all.length) },
-  crown: { name: 'Crown Thief', move: 'to drive and turn', how: 'A point for every second you wear the crown. Touch whoever has it to steal it.', unit: ['point', 'points'], make: (s, all) => new Crown(s, all.length) },
+  crown: { name: 'Crown Thief', move: 'to drive and turn', how: 'A point for every second you wear the crown. Touch whoever has it to steal it, and jump up the platforms to get away.', unit: ['point', 'points'], make: (s, all) => new Crown(s, all.length) },
   beach: { name: 'Beach Bash', how: 'Keep beach balls out of the goal in your color. Knock them into the others.', unit: ['point', 'points'], make: (s, all) => new Beach(s, all.length) },
   balloon: { name: 'Balloon Bounce', how: 'Every pump is a point, unless your balloon bursts. It trembles when it is close. Nobody sees the others until the round ends.', space: 'Pump', still: true, unit: ['point', 'points'], make: (s, all) => new Balloon(s, all.length) },
   mash: { name: 'Button Basher', how: 'Hammer the space bar! Every press lifts your rocket. Three heats, and every press counts.', space: 'Hammer it', still: true, unit: ['press', 'presses'], make: (s, all) => new Mash(s, all.length) },
@@ -74,6 +76,8 @@ export const MINIS = {
   soccer: { name: 'Soccer', move: 'to drive and turn', how: 'Two teams. Push the ball into their goal, or kick it when you are close. First to five goals.', space: 'Kick', team: true, unit: ['point', 'points'], make: (s, all) => new Soccer(s, all.length) },
   flags: { name: 'Flag Heist', move: 'to drive and turn', how: 'Two teams. Grab their flag and bring it home. Touch whoever carries yours to get it back.', team: true, unit: ['point', 'points'], make: (s, all) => new Flags(s, all.length) },
   tug: { name: 'Tug of War', how: 'Two teams. Press Space on the beat of the drum. If your whole team hits it, you pull harder. Best of three.', space: 'Pull', still: true, team: true, unit: ['point', 'points'], make: (s, all) => new Tug(s, all.length) },
+  golf: { name: 'Mini Golf', keys: 'AD', move: 'Aim', how: 'You are the golf ball! Three holes, all at once. The fewer strokes you need, the more points.', space: 'Hold, then let go', unit: ['point', 'points'], make: (s, all) => new Golf(s, all.length) },
+  trivia: { name: 'Ancient Trivia', move: 'One for each answer', how: 'Six tricky questions about Dota 2. Pick the right answer, and be quick: fast answers pay up to five points.', space: '', unit: ['point', 'points'], make: (s, all) => new Trivia(s, all.length) },
 } as const satisfies Record<string, MiniDef>;
 export type MiniId = keyof typeof MINIS;
 export const MINI_IDS = Object.keys(MINIS) as MiniId[];

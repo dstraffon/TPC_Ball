@@ -67,7 +67,7 @@ Everyone plays a short game after each race, and the better you do, the sooner y
 | Thin Ice | The ice breaks behind you, so keep moving |
 | Cannon Alley | Get out of the way of cannons that light up before they fire |
 | Snowball Fight | Space throws a snowball. A hit earns a point and costs the other one |
-| Crown Thief | Score for every second you wear the crown |
+| Crown Thief | Score for every second you wear the crown. Jump up the platforms to get away with it |
 | Beach Bash | Knock beach balls into the other goals, not your own |
 | Balloon Bounce | Pump for points, but stop before the balloon bursts. Curtains hide the others until the round ends |
 | Button Basher | Hammer Space to lift your rocket |
@@ -78,12 +78,14 @@ Everyone plays a short game after each race, and the better you do, the sooner y
 | Flag Heist | Two teams. Bring their flag home and catch whoever takes yours |
 | Tug of War | Two teams. Press Space on the beat to pull |
 | Night Owl | Sneak across while the owl sleeps, and freeze when it looks |
+| Mini Golf | You are the golf ball. Aim with A and D, hold Space and let go to hit. Three holes, and fewer strokes pay more |
+| Ancient Trivia | Six tricky questions about Dota 2, with one answer on each of W, A, S and D. Quick answers pay more |
 
 With three or five players the teams are uneven, and the smaller one is a little faster (or pulls a little harder) to make up for it.
 
 Each takes between half a minute and a minute, and no game comes up twice until all of them have been played. Level scores go to whoever got there first. In the team games, the winning team drafts first, and whoever did more for their side goes ahead of their teammates. Teams change from game to game.
 
-Snowball Fight, Hot Potato, Crown Thief, Egg Heist, Soccer and Flag Heist are seen from behind your own ball or car and steer like a race. A small map in the corner turns with you and shows where everyone is. The other games are seen from above, where the keys are directions on screen.
+Snowball Fight, Hot Potato, Crown Thief, Egg Heist, Soccer, Flag Heist and Mini Golf are seen from behind your own ball or car. All but Mini Golf steer like a race. A small map in the corner turns with you and shows where everyone is. The other games are seen from above, where the keys are directions on screen.
 
 ## Platform Battle
 

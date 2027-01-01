@@ -408,6 +408,7 @@ export class View {
         } else if (e.what === 'kick') this.burst(e.p, 16, 9, ['#ffffff', '#ffe14d'], 0.35);
         else if (e.what === 'foul') this.burst(e.p, 24, 9, ['#2a2140', '#ff3b2f', '#ffffff'], 0.4);
         else if (e.what === 'burst') this.burst(e.p, 70, 16, [RACERS[e.ball].color, RACERS[e.ball].color, '#ffffff', '#ffe14d'], 0.5);
+        else if (e.what === 'sink') this.burst(e.p, 70, 15, [RACERS[e.ball].color, RACERS[e.ball].color, '#ffffff', '#ffe14d'], 0.45);
         else if (e.what === 'golden') this.burst(e.p, 60, 14, ['#ffc61a', '#fff3b0'], 0.5);
         break;
       case 'hit':
@@ -797,8 +798,11 @@ export class View {
       const aside = Math.abs(x * f.z - z * f.x);
       if (along > 0 && aside < o.r + 0.5) back = Math.min(back, along - Math.sqrt((o.r + 0.5) ** 2 - aside ** 2) - 0.2);
     }
+    // In front of a platform that would hide the ball, where the view from above just clears it.
+    if (game.blocks.length)
+      for (let m = 1; m < back; m += 0.5) if (game.ground(p.x - f.x * m, p.z - f.z * m) > p.y + ((game.above - p.y * 0.6) * m) / back) back = m - 0.5;
     back = Math.max(3.2, back);
-    const want = p.clone().addScaledVector(f, -back).setY(5.6 + (10 - back) * 0.55 + p.y * 0.4);
+    const want = p.clone().addScaledVector(f, -back).setY(game.above + (10 - back) * 0.55 + p.y * 0.4);
     const look = p.clone().addScaledVector(f, back / 2).setY(1 + p.y * 0.4);
     // Eases in and out, but never lags behind the ball itself.
     if (this.snap) this.camPos.copy(want);

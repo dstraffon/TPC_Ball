@@ -218,6 +218,15 @@ const GAMES: Record<MiniId, [tint: string, art: string]> = {
     ${lines('M1 40H63', INK, 13)}${lines('M1 40H63', '#e8c88a', 7)}${lines('M6 43L11 37M15 43L20 37M46 43L51 37M55 43L60 37', '#9a6426', 2.5)}
     <path d="M22 30H42V50L32 61L22 50Z" fill="#ff3b2f"/>${eyes(32, 38, 4, 10)}<path d="M27 47L30 45L32 47L34 45L37 47" fill="none" stroke-width="2.500"/>
     ${lines('M10 24L4 18M54 24L60 18M32 22V12', '#fff')}`],
+  golf: ['#4fc05c', `
+    <ellipse cx="42" cy="54" rx="20" ry="7" fill="#2a2140"/><path d="M42 54V6" fill="none" stroke-width="7"/><path d="M42 54V7" fill="none" stroke="#fff" stroke-width="3"/>
+    <path d="M44 6L63 14L44 23Z" fill="#ff3b2f"/>
+    <circle cx="19" cy="38" r="17" fill="#fff"/>${eyes(19, 35, 5, 12)}${smile(19, 43, 8, 3)}
+    ${plain('M8 27A1.500 1.500 0 1 0 8 30A1.500 1.500 0 1 0 8 27ZM16 24A1.500 1.500 0 1 0 16 27A1.500 1.500 0 1 0 16 24ZM25 25A1.500 1.500 0 1 0 25 28A1.500 1.500 0 1 0 25 25Z', '#c3cbe0')}`],
+  trivia: ['#c3282f', `
+    <path d="M10 22C10 -4 56 -4 56 21C56 36 41 35 41 45H25C25 28 39 30 39 21C39 13 27 13 27 22Z" fill="#ffd21f"/>
+    <circle cx="33" cy="55" r="7.500" fill="#ffd21f"/>${eyes(34, 9, 4, 11)}
+    ${lines('M4 34L10 32M5 46L12 43M62 36L56 34M60 48L53 45', '#fff')}`],
 };
 /** A mini game's picture on its own coloured tile. */
 export const gameIcon = (id: MiniId) =>

@@ -100,4 +100,7 @@ export const GAME_SONGS: Record<MiniId, SongId> = {
   soccer: 'euro-step',
   flags: 'true-alchemy',
   tug: 'duracell',
+  // These two came after the songs, and share one with another game.
+  golf: 'portugal',
+  trivia: 'lloyd',
 };

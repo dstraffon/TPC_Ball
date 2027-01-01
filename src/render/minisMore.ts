@@ -3,11 +3,11 @@ import { RACERS } from '../racers';
 import { BALLOON_OPEN, Balloon, PUMP_Z } from '../sim/minis/balloon';
 import { BEACH_R, Beach, GOAL_HALF } from '../sim/minis/beach';
 import { AIMING, Cannons, HEADINGS, LANES, LANE_GAP, MUZZLE, SHOT_R, Shot, laneOffset, shotAt } from '../sim/minis/cannons';
-import { CROWN_POSTS, Crown } from '../sim/minis/crown';
+import { Crown } from '../sim/minis/crown';
 import { ICE_GRID, ICE_HOLDS, ICE_TILE, Ice } from '../sim/minis/ice';
 import { SNOW_POSTS, SNOW_R, Snow } from '../sim/minis/snow';
 import { discard } from './discard';
-import { Act, INK, TAU, Tag, flatPaint, lambert, painted, pillar, rail, shiny } from './miniKit';
+import { Act, INK, TAU, Tag, flatPaint, lambert, painted, platforms, rail, shiny } from './miniKit';
 import { box, canvasTexture, cone, orb, part, prop, tube } from './scenery/kit';
 import { Theme } from './theme';
 import { Face, Tiles } from './tiles';
@@ -214,7 +214,7 @@ export class CrownAct implements Act {
   private ring: THREE.Mesh;
 
   constructor(private game: Crown, theme: Theme, private me: number, private calm: boolean) {
-    for (const o of CROWN_POSTS) this.group.add(pillar(o, theme));
+    this.group.add(platforms(game.blocks, theme));
     const gems = ['#ff3b5c', '#1fb6ff', '#7bd62f', '#b05bff', '#ff8a1f'];
     this.crown = new THREE.Mesh(prop(
       part(tube(1, 0.9, 0.55, 30), '#ffc61a', { at: [0, 0.27, 0] }),
@@ -233,12 +233,12 @@ export class CrownAct implements Act {
 
   update(time: number, dt: number, at: (ball: number) => THREE.Vector3) {
     const { holder } = this.game;
-    const p = holder < 0 ? new THREE.Vector3(0, -1.6, 0) : at(holder);
+    const p = holder < 0 ? new THREE.Vector3(0, 0.1, 0) : at(holder);
     // It hops over to whoever stole it.
     this.crown.position.lerp(new THREE.Vector3(p.x, p.y + 2.4 + (this.calm ? 0 : 0.15 * Math.sin(time * 5)), p.z), Math.min(1, dt * 15));
     this.crown.rotation.y = time * 1.6;
     this.crown.scale.setScalar(holder === this.me ? 0.8 : 1.25);
-    this.ring.position.set(p.x, 0.08, p.z);
+    this.ring.position.set(p.x, this.game.ground(p.x, p.z, p.y - 1) + 0.08, p.z);
   }
 }
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { canvasTexture, orb, part, prop, tube } from './scenery/kit';
+import type { Block } from '../sim/minis/base';
+import { box, canvasTexture, orb, part, prop, tube } from './scenery/kit';
 import { Theme } from './theme';
 
 /** What the looks of all mini games share. */
@@ -26,6 +27,19 @@ export function pillar(o: { x: number; z: number; r: number }, theme: Theme): TH
   ), painted());
   m.position.set(o.x, 0, o.z);
   return m;
+}
+
+/** Blocks to jump onto: the higher they are, the brighter. */
+export function platforms(blocks: readonly Block[], theme: Theme): THREE.Mesh {
+  const low = Math.min(...blocks.map((o) => o.h));
+  return new THREE.Mesh(prop(...blocks.flatMap((o) => {
+    const high = o.h > low;
+    return [
+      part(box(o.w - 0.3, o.h, o.d - 0.3), theme.side, { at: [o.x, o.h / 2, o.z] }),
+      part(box(o.w, 0.5, o.d), high ? theme.warn : theme.edge, { at: [o.x, o.h - 0.25, o.z] }),
+      part(box(o.w - 0.9, 0.04, o.d - 0.9), high ? '#fff3b0' : '#ffffff', { at: [o.x, o.h + 0.01, o.z] }),
+    ];
+  })), painted());
 }
 
 /** A stretch of low padded wall along x, with a knob at each end. */

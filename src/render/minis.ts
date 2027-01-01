@@ -12,6 +12,8 @@ import { Count } from '../sim/minis/count';
 import { Crown } from '../sim/minis/crown';
 import { Eggs, HOME, NEST_R } from '../sim/minis/eggs';
 import { Flags } from '../sim/minis/flags';
+import { GOLF_GRASS, GolfAct, TriviaAct } from './minisParty';
+import { Golf } from '../sim/minis/golf';
 import { Ice } from '../sim/minis/ice';
 import { Mash } from '../sim/minis/mash';
 import { Owl } from '../sim/minis/owl';
@@ -23,6 +25,7 @@ import { BAR_R, BAR_Y, POST_R, SECOND_ARM, SKIP_RADIUS, Skip, barAt } from '../s
 import { Snow } from '../sim/minis/snow';
 import { Soccer } from '../sim/minis/soccer';
 import { TeamMini } from '../sim/minis/team';
+import { Trivia } from '../sim/minis/trivia';
 import { Tug } from '../sim/minis/tug';
 import type { RaceEvent } from '../sim/race';
 import { TEAMS } from '../teams';
@@ -55,7 +58,7 @@ export class MiniStage {
   /** In a team game, everyone sits on a disc in the color of their side. */
   private discs: THREE.Mesh[] = [];
 
-  constructor(game: Mini, theme: Theme, private me: number, private calm: boolean, private at: (ball: number) => THREE.Vector3) {
+  constructor(private game: Mini, theme: Theme, private me: number, private calm: boolean, private at: (ball: number) => THREE.Vector3) {
     this.stage = scenery(game.track, theme);
     this.group.add(this.stage.group);
     // Mist under the floor, so the scenery does not fight with the game.
@@ -70,7 +73,7 @@ export class MiniStage {
       this.group.add(...this.discs);
     }
     if (!(game instanceof Panic || game instanceof Paint || game instanceof Ice))
-      this.group.add(slab(game, theme, game instanceof Snow ? ['#d6e8ff', '#c3dbfb'] : game instanceof Soccer ? ['#58c463', '#4bb457'] : game instanceof Beach ? ['#ffe3a3', '#fbd68a'] : theme.road));
+      this.group.add(slab(game, theme, game instanceof Snow ? ['#d6e8ff', '#c3dbfb'] : game instanceof Soccer ? ['#58c463', '#4bb457'] : game instanceof Golf ? GOLF_GRASS : game instanceof Beach ? ['#ffe3a3', '#fbd68a'] : theme.road));
     if (game.area.walls && !(game instanceof Beach || game instanceof Soccer)) this.group.add(fence(game.area.half, theme));
     const act: Act = game instanceof Panic ? new PanicAct(game, theme, calm)
       : game instanceof Paint ? new PaintAct(game, theme)
@@ -90,6 +93,8 @@ export class MiniStage {
       : game instanceof Count ? new CountAct(game, theme, me, calm)
       : game instanceof Quick ? new QuickAct(game, theme)
       : game instanceof CopyCat ? new CopyCatAct(game, me)
+      : game instanceof Golf ? new GolfAct(game, theme, me, calm)
+      : game instanceof Trivia ? new TriviaAct(game, calm)
       : game instanceof Owl ? new OwlAct(game, theme, me, calm)
       : new EggsAct(game as Eggs);
     this.act = act;
@@ -126,7 +131,7 @@ export class MiniStage {
     this.stage.update(time, eye);
     this.act.update(clock, dt, this.at);
     const p = this.at(this.me);
-    this.mark.position.set(p.x, 0.09, p.z);
+    this.mark.position.set(p.x, this.game.ground(p.x, p.z, p.y - 1) + 0.09, p.z);
     this.mark.visible = p.y > 0;
     this.mark.scale.setScalar(clock < 0 && !this.calm ? 1.15 + 0.2 * Math.sin(time * 6) : 1);
     this.discs.forEach((o, i) => {

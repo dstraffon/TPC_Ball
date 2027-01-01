@@ -18,7 +18,7 @@ Nothing to install. You need a computer with a keyboard.
 
 - **A new road every race**, with loops, cannons, trampolines, lifts, plinko walls, forks and hidden shortcuts, in 17 places from candyland to a haunted hollow to someone's kitchen.
 - **23 upgrades to draft**, 11 abilities and 12 passives. Missiles, wings, goo, swapping places with whoever is ahead. Pick one twice and it gets stronger.
-- **21 mini games**, including team games and a battle on a crumbling platform. They decide who drafts first.
+- **23 mini games**, including team games, mini golf, Dota 2 trivia and a battle on a crumbling platform. They decide who drafts first.
 - **Ten cars** (or a plain ball), with hats, skins and colors.
 - **Friends or bots.** Host a lobby and share a four letter code, or play alone against one to four bots.
 - **Free drive** under Level select, to practice any course on your own.
