@@ -293,7 +293,7 @@ function toTitle() {
 function setPaused(on: boolean) {
   paused = on;
   keys.clear();
-  ui.paused(on);
+  ui.paused(on, online?.room.code);
   dimMusic();
 }
 

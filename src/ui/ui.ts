@@ -200,7 +200,7 @@ export class UI {
     $('sound').addEventListener('change', () => this.onMute());
     for (const id of ['quality', 'pause-quality']) $(id).addEventListener('change', (e) => this.onQuality((e.target as HTMLInputElement).value as Quality));
     $('song-names').addEventListener('change', (e) => this.onSongNames((e.target as HTMLInputElement).value === 'on'));
-    $('copy').addEventListener('click', () => this.copyInvite());
+    for (const [button, code] of [['copy', 'lobby-code'], ['pause-copy', 'pause-code']]) $(button).addEventListener('click', () => this.copyInvite(button, $(code).textContent!));
     $('results-next').addEventListener('click', () => this.onNext());
     $('draft-next').addEventListener('click', () => this.onNext());
     $('champ-next').addEventListener('click', () => this.onNext());
@@ -297,7 +297,7 @@ export class UI {
     const guest = this.role === 'guest';
     const n = seats.filter((s) => s.human).length;
     $('lobby-code').textContent = code;
-    $('copy').textContent = this.invite(code) ? 'Copy invite link' : 'Copy code';
+    this.copies('copy', code);
     html('seats', seats.map((s, i) => `<li class="${i === me ? 'me' : s.human ? '' : fill ? 'bot' : 'open'}">${s.human || fill ? `${racer(i)}<span>${esc(s.name)}</span><small>${i === 0 ? 'Host' : i === me ? 'You' : s.human ? 'Ready' : 'Bot'}</small>` : '<span>Open seat</span>'}</li>`).join(''));
     $('start').hidden = $('lobby-levels').hidden = $('to-rules').hidden = guest;
     const alone = n === 1 && !fill;
@@ -308,17 +308,24 @@ export class UI {
   private invite(code: string) {
     return /^https?:$/.test(location.protocol) ? `${location.origin}${location.pathname}#join=${code}` : '';
   }
-  private copyInvite() {
-    const code = $('lobby-code').textContent!;
+  /** Names a button after what it copies. */
+  private copies(button: string, code: string) {
+    $(button).textContent = this.invite(code) ? 'Copy invite link' : 'Copy code';
+  }
+  private copyInvite(button: string, code: string) {
     const text = this.invite(code) || code;
     navigator.clipboard?.writeText(text).then(
-      () => ($('copy').textContent = 'Copied'),
-      () => ($('copy').textContent = text),
-    ) ?? ($('copy').textContent = text);
+      () => ($(button).textContent = 'Copied'),
+      () => ($(button).textContent = text),
+    ) ?? ($(button).textContent = text);
   }
 
-  paused(on: boolean) {
+  /** `code` is that of the lobby we are in, if any. */
+  paused(on: boolean, code = '') {
     this.compare(false);
+    $('pause-lobby').hidden = !code;
+    $('pause-code').textContent = code;
+    this.copies('pause-copy', code);
     $('pause-title').textContent = this.role === 'solo' ? 'Paused' : 'The game goes on!';
     $('quit').textContent = this.role === 'solo' ? 'Quit to title' : 'Leave the match';
     $('pause').hidden = !on;
