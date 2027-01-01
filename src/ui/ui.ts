@@ -339,10 +339,16 @@ export class UI {
     $('mute').textContent = on ? 'Sound is off' : 'Sound is on';
   }
 
-  /** The large word in the middle: countdown, finishing place and so on. */
-  big(text: string, seconds = 0) {
+  /** The large word in the middle: countdown, finishing place and so on. `who` is a racer whose name follows in their own color. */
+  big(text: string, seconds = 0, who = -1) {
     const e = $('big');
     e.textContent = text;
+    if (who >= 0) {
+      const name = document.createElement('b');
+      name.textContent = `${this.names[who]}!`;
+      name.style.color = RACERS[who].color;
+      e.append(name);
+    }
     e.classList.remove('hit');
     void e.offsetWidth;
     e.classList.toggle('long', text.length > 6);
@@ -488,7 +494,7 @@ export class UI {
   out(e: Extract<RaceEvent, { type: 'pop' | 'fall' }>, me: number) {
     if (e.ball !== me) return;
     if (e.by < 0 || e.by === me) return this.big('You got Squee’d!', 1.6);
-    this.big(`You got Squee’d\nby ${this.names[e.by]}!`, 2.2);
+    this.big('You got Squee’d\nby ', 2.2, e.by);
     this.say(`${hitIcon(e.with)}${this.name(e.by)} ${e.type === 'pop' ? 'popped you' : 'knocked you off'}`, 2.5);
   }
 
