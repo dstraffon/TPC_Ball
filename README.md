@@ -42,7 +42,7 @@ The first to 70 points wins. You can change that, the courses, the number of pla
 | E | Fire the weapon from a yellow box |
 | R and N | In a free drive: back to the last checkpoint, or on to the next |
 | Tab (hold) | Compare everyone's stats and upgrades |
-| Esc or P | Pause (online, the menu opens but the race goes on) |
+| Esc or P | Pause (online, the menu shows the lobby code and the race goes on) |
 | M | Sound and music on or off |
 | A and D, or left and right | Once you have finished: watch someone else |
 | Enter | Skip ahead once you have finished |
@@ -58,6 +58,15 @@ In most mini games the keys move you up, down, left and right on screen. Each on
 3. Press **Start the match**. Bots fill empty seats, unless you set **Empty seats** to **Stay empty**. Then it takes two people to start. If someone leaves during a match, a bot always takes over.
 
 Anyone who joins mid-match takes over a bot, and a bot takes over for anyone who leaves. The host's browser runs the match, so it ends if the host leaves. Everyone needs the same version of the game.
+
+## If a lobby does not work
+
+The browser's console says what went wrong. Look on both the host's and the friend's computer, as each only sees its own side.
+
+1. Open the console with F12, or Cmd+Option+J on a Mac, and pick the Console tab. Type `TPC` in its filter box to hide everything else.
+2. Type `copy(tpcLog())` and press Enter. The whole log is now on the clipboard, ready to paste into a message. It holds player names and the lobby code, but no network addresses.
+
+Do this before reloading the page, as that starts a new log. Add `?debug` to the address for everything the connection library has to say. Those extra lines do show network addresses, and only appear in the console.
 
 ## If it runs slowly
 

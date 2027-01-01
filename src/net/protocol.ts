@@ -8,7 +8,7 @@ import { RaceEvent } from '../sim/race';
 import { UPGRADES } from '../sim/upgrades';
 
 /** Raise this whenever the messages or the race rules change, so mismatched copies refuse to mix. */
-export const VERSION = 34;
+export const VERSION = 35;
 export const NAME_LENGTH = 12;
 
 export type Phase = 'lobby' | 'spin' | 'race' | 'results' | 'draft' | 'champion';
@@ -60,16 +60,24 @@ export function checkSync(s: Sync): Sync {
   const upgrade = (id: string) => Object.hasOwn(UPGRADES, id);
   const everyone = (o: number[]) => o.length === n && o.every(seat) && new Set(o).size === n;
   const places = (names: string[]) => new Set(names).size === names.length && names.every(themeNamed);
-  const ok =
-    sized(n) && sized(s.seats.length) && (s.phase === 'lobby' || s.seats.length === n) && !!s.seats[s.you] && num(s.raceId) && num(s.pickLeft) && num(s.spun) && PLAYS.includes(s.play) && TARGETS.includes(s.target) && places(s.maps) &&
-    num(m.seed) && num(m.round) && PLAYS.includes(m.play) && TARGETS.includes(m.target) && places(m.maps) && m.history.length <= 50 && m.history.every(everyone) &&
-    m.minis.length <= (m.play === 'minis' ? 50 : m.history.length) && m.minis.every(everyone) &&
-    (!m.mini || (Object.hasOwn(MINIS, m.mini.id) && (!m.mini.order || everyone(m.mini.order)) && m.mini.tally.length <= n && m.mini.tally.every(num))) &&
-    s.times.every((t) => t === null || num(t)) && (s.record === null || (isBest(s.record.best) && (s.record.old === null || isBest(s.record.old)))) &&
-    m.loadouts.every((l) => l.actives.length <= 5 && l.actives.every((a) => upgrade(a.id) && num(a.level)) && Object.entries(l.passives).every(([k, n]) => upgrade(k) && num(n))) &&
-    (m.level === null || ('mini' in m.level ? Object.hasOwn(MINIS, m.level.mini) : !!themeNamed(m.level.place))) &&
-    (!m.draft || (m.draft.options.every(upgrade) && m.draft.picks.every(upgrade) && m.draft.order.every(seat)));
-  if (!ok) throw new Error('Bad message from host');
+  // In order, as later checks count on earlier ones. The names are for the log.
+  const checks: [string, () => boolean][] = [
+    ['size', () => sized(n) && sized(s.seats.length) && (s.phase === 'lobby' || s.seats.length === n)],
+    ['seat', () => !!s.seats[s.you]],
+    ['numbers', () => num(s.raceId) && num(s.pickLeft) && num(s.spun)],
+    ['rules', () => PLAYS.includes(s.play) && TARGETS.includes(s.target) && places(s.maps)],
+    ['match rules', () => num(m.seed) && num(m.round) && PLAYS.includes(m.play) && TARGETS.includes(m.target) && places(m.maps)],
+    ['history', () => m.history.length <= 50 && m.history.every(everyone)],
+    ['mini game history', () => m.minis.length <= (m.play === 'minis' ? 50 : m.history.length) && m.minis.every(everyone)],
+    ['mini game', () => !m.mini || (Object.hasOwn(MINIS, m.mini.id) && (!m.mini.order || everyone(m.mini.order)) && m.mini.tally.length <= n && m.mini.tally.every(num))],
+    ['times', () => s.times.every((t) => t === null || num(t))],
+    ['record', () => s.record === null || (isBest(s.record.best) && (s.record.old === null || isBest(s.record.old)))],
+    ['upgrades', () => m.loadouts.every((l) => l.actives.length <= 5 && l.actives.every((a) => upgrade(a.id) && num(a.level)) && Object.entries(l.passives).every(([k, n]) => upgrade(k) && num(n)))],
+    ['level', () => m.level === null || ('mini' in m.level ? Object.hasOwn(MINIS, m.level.mini) : !!themeNamed(m.level.place))],
+    ['draft', () => !m.draft || (m.draft.options.every(upgrade) && m.draft.picks.every(upgrade) && m.draft.order.every(seat))],
+  ];
+  const bad = checks.find(([, fine]) => !fine());
+  if (bad) throw new Error(`Bad message from host: ${bad[0]}`);
   s.fill = !!s.fill;
   s.seats = s.seats.map((q) => ({ name: cleanName(q.name), human: !!q.human, style: cleanStyle(q.style) }));
   if (s.record) {

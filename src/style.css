@@ -395,6 +395,13 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 #flipped b { font-weight: 400; font-variant-numeric: tabular-nums; text-align: right; }
 #flipped u { grid-column: 1 / -1; height: 9px; border-radius: 99px; background: #2a145040; overflow: hidden; }
 #flipped i { display: block; height: 100%; border-radius: 99px; background: var(--ink); }
+/* Once someone has won: how long everyone else has to finish. Loud in the last ten seconds. */
+#ending { top: 14px; left: 50%; translate: -50%; width: max-content; display: grid; grid-template-columns: auto 3em; gap: 5px 6px; align-items: center; padding: 8px 18px 11px; border-radius: 20px; background: #1a1030e6; text-shadow: none; font: 400 20px/1 Chango, sans-serif; }
+#ending b { font-size: 34px; font-weight: 400; font-variant-numeric: tabular-nums; text-align: right; grid-column: 2; justify-self: end; }
+#ending u { grid-column: 1 / -1; height: 8px; border-radius: 99px; background: #ffffff40; overflow: hidden; }
+#ending i { display: block; height: 100%; border-radius: 99px; background: #fff; }
+#ending.late { background: var(--yellow); color: var(--ink); scale: 1.12; transform-origin: 50% 0; transition: scale .2s; }
+#ending.late u { background: #1a103030; } #ending.late i { background: var(--ink); }
 #where { left: 50%; translate: -50%; width: max-content; max-width: 90vw; padding: 12px 26px 9px; border-radius: 22px; background: #1a1030b3; text-shadow: none; top: 52px; text-align: center; font: 400 clamp(20px, 2.4vw, 30px)/1.1 Chango, sans-serif; opacity: 0; animation: where 3.4s; }
 #where:empty { display: none; }
 #where small { display: block; margin-top: 4px; font: 700 17px/1.2 'Baloo 2', sans-serif; }
@@ -646,6 +653,9 @@ body:not(.mini) #call, body:not(.mini, .battle) #intro { display: none; }
 /* In a short window the table covers the podium, so it goes beside the button instead of over the scores. */
 @media (max-width: 1000px) and (max-height: 700px) { #champion #ki { right: 18%; top: auto; bottom: 26px; } }
 #pause { position: fixed; inset: 0; overflow: auto; display: grid; place-content: safe center center; justify-items: center; gap: 14px; background: #6d0f9ae6; color: #fff; }
+#pause-lobby { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 12px; font-weight: 700; }
+#pause-lobby[hidden] { display: none; }
+#pause-lobby b { font: 400 34px/1 Chango, 'Baloo 2', sans-serif; letter-spacing: .08em; }
 #pause .volume { width: min(320px, 90vw); }
 #pause .volume input::-webkit-slider-runnable-track { background: linear-gradient(90deg, #fff var(--at), #ffffff40 var(--at)); }
 #pause .volume input::-moz-range-track { background: linear-gradient(90deg, #fff var(--at), #ffffff40 var(--at)); }
@@ -750,6 +760,7 @@ body:not(.free) .free-only { display: none !important; }
   #hud:has(#flipped:not([hidden])) #feed { top: 184px; }
   #place { bottom: auto; top: 58px; left: 20px; font-size: 36px; }
   #where { top: 100px; }
+  #ending { font-size: 15px; padding: 7px 14px 9px; } #ending b { font-size: 26px; }
   #speedo { width: 78px; right: 12px; } #speedo b { font-size: 20px; } #speedo span { font-size: 11px; }
   #slots { gap: 8px; } #slots li, #slots .key { width: 44px; } #slots .key { height: 44px; } #slots .key svg { width: 32px; height: 32px; } #slots em { line-height: 46px; }
   #slots li > span { display: none; }

@@ -13,10 +13,11 @@ import { CLOUDS, findTheme, pickTheme, themeNamed } from './render/theme';
 import { QUALITIES } from './render/quality';
 import { View } from './render/view';
 import { FromGuest, FromHost, Phase, Seat, Sync, VERSION, checkSync, cleanName } from './net/protocol';
-import { Link, Room, cleanCode, hostRoom, joinRoom } from './net/room';
+import { Link, Room, RoomError, cleanCode, hostRoom, joinRoom } from './net/room';
 import { Predictor, RemoteInput, SNAPSHOT_EVERY, snapshot } from './net/sync';
 import { startTicker } from './net/ticker';
 import { RecordNews, enter } from './records';
+import { logger, startLog } from './log';
 import { isBattle } from './sim/battle';
 import { BattleBot } from './sim/battleBot';
 import { Bot, Difficulty, botDraft } from './sim/bot';
@@ -43,6 +44,9 @@ const PICK_LIMIT = 30;
 
 for (const o of document.querySelectorAll<HTMLImageElement>('img.logo')) o.src = logoUrl;
 Object.assign(document.head.appendChild(document.createElement('link')), { rel: 'icon', href: logoUrl });
+
+startLog(VERSION);
+const log = logger('lobby');
 
 const ui = new UI();
 const garage = new Garage();
@@ -297,7 +301,7 @@ function toTitle() {
 function setPaused(on: boolean) {
   paused = on;
   keys.clear();
-  ui.paused(on);
+  ui.paused(on, online?.room.code);
   dimMusic();
 }
 
@@ -416,6 +420,7 @@ function leaveOnline() {
   stopTicker();
   stopTicker = () => {};
   const was = online;
+  if (was) log.info(`Leaving lobby ${was.room.code} as ${was.role}, on screen ${screen}`);
   online = null;
   me = 0;
   humans.splice(0, humans.length, 0);
@@ -454,9 +459,11 @@ async function host(name: string) {
   try {
     const room = await hostRoom(greet);
     if (mine !== attempt) return room.close();
+    log.info(`Hosting ${room.code} as "${name}", version ${VERSION}`);
     goOnline({ role: 'host', room, guests: [], seats: [{ name, human: true, style: chosen }], phase: 'lobby', raceId: 0 });
     toLobby();
   } catch (e) {
+    if (!(e instanceof RoomError)) log.error('Hosting failed', e);
     if (mine === attempt) ui.status((e as Error).message);
   }
 }
@@ -503,6 +510,7 @@ function reserved() {
 
 function syncAll(phase: Phase) {
   if (online?.role !== 'host') return;
+  if (phase !== online.phase) log.info(`Everyone to ${phase}, round ${match.round}, ${humans.length} people`);
   online.phase = phase;
   if (phase === 'lobby') showLobby();
   for (const g of online.guests) syncTo(g);
@@ -521,11 +529,12 @@ const tellAll = (m: FromHost) => online?.role === 'host' && online.guests.forEac
 /** Someone connected. They get a seat once they say hello. */
 function greet(link: Link) {
   let guest: Guest | null = null;
-  link.onMessage = (raw) => {
+  const hear = (raw: unknown) => {
     const m = raw as FromGuest;
-    if (online?.role !== 'host' || typeof m !== 'object' || !m) return;
+    if (online?.role !== 'host' || typeof m !== 'object' || !m) return log.warn(`${link.who}: message ignored`, online ? typeof m : 'as we are not hosting');
     if (m.t === 'hello' && !guest) {
       const refuse = (why: string) => {
+        log.warn(`${link.who}: turned away "${cleanName(m.name)}", version ${m.version} (ours is ${VERSION}), on screen ${screen}: ${why}`);
         link.send({ t: 'refused', why } satisfies FromHost);
         link.closeSoon();
       };
@@ -533,6 +542,8 @@ function greet(link: Link) {
       const name = cleanName(m.name);
       const seat = online.seats.findIndex((s) => !s.human);
       if (seat < 0) return refuse(online.phase === 'lobby' ? 'That lobby is full. The host can make room for up to five.' : 'They are playing and have no free seat. Try again after the match.');
+      link.who += ` "${name}"`;
+      log.info(`${link.who}: takes seat ${seat} during ${online.phase}`);
       guest = { link, seat, input: new RemoteInput() };
       online.guests.push(guest);
       takeSeat(seat, { name, human: true, style: cleanStyle(m.style) }, `${name} joined`);
@@ -540,6 +551,14 @@ function greet(link: Link) {
       online.seats[guest.seat].style = cleanStyle(m.style);
       if (online.phase === 'lobby') syncAll('lobby');
     } else if (m.t === 'pick' && guest && screen === 'draft' && match.picker() === guest.seat) pick(m.id as UpgradeId);
+    else log.warn(`${link.who}: "${m.t}" did not fit, on screen ${screen}`, m.t === 'pick' ? `with seat ${match.picker()} picking` : '');
+  };
+  link.onMessage = (raw) => {
+    try {
+      hear(raw);
+    } catch (e) {
+      log.error(`${link.who}: their message broke something`, e);
+    }
   };
   link.onFast = (b) => {
     if (guest && online?.role === 'host') guest.input.receive(b, online.raceId, race.tick);
@@ -584,9 +603,11 @@ async function join(name: string, code: string) {
       link.close();
       return room.close();
     }
+    log.info(`In ${code} as "${name}", version ${VERSION}, asking for a seat`);
     goOnline({ role: 'guest', room, link, raceId: -1, predictor: null });
     const drop = (why: string) => {
       if (online?.role !== 'guest' || online.link !== link) return;
+      log.warn(`Out of lobby ${code}, on screen ${screen}: ${why}`);
       toTitle();
       openFriends(why, code);
     };
@@ -594,7 +615,7 @@ async function join(name: string, code: string) {
       try {
         fromHost(m as FromHost, drop);
       } catch (e) {
-        console.error(e);
+        log.error(`Could not follow the host's "${(m as FromHost | null)?.t}" message`, e);
         drop('Something went wrong talking to the host. Try joining again.');
       }
     };
@@ -605,6 +626,7 @@ async function join(name: string, code: string) {
     ui.status('Connected. Taking a seat…', true);
     link.send({ t: 'hello', version: VERSION, name, style: chosen } satisfies FromGuest);
   } catch (e) {
+    if (!(e instanceof RoomError)) log.error('Joining failed', e);
     if (mine === attempt) ui.status((e as Error).message);
   }
 }
@@ -621,6 +643,7 @@ function fromHost(m: FromHost, drop: (why: string) => void) {
 /** Shows whatever the host is showing. */
 function follow(s: Sync) {
   if (online?.role !== 'guest') return;
+  if (online.raceId < 0 && me !== s.you) log.info(`Got seat ${s.you}`);
   const picked = match.draft?.picks.length ?? 0;
   me = s.you;
   difficulty = s.difficulty;
@@ -894,6 +917,7 @@ levels.onPick = (level) => {
 };
 ui.onNext = next;
 ui.onSkip = skipSpin;
+ui.onLastSeconds = () => sound.tick();
 ui.spinner.sounds = { tick: () => sound.tick(), lever: () => sound.lever(), reel: () => sound.reel(), land: (slots) => (slots ? sound.jackpot() : sound.landed()) };
 ui.onPick = pickMine;
 ui.onFree = (what) => {
