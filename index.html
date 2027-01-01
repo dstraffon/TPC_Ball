@@ -125,10 +125,11 @@
       <fieldset id="levels-tabs" aria-label="What to pick from">
         <label><input type="radio" name="levels" value="races" checked><span>Races</span></label>
         <label><input type="radio" name="levels" value="games"><span>Mini games</span></label>
+      <label><input type="radio" name="levels" value="free"><span>Free drive</span></label>
       </fieldset>
     </header>
     <p id="levels-note"></p>
-    <div class="shelf"><div class="tiles" id="level-races"></div><div class="tiles" id="level-games" hidden></div></div>
+    <div class="shelf"><div class="tiles" id="level-races"></div><div class="tiles" id="level-games" hidden></div><div class="tiles" id="level-free" hidden></div></div>
     <button class="plain" id="levels-back" type="button">Back</button>
   </div>
 </section>
@@ -273,9 +274,10 @@
   <p id="pause-race"></p>
   <p id="pause-lobby" hidden>Lobby code <b id="pause-code"></b><button class="plain" id="pause-copy" type="button"></button></p>
   <ul class="keys">
-    <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrow keys</li><li><kbd>Space</kbd> Jump</li><li><kbd>1</kbd>to<kbd>5</kbd> Abilities</li><li><kbd>E</kbd> Box weapon</li><li><kbd>Tab</kbd> Hold for stats</li>
+    <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrow keys</li><li><kbd>Space</kbd> Jump</li><li><kbd>1</kbd>to<kbd>5</kbd> Abilities</li><li><kbd>E</kbd> Box weapon</li><li><kbd>Tab</kbd> Hold for stats</li><li class="free-only"><kbd>R</kbd> Last checkpoint</li><li class="free-only"><kbd>N</kbd> Next checkpoint</li>
   </ul>
   <button class="go" id="resume">Keep playing</button>
+  <div class="choice free-only"><button class="go soft" id="free-restart" type="button">Back to the start</button><button class="go soft" id="free-new" type="button">New road</button><button class="go soft" id="free-pick" type="button">Another course</button></div>
   <label class="volume"><span>Music</span><input type="range" id="pause-music" min="0" max="100" step="5"><output for="pause-music"></output></label>
   <fieldset id="pause-quality">
     <legend>Graphics</legend>

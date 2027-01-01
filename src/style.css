@@ -172,7 +172,7 @@ fieldset input:focus-visible + span { outline: 4px solid var(--red); outline-off
 :is(#levels, #courses) .panel { width: min(970px, 100%); max-height: calc(100vh - 40px); display: flex; flex-direction: column; gap: 12px; padding: clamp(18px, 2.4vw, 30px); }
 :is(#levels, #courses) h2 { font-size: clamp(30px, 4vw, 44px); }
 :is(#levels, #courses) header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; }
-#levels-tabs { flex: none; width: min(300px, 100%); }
+#levels-tabs { flex: none; width: min(430px, 100%); }
 :is(#levels, #courses) .shelf { flex: 0 1 auto; min-height: 120px; overflow-y: auto; margin: 0 -8px; padding: 8px; scrollbar-width: thin; }
 :is(#levels, #courses) .tiles { grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); }
 .level { display: grid; justify-items: center; align-content: start; gap: 1px; padding: 9px 5px 7px; border: 0; border-radius: 18px; background: #1a10300d; line-height: 1.15; text-align: center; }
@@ -665,6 +665,11 @@ body:not(.mini) #call, body:not(.mini, .battle) #intro { display: none; }
 #pause fieldset label { background: #ffffff26; }
 #pause legend { width: auto; margin-right: 12px; }
 #pause fieldset input:checked + span { background: #fff; color: var(--ink); }
+/* A free drive has nobody to rank, and a few more ways to move about. */
+body:not(.free) .free-only { display: none !important; }
+.free :is(#board, #place) { display: none; }
+#pause .choice { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.free #pause .choice .go { min-height: 44px; padding-block: 8px; font-size: 17px; }
 #pause .logo { width: 260px; }
 #pause h2 { font-size: 64px; }
 #pause .keys { max-width: 520px; justify-content: center; margin-bottom: 10px; }

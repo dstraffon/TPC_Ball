@@ -16,6 +16,7 @@ import { TEAMS } from '../teams';
 import { Panic } from '../sim/minis/panic';
 import { Potato } from '../sim/minis/potato';
 import { Ball, FINISH_WINDOW, HitWith, Race, RaceEvent, WEAPON_SLOT } from '../sim/race';
+import { FreeDrive } from '../sim/free';
 import { TWISTS, Twist, twisted } from '../sim/twist';
 import { PASSIVE_IDS, Stats, UPGRADES, UpgradeId, draftEffect, emptyLoadout, statsFor } from '../sim/upgrades';
 import { WEAPONS, WeaponId } from '../sim/weapons';
@@ -123,6 +124,8 @@ export class UI {
   role: 'solo' | 'host' | 'guest' = 'solo';
   onGarage: () => void = () => {};
   onLevels: () => void = () => {};
+  /** What the pause menu offers in a free drive: the start, a new road or another course. */
+  onFree: (what: 'restart' | 'new' | 'pick') => void = () => {};
   onMute: () => void = () => {};
   onSkip: () => void = () => {};
   /** One of our last seconds to finish has gone by. */
@@ -199,6 +202,7 @@ export class UI {
     $('size').addEventListener('change', (e) => this.onSize(Number((e.target as HTMLInputElement).value) as Size));
     $('fill').addEventListener('change', (e) => this.onFill((e.target as HTMLInputElement).value === 'bots'));
     for (const id of ['music', 'pause-music']) $(id).addEventListener('input', (e) => this.onMusic(Number((e.target as HTMLInputElement).value)));
+    for (const what of ['restart', 'new', 'pick'] as const) $(`free-${what}`).addEventListener('click', () => this.onFree(what));
     $('sound').addEventListener('change', () => this.onMute());
     for (const id of ['quality', 'pause-quality']) $(id).addEventListener('change', (e) => this.onQuality((e.target as HTMLInputElement).value as Quality));
     $('song-names').addEventListener('change', (e) => this.onSongNames((e.target as HTMLInputElement).value === 'on'));
@@ -398,6 +402,7 @@ export class UI {
 
   /** Says which round this is on every screen, and whether we are racing for points or playing for the draft. */
   private round(match: Match) {
+    if (match.level && 'place' in match.level && match.level.free) return document.querySelectorAll<HTMLElement>('.round').forEach((e) => markup(e, '<i class="race">Free drive</i>'));
     const kind = match.sudden ? 'Race' : match.play === 'minis' ? 'Mini game' : match.mini || match.draft ? 'Draft' : 'Race';
     const s = `${match.level ? '' : `<b>${match.sudden ? 'Sudden death' : `Round ${match.round}`}</b>`}<i class="${kind === 'Race' ? 'race' : 'draft'}">${kind}</i>`;
     document.querySelectorAll<HTMLElement>('.round').forEach((e) => markup(e, s));
@@ -422,8 +427,9 @@ export class UI {
   private rule = (twist: Twist) => (twist === 'none' ? '' : worded(`${TWISTS[twist].name}: ${TWISTS[twist].blurb}`));
 
   /** Names the environment and this race's twist while the countdown runs. */
-  where(place: string, twist: Twist, round: number, trailing = false, sudden: readonly number[] = []) {
+  where(place: string, twist: Twist, round: number, trailing = false, sudden: readonly number[] = [], free = false) {
     document.body.classList.remove('mini', 'battle');
+    document.body.classList.toggle('free', free);
     const rule = this.rule(twist);
     const e = $('where').cloneNode() as HTMLElement;
     e.textContent = place;
@@ -443,6 +449,7 @@ export class UI {
     const sides = team ? `<p class="sides">${listed(['You', ...side(true)], 'and')} play ${listed(side(false), 'and')}</p>` : '';
     document.body.classList.toggle('battle', !!def.drive);
     document.body.classList.toggle('mini', !def.drive);
+    document.body.classList.remove('free');
     html('call', '');
     $('where').textContent = '';
     html('intro', `<img class="logo" src="${logoUrl}" alt=""><h2>${def.name}</h2><p>${place ? `${place}: ` : ''}${worded(def.how)}</p>${sides}<ul class="keys">${def.still ? '' : `<li>${[...(def.keys ?? 'WASD')].map((k) => `<kbd>${k}</kbd>`).join('')} ${def.move ?? 'or arrow keys'}</li>`}${def.space === '' ? '' : `<li><kbd>Space</kbd> ${def.space ?? 'Jump'}</li>`}${def.drive ? `${match.play === 'minis' ? '' : '<li><kbd>1</kbd>to<kbd>5</kbd> Abilities</li>'}<li><kbd>E</kbd> Weapon</li>` : ''}</ul><small>${match.level ? '' : match.play === 'minis' ? `The places score ${paid(POINTS)} points.` : `${team ? 'The winning team drafts first.' : 'The better you do, the sooner you draft.'} The best also score ${paid(match.miniPoints)} points.`}</small>`);
@@ -632,10 +639,12 @@ export class UI {
       chasing ? `${icon('missile')}${this.name(chasing.owner)} incoming!`
       : this.said && (this.saidT > 0 || helpless) ? this.said
       : watching !== me && !race.over ? `Watching ${this.name(watching)}<span>A and D switch${this.skips ? ', Enter skips ahead' : ''}</span>`
+      : race instanceof FreeDrive && b.state === 'finished' ? 'Back to the start for another go'
       : b.state === 'finished' && !race.over ? (this.role === 'solo' ? 'Press Enter to skip ahead' : 'Waiting for the others')
       : b.state === 'racing' && b.wingT > 3 ? 'Flap with Space'
       : battle ? this.battleLine(battle, b)
       : b.weapon >= 0 && !this.armed ? 'Fire it with E'
+      : race instanceof FreeDrive && race.time > 6 && race.time < 14 ? '<kbd>R</kbd> Last checkpoint <kbd>N</kbd> Next checkpoint'
       : match.round === 1 && race.time > 0 && race.time < 6 ? 'Jump the striped edges with Space'
       : '');
     if (this.saidT <= 0 && !helpless) this.said = '';

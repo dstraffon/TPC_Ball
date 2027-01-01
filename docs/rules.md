@@ -100,6 +100,8 @@ One of the mini games that decide draft order. It comes out of the same bag as t
 
 **Level select** on the main menu plays one race or one mini game on its own, picked from pictures of all of them. There are no points, no draft and no upgrades. Afterwards you can play it again or pick another. A race can be repeated on the very same road, while picking its place again makes a new one. Records count here too. In a lobby, the host can pick for everyone.
 
+The **Free drive** tab is for practice: any course with no rivals, no clock and no points, for as long as you like. R takes you back to your last checkpoint, or one further if you press it again right away, and N takes you on to the next. Nothing carries you past a spot where you keep falling. The finish puts you back at the start of the same road, and the pause menu has a new road or another course. Free drives set no records, and you can only do them while you are not in a lobby.
+
 ## Garage
 
 **Garage** on the title screen, or **Change my car** in a lobby, is where you pick one of ten cars (or a plain ball), a hat, a skin and a color. It only changes the picture: everything races by the same rules. Your pick is remembered, and friends in a lobby see it.

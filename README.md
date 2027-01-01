@@ -21,6 +21,7 @@ Nothing to install. You need a computer with a keyboard.
 - **21 mini games**, including team games and a battle on a crumbling platform. They decide who drafts first.
 - **Ten cars** (or a plain ball), with hats, skins and colors.
 - **Friends or bots.** Host a lobby and share a four letter code, or play alone against one to four bots.
+- **Free drive** under Level select, to practice any course on your own.
 - **Its own soundtrack**, with a song for every course and every mini game.
 
 ## How a match goes
@@ -39,6 +40,7 @@ The first to 70 points wins, but only a race can end the match. If two or more g
 | Space | Jump |
 | 1 to 5 | Fire the ability on that key |
 | E | Fire the weapon from a yellow box |
+| R and N | In a free drive: back to the last checkpoint, or on to the next |
 | Tab (hold) | Compare everyone's stats and upgrades |
 | Esc or P | Pause (online, the menu shows the lobby code and the race goes on) |
 | M | Sound and music on or off |

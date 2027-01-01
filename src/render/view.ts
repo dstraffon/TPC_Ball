@@ -336,6 +336,9 @@ export class View {
         // No jolt for someone still driving.
         if (e.ball === focus || isMini(race) || isBattle(race)) this.shake = 0.9;
         break;
+      case 'lap':
+        this.burst(race.balls[e.ball].p, 90, 17, CONFETTI, 0.28);
+        break;
       case 'land':
         this.burst(race.balls[e.ball].p, 6, 5, ['#ffffff'], 0.2);
         break;

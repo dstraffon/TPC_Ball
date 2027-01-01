@@ -40,6 +40,7 @@ The page works without its `music` folder, only without music.
 | `src/sim/toys.ts` | Loops, walls, dives, cannons and pipes, and the things that swing, spin, stomp and roll |
 | `src/sim/twist.ts` | The twist each race can have |
 | `src/sim/race.ts` | Physics, collisions, damage, respawns, abilities |
+| `src/sim/free.ts` | The free drive: a race with one ball and no end |
 | `src/sim/battle.ts` | Battle rules: lives, knock-backs, boxes and what weapons do. It is a mini game built on a race with the road taken out |
 | `src/sim/arena.ts` | The platforms, their obstacles, and when rings fall |
 | `src/sim/weapons.ts` | What comes out of the boxes, in races and battles. `race.ts` says what each one does |
