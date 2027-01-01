@@ -29,7 +29,8 @@ Everything the game does, in detail. For the short version, see the [README](../
 - From the second race on, each race has a twist, such as giant balls, slippery roads or turbo speed.
 - The wheel holds every racecourse in the level select, and a match visits them all before one comes back. Two of the same kind, such as two candylands, never follow each other. The kinds are candyland (five looks), jungle, desert, neon city, Atlantis, snowy peaks, a volcano, the suburbs, a house where the cars are toy size (living room or kitchen), a haunted hollow, a moon base and a funfair. To stay in one, add its name to the address, such as `?place=house`. This does nothing online.
 - Hits from rivals and abilities cost health. The bar with the red cross at the bottom shows yours. At zero you pop, then return with full health.
-- 1st to 5th place earn 10, 7, 4, 2 and 1 points. The match ends as soon as a round takes someone to the target, and the most points wins. That is 70 unless you pick 30, 50, 100 or 150 under **Points to win** in the settings or the lobby. Reaching 70 takes 7 to 13 rounds. Level on points, the most wins counts, then the most 2nd places, and so on.
+- 1st to 5th place earn 10, 7, 4, 2 and 1 points. The match ends after the race in which someone is at the target. That is 70 unless you pick 30, 50, 100 or 150 under **Points to win** in the settings or the lobby. Reaching 70 takes 7 to 13 rounds. Level on points, the most wins counts, then the most 2nd places, and so on.
+- **Sudden death:** if two or more players are at the target after a race, they race once more, without the others. The first to finish wins the match, whatever the points say.
 - **Nutback Bonus:** win a race while 10 or more points behind the leader and you get 5 extra.
 - **Ratbed Alert:** whoever comes last in a race or a mini game gets a hazard sign on the results, with a rat asleep in bed. The losing pair of a team game shares it. It costs nothing but pride.
 - After each race, as many upgrades go up for draft as there are players. The better you did in the mini game, the sooner you pick (or last place picks first, in a match of just races), and a taken upgrade is gone for that round, so whoever picks last gets the one left over.
@@ -48,11 +49,11 @@ Pick one in the game settings, which open when you press **Play** or, in a lobby
 
 - **Everything:** races, each followed by a mini game that decides who drafts first.
 - **Just races:** no mini games or battles. Last place drafts first.
-- **Just mini games:** one after another, with no races and no drafts. Each scores 10, 7, 4, 2 and 1 points, like a race.
+- **Just mini games:** one after another, with no races and no drafts. Each scores 10, 7, 4, 2 and 1 points, like a race, and can end the match. Only a sudden death race can come after them.
 
 ## Mini games
 
-Everyone plays a short game after each race, and the better you do, the sooner you draft. The top three also score 3, 2 and 1 points, which count towards the target, so a mini game can end the match. Except in Platform Battle, no upgrades count in here, everyone sees the whole floor, and the keys move you up, down, left and right on screen.
+Everyone plays a short game after each race, and the better you do, the sooner you draft. The top three also score 3, 2 and 1 points, which count towards the target, but reaching it in a mini game does not end the match: the next race decides. Except in Platform Battle, no upgrades count in here, everyone sees the whole floor, and the keys move you up, down, left and right on screen.
 
 | Game | Idea |
 | --- | --- |

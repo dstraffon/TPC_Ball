@@ -554,7 +554,14 @@ describe('draft order', () => {
     expect(m.miniDue).toBe(true);
     m.startMini();
     m.finishMini([2, 3, 0, 1], []);
-    expect(Match.load(structuredClone(m.save())).champion()).toBe(0);
+    // At the target now, but a match is won on a race.
+    expect(m.scores()[0]).toBe(50);
+    expect([m.champion(), m.suddenDue]).toEqual([-1, false]);
+    m.nextRound();
+    expect(Match.load(structuredClone(m.save())).champion()).toBe(-1);
+    m.finishRace([3, 2, 1, 0]);
+    expect(m.scores()[0]).toBe(52);
+    expect(m.champion()).toBe(0);
   });
   it('is not played for once the match is decided', () => {
     const m = new Match(4, 1, 'both', 50);
@@ -601,6 +608,19 @@ describe('a match of just mini games', () => {
     expect(m.standings()).toEqual([2, 0, 3, 1]);
     expect(m.history).toEqual([]);
     expect(m.nutbacks()).toEqual([]);
+  });
+  it('ends in a sudden death race if two get there together', () => {
+    const m = new Match(4, 9, 'minis', 30);
+    for (const order of [[0, 1, 2, 3], [1, 0, 2, 3], [0, 1, 2, 3], [1, 0, 2, 3]]) {
+      expect(m.suddenDue).toBe(false);
+      m.finishMini(order, []);
+      if (!m.suddenDue) m.nextRound();
+    }
+    expect([m.suddenDue, m.champion()]).toEqual([true, -1]);
+    m.startSudden();
+    expect(m.mini).toBeNull();
+    m.finishRace([0, 1, 2, 3]);
+    expect(m.champion()).toBe(0);
   });
   it('settles a tie by wins', () => {
     const m = new Match(4, 1, 'minis');
