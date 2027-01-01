@@ -40,7 +40,7 @@ The first to 70 points wins. You can change that, the courses, the number of pla
 | 1 to 5 | Fire the ability on that key |
 | E | Fire the weapon from a yellow box |
 | Tab (hold) | Compare everyone's stats and upgrades |
-| Esc or P | Pause (online, the menu opens but the race goes on) |
+| Esc or P | Pause (online, the menu shows the lobby code and the race goes on) |
 | M | Sound and music on or off |
 | A and D, or left and right | Once you have finished: watch someone else |
 | Enter | Skip ahead once you have finished |
