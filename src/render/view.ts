@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RACERS, Racer } from '../racers';
+import { turnBoost } from '../sim/upgrades';
 import { GOO_RADIUS, PULL_RADIUS, PULSE_RADIUS, Race, RaceEvent, TICK } from '../sim/race';
 import { isBattle } from '../sim/battle';
 import { GLOVE_REACH } from '../sim/weapons';
@@ -827,7 +828,7 @@ export class View {
     const down = b.state === 'falling' || b.state === 'popped';
     const yaw = orbit ? this.camYaw + dt * 0.35 : lerp(b.prevYaw, b.yaw, alpha);
     if (this.snap) this.camYaw = yaw;
-    else this.camYaw += wrapAngle(yaw - this.camYaw) * (orbit ? 1 : Math.min(1, dt * 6));
+    else this.camYaw += wrapAngle(yaw - this.camYaw) * (orbit ? 1 : 1 - Math.exp(-dt * 6 * turnBoost(b.loadout)));
     const back = 9 + size * 4;
     const f = new THREE.Vector3(Math.sin(this.camYaw), 0, Math.cos(this.camYaw));
     const want = p.clone().addScaledVector(f, -back).addScaledVector(up, 4.6 + size * 2);

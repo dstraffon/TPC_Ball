@@ -15,7 +15,7 @@ import { TeamMini } from '../sim/minis/team';
 import { TEAMS } from '../teams';
 import { Panic } from '../sim/minis/panic';
 import { Potato } from '../sim/minis/potato';
-import { Ball, HitWith, Race, RaceEvent, WEAPON_SLOT } from '../sim/race';
+import { Ball, FINISH_WINDOW, HitWith, Race, RaceEvent, WEAPON_SLOT } from '../sim/race';
 import { TWISTS, Twist, twisted } from '../sim/twist';
 import { PASSIVE_IDS, Stats, UPGRADES, UpgradeId, draftEffect, emptyLoadout, statsFor } from '../sim/upgrades';
 import { WEAPONS, WeaponId } from '../sim/weapons';
@@ -125,6 +125,8 @@ export class UI {
   onLevels: () => void = () => {};
   onMute: () => void = () => {};
   onSkip: () => void = () => {};
+  /** One of our last seconds to finish has gone by. */
+  onLastSeconds: () => void = () => {};
   /** The music volume, from 0 to 100. */
   onMusic: (percent: number) => void = () => {};
   onSongNames: (on: boolean) => void = () => {};
@@ -200,7 +202,7 @@ export class UI {
     $('sound').addEventListener('change', () => this.onMute());
     for (const id of ['quality', 'pause-quality']) $(id).addEventListener('change', (e) => this.onQuality((e.target as HTMLInputElement).value as Quality));
     $('song-names').addEventListener('change', (e) => this.onSongNames((e.target as HTMLInputElement).value === 'on'));
-    $('copy').addEventListener('click', () => this.copyInvite());
+    for (const [button, code] of [['copy', 'lobby-code'], ['pause-copy', 'pause-code']]) $(button).addEventListener('click', () => this.copyInvite(button, $(code).textContent!));
     $('results-next').addEventListener('click', () => this.onNext());
     $('draft-next').addEventListener('click', () => this.onNext());
     $('champ-next').addEventListener('click', () => this.onNext());
@@ -297,7 +299,7 @@ export class UI {
     const guest = this.role === 'guest';
     const n = seats.filter((s) => s.human).length;
     $('lobby-code').textContent = code;
-    $('copy').textContent = this.invite(code) ? 'Copy invite link' : 'Copy code';
+    this.copies('copy', code);
     html('seats', seats.map((s, i) => `<li class="${i === me ? 'me' : s.human ? '' : fill ? 'bot' : 'open'}">${s.human || fill ? `${racer(i)}<span>${esc(s.name)}</span><small>${i === 0 ? 'Host' : i === me ? 'You' : s.human ? 'Ready' : 'Bot'}</small>` : '<span>Open seat</span>'}</li>`).join(''));
     $('start').hidden = $('lobby-levels').hidden = $('to-rules').hidden = guest;
     const alone = n === 1 && !fill;
@@ -308,17 +310,24 @@ export class UI {
   private invite(code: string) {
     return /^https?:$/.test(location.protocol) ? `${location.origin}${location.pathname}#join=${code}` : '';
   }
-  private copyInvite() {
-    const code = $('lobby-code').textContent!;
+  /** Names a button after what it copies. */
+  private copies(button: string, code: string) {
+    $(button).textContent = this.invite(code) ? 'Copy invite link' : 'Copy code';
+  }
+  private copyInvite(button: string, code: string) {
     const text = this.invite(code) || code;
     navigator.clipboard?.writeText(text).then(
-      () => ($('copy').textContent = 'Copied'),
-      () => ($('copy').textContent = text),
-    ) ?? ($('copy').textContent = text);
+      () => ($(button).textContent = 'Copied'),
+      () => ($(button).textContent = text),
+    ) ?? ($(button).textContent = text);
   }
 
-  paused(on: boolean) {
+  /** `code` is that of the lobby we are in, if any. */
+  paused(on: boolean, code = '') {
     this.compare(false);
+    $('pause-lobby').hidden = !code;
+    $('pause-code').textContent = code;
+    this.copies('pause-copy', code);
     $('pause-title').textContent = this.role === 'solo' ? 'Paused' : 'The game goes on!';
     $('quit').textContent = this.role === 'solo' ? 'Quit to title' : 'Leave the match';
     $('pause').hidden = !on;
@@ -490,6 +499,8 @@ export class UI {
     this.saidT = 0;
     this.flipFor = 0;
     $('flipped').hidden = true;
+    $('ending').hidden = true;
+    this.lastSecond = 0;
     this.compare(false);
     $('feed').textContent = '';
     this.marks([]);
@@ -606,6 +617,8 @@ export class UI {
     if (this.comparing) this.table(race, me);
 
     this.flipped(b);
+    // Nobody needs to hurry home in sudden death: it is over once someone is.
+    this.ending(battle || race.sudden ? Infinity : race.over ? 0 : race.closing, b.state === 'finished');
     this.saidT -= dt;
     const chasing = b.state === 'racing' && race.missiles.find((m) => m.target === me && m.owner !== me);
     const helpless = b.state === 'racing' && (b.reversedT > 0 || b.slowT > 0);
@@ -616,11 +629,27 @@ export class UI {
       : b.state === 'finished' && !race.over ? (this.role === 'solo' ? 'Press Enter to skip ahead' : 'Waiting for the others')
       : b.state === 'racing' && b.wingT > 3 ? 'Flap with Space'
       : battle ? this.battleLine(battle, b)
-      : race.closing < 10 && !race.over && !race.sudden && b.state !== 'finished' ? `${Math.ceil(race.closing)} s left to finish`
       : b.weapon >= 0 && !this.armed ? 'Fire it with E'
       : match.round === 1 && race.time > 0 && race.time < 6 ? 'Jump the striped edges with Space'
       : '');
     if (this.saidT <= 0 && !helpless) this.said = '';
+  }
+
+  private lastSecond = 0;
+  /** Someone has won, and everyone still driving has this long to get home. */
+  private ending(left: number, home: boolean) {
+    const e = $('ending');
+    const on = left > 0 && left < Infinity;
+    hide(e, !on);
+    if (!on) return;
+    const second = Math.ceil(left);
+    const late = second <= 10 && !home;
+    e.classList.toggle('late', late);
+    text(e.querySelector('span')!, home ? 'Race ends in' : 'Time to finish');
+    text(e.querySelector('b')!, String(second));
+    css(e.querySelector('i')!, 'width', `${Math.min(100, (left / FINISH_WINDOW) * 100).toFixed(1)}%`);
+    if (late && second !== this.lastSecond) this.onLastSeconds();
+    this.lastSecond = second;
   }
 
   /** How long the controls were flipped for when it began, to know how much of that is left. */
